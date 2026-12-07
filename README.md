@@ -3,9 +3,10 @@
 House rules for TypeScript + React projects, in three parts that work
 together:
 
-- **A Claude Code plugin** (`plugins/ts-house-rules`): rule templates for
-  `.claude/rules/`, skills that scaffold, audit and maintain code the house
-  way, and a commit-hygiene hook.
+- **Rules, skills and a hook for Claude Code** (`plugins/ts-house-rules`):
+  rule files for `.claude/rules/`, skills that scaffold, audit and maintain
+  code the house way, and a commit-hygiene hook. The installer
+  (`packages/installer`) copies them into a project's `.claude/`.
 - **`eslint-plugin-ts-house-rules`** (`packages/eslint-plugin-ts-house-rules`):
   the `house/*` ESLint rules (file naming, private folders, `lib/` layers,
   index files that only re-export, no comments, colocated tests), a preset
@@ -34,39 +35,74 @@ code lives: in Next, zod contracts in `lib/shared/api/`, API clients in
 the clients in `src/client/contracts/`; with shadcn, `cn` in `lib/utils.ts`
 and PascalCase primitives in `components/ui/`.
 
-## Install the plugin
+## Install into a project
 
-From a local clone:
+The installer copies the rules, the skills and the commit-hygiene hook into
+the project's own `.claude/` folder, so they are committed with the code and
+load for everyone who clones it. Run it from the project root:
 
-```text
-/plugin marketplace add /path/to/ts-house-rules
-/plugin install ts-house-rules@ts-house-rules-market
+```sh
+npx github:somnath886/ts-house-rules install
 ```
 
-From GitHub:
+It detects the stacks (and asks you to confirm them), then writes:
 
-```text
-/plugin marketplace add somnath886/ts-house-rules
-/plugin install ts-house-rules@ts-house-rules-market
-```
+| Path in the project                | What                                                        |
+| ---------------------------------- | ----------------------------------------------------------- |
+| `.claude/rules/house-<name>.md`    | `house-core.md`, `house-security.md` and one file per stack |
+| `.claude/skills/<name>/`           | every skill below                                           |
+| `.claude/hooks/commit-hygiene.mjs` | the hook script                                             |
+| `.claude/settings.json`            | the hook entry, merged in; every other setting is kept      |
+| `.claude/ts-house-rules.json`      | the version, the stacks and a hash of every file it wrote   |
 
-Then, in the project, run `/ts-house-rules:setup`. It detects the stack,
-writes `.claude/rules/` from the templates, adds the ESLint presets, a
-`house.config.mjs` and the check scripts, and asks before overwriting
-anything. Plugins cannot ship always-on rules themselves, so this step is
-what makes the rules load in every session.
+The `house-` prefix keeps the shipped rules apart from the project's own: a
+project's `conventions.md` or `security.md` is never touched, and where they
+disagree the project's file wins.
 
-To try the plugin without installing it:
-`claude --plugin-dir ./plugins/ts-house-rules`.
+**Updating** is the same command. The manifest tells the installer which
+files it wrote, so a file you have not touched is updated without a
+question, a file it no longer ships is removed, and only a file you changed
+(or one that was there before the first install) is a conflict. For each
+conflict it asks: overwrite, skip, show the diff, overwrite all, skip all,
+or quit (nothing is written until every conflict has an answer). A file you
+skip is remembered and not asked about again until the shipped version
+changes.
+
+| Flag              | Effect                                                           |
+| ----------------- | ---------------------------------------------------------------- |
+| `--dry-run`       | list what would change and write nothing                         |
+| `--stacks <list>` | `next`, `vite`, `shadcn`, `library`, comma-separated; remembered |
+| `--keep`          | skip every conflict without asking                               |
+| `--overwrite`     | overwrite every conflict without asking                          |
+| `--dir <project>` | install into another folder                                      |
+
+Without a terminal (CI, or Claude running it), a conflict stops the install
+unless `--keep` or `--overwrite` is given. Pin a version with
+`github:somnath886/ts-house-rules#<tag or commit>`, or run a clone directly:
+`node /path/to/ts-house-rules/packages/installer/bin/ts-house-rules.mjs install`.
+
+Then start a new Claude Code session and run `/setup`: it adds the ESLint
+presets, a `house.config.mjs` and the check scripts, and asks before
+changing anything.
+
+### As a Claude Code plugin
+
+The same skills also install as a plugin
+(`/plugin marketplace add somnath886/ts-house-rules`, then
+`/plugin install ts-house-rules@ts-house-rules-market`), invoked as
+`/ts-house-rules:<name>`. Plugins cannot ship always-on rules, and a plugin
+lives in each user's own Claude config rather than in the repository, so
+the installer is the recommended way. Use one or the other: with both, every
+skill is listed twice.
 
 ## Skills
 
-Invoke as `/ts-house-rules:<name>`; Claude also picks them up on its own
-when a request matches (except `setup`).
+Invoke as `/<name>` (`/ts-house-rules:<name>` from the plugin); Claude also
+picks them up on its own when a request matches (except `setup`).
 
 | Skill                   | What it does                                                                                               |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `setup`                 | Detects the stack and installs the rules, ESLint presets, `house.config.mjs` and check scripts.            |
+| `setup`                 | Checks the installed rules and stacks, then adds the ESLint presets, `house.config.mjs` and check scripts. |
 | `docs-convention`       | Writes, rewrites or audits a source's sibling `.md` in the house docs format.                              |
 | `lint-conventions`      | Runs the checks and reads for what they miss; reports every convention violation in a table.               |
 | `new-component`         | Scaffolds a React component in the right place with its `.md` and a `react-dom/server` test.               |
@@ -86,7 +122,7 @@ when a request matches (except `setup`).
 
 ## Commit-hygiene hook
 
-On every Bash command Claude runs, the plugin's PreToolUse hook:
+On every Bash command Claude runs, the PreToolUse hook:
 
 - refuses `git add -A`, `git add .` and `git add --all`, asking for named
   paths instead;
@@ -115,6 +151,7 @@ See each package's README for its rules, options and baseline workflow:
 
 - `packages/eslint-plugin-ts-house-rules/README.md`
 - `packages/docs-check/README.md`
+- `packages/installer/README.md`
 
 ## License
 

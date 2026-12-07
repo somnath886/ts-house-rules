@@ -1,0 +1,24 @@
+{
+  "name": "@ts-house-rules/installer",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Installs the ts-house-rules rules, skills and commit-hygiene hook into a project's own .claude directory, asking before it replaces a file the project changed.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "ts-house-rules": "./bin/ts-house-rules.mjs"
+  },
+  "engines": {
+    "node": ">=20.10"
+  },
+  "scripts": {
+    "test": "vitest run --root ../.. packages/installer"
+  },
+  "author": "somanc",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/somnath886/ts-house-rules.git",
+    "directory": "packages/installer"
+  },
+  "homepage": "https://github.com/somnath886/ts-house-rules#readme"
+}

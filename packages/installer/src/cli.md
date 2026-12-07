@@ -1,0 +1,104 @@
+# cli.mjs
+
+Layer: `@ts-house-rules/installer` `src/` (Node only; `bin/ts-house-rules.mjs` runs it). Installs
+the rules, skills and commit-hygiene hook into a project's own `.claude/` folder, so they live
+in the repository and load for everyone who clones it.
+
+```sh
+npx github:somnath886/ts-house-rules install            # detect stacks, ask on conflicts
+npx github:somnath886/ts-house-rules install --dry-run  # list what would change
+npx github:somnath886/ts-house-rules install --stacks next,shadcn
+npx github:somnath886/ts-house-rules install --keep     # keep every file changed here
+npx github:somnath886/ts-house-rules install --overwrite
+node ../ts-house-rules/packages/installer/src/cli.mjs install --dir ../my-app
+```
+
+## `InstallCli`
+
+The command line. Exit codes: `0` done (or `--help`, or a dry run), `1` an error, unresolved
+conflicts without a terminal, or a quit, `2` bad arguments. Nothing is written before every
+conflict has a choice.
+
+```ts
+class InstallCli {
+  static NAME: "ts-house-rules"
+  static USAGE: string
+  static SOURCE: string
+  static VALUES: Map<string, "stacks" | "dir" | "source">
+  static SWITCHES: Map<string, "overwrite" | "keep" | "dryRun" | "help">
+  static LABELS: Record<Action, string>
+  static parse(argv: string[]): Options
+  static version(source: string): string
+  static diff(claudeDir: string, entry: Entry, log: (line: string) => void): void
+  static chooseStacks(options: Options, manifest: Manifest, root: string, io: Io): Promise<Stack[]>
+  static settingsPlan(claudeDir: string): {
+    file: string
+    text: string | null
+    changed: boolean
+    error: string | null
+  }
+  static report(
+    entries: Entry[],
+    settings: { changed: boolean; error: string | null },
+    log: (line: string) => void,
+  ): void
+  static install(options: Options, io: Io): Promise<0 | 1>
+  static terminal(): { ask: Ask | null; close: () => void }
+  static run(argv: string[], io?: Partial<Io>): Promise<0 | 1 | 2>
+}
+```
+
+`Options` is `{ overwrite, keep, dryRun, help, stacks, dir, source }`. `Io` is
+`{ cwd, log, error, ask }`, where `ask` is `null` without a terminal. `Entry` and `Action` are
+from [install-plan.md](install-plan.md), `Manifest` from
+[install-manifest.md](install-manifest.md), `Stack` from [install-stacks.md](install-stacks.md).
+
+- `NAME`: the bin name.
+- `USAGE`: the usage line, printed for `--help` and on bad arguments.
+- `SOURCE`: the plugin folder in this repository, `plugins/ts-house-rules`.
+- `VALUES`: `--stacks`, `--dir` and `--source`, the flags that take a value.
+- `SWITCHES`: `--overwrite`, `--keep`, `--dry-run`, `--help` and `-h`.
+- `LABELS`: the word printed before each path in the report.
+- `parse(argv)`: the options; a leading `install` is optional.
+  - `argv`: the arguments after the script.
+  - Throws `USAGE` on an unknown flag, a flag without its value, or `--overwrite` with `--keep`.
+- `version(source)`: the plugin version from `.claude-plugin/plugin.json`.
+  - `source`: the plugin folder.
+- `diff(claudeDir, entry, log)`: shows `git diff --no-index` between the project's file and the
+  shipped one.
+  - `claudeDir`: the project's `.claude` folder.
+  - `entry`: a conflict.
+  - `log`: prints the note when git is missing.
+- `chooseStacks(options, manifest, root, io)`: `--stacks` if given, else the stacks of the last
+  install, else the detected stacks, confirmed in a terminal.
+  - `options`: from `parse`.
+  - `manifest`: the previous install's manifest.
+  - `root`: the project root.
+  - `io`: its `ask` confirms the detected stacks.
+- `settingsPlan(claudeDir)`: the merged `settings.json`, or the reason it cannot be merged.
+  - `claudeDir`: the project's `.claude` folder.
+- `report(entries, settings, log)`: one line per file that is not unchanged, and one for the
+  settings.
+  - `entries`: from `InstallPlan.build`.
+  - `settings`: from `settingsPlan`.
+  - `log`: prints one line.
+- `install(options, io)`: the whole install: stacks, plan, report, the conflict choices, then
+  the writes, the settings merge and the manifest. Without a terminal and without `--overwrite`
+  or `--keep`, any conflict stops it before anything is written.
+  - `options`: from `parse`.
+  - `io`: the working folder, the printers and `ask`.
+  - Throws on a missing folder, an unknown stack or a broken manifest (`run` prints it).
+- `terminal()`: a readline `ask` when standard input is a terminal, else `null`.
+- `run(argv, io)`: parses, then installs. Prints the usage and returns `2` on bad arguments;
+  prints an error and returns `1`.
+  - `argv`: the arguments after the script.
+  - `io`: `cwd` defaults to `process.cwd()`, `log` and `error` to the console, `ask` to
+    `terminal()`.
+
+## Tests
+
+`cli.test.mjs`: parsing and rejection; the usage; a first install of the detected stacks with
+the hook and the manifest; stacks asked, remembered and changed; a dry run; conflicts refused
+without a terminal, kept, kept silently, then overwritten after a new version; quit; a broken
+`settings.json`; a missing folder, an unknown stack and a broken manifest; a dry run from the
+real plugin folder; the bin run through a symlink.

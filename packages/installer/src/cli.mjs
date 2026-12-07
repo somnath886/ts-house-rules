@@ -1,0 +1,220 @@
+import { execFileSync } from "node:child_process"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join, resolve } from "node:path"
+import { createInterface } from "node:readline/promises"
+import { fileURLToPath } from "node:url"
+import { InstallManifest } from "./install-manifest.mjs"
+import { InstallPlan } from "./install-plan.mjs"
+import { InstallPrompt } from "./install-prompt.mjs"
+import { InstallSettings } from "./install-settings.mjs"
+import { InstallStacks } from "./install-stacks.mjs"
+
+export class InstallCli {
+  static NAME = "ts-house-rules"
+
+  static USAGE =
+    "usage: ts-house-rules [install] [--stacks <list>] [--overwrite | --keep] [--dry-run] " +
+    "[--dir <project>] [--source <plugin dir>]"
+
+  static SOURCE = resolve(
+    dirname(fileURLToPath(import.meta.url)),
+    "../../../plugins/ts-house-rules",
+  )
+
+  static VALUES = new Map([
+    ["--stacks", "stacks"],
+    ["--dir", "dir"],
+    ["--source", "source"],
+  ])
+
+  static SWITCHES = new Map([
+    ["--overwrite", "overwrite"],
+    ["--keep", "keep"],
+    ["--dry-run", "dryRun"],
+    ["--help", "help"],
+    ["-h", "help"],
+  ])
+
+  static LABELS = {
+    create: "new",
+    update: "update",
+    conflict: "conflict",
+    kept: "kept (yours)",
+    remove: "remove",
+    orphan: "left (yours, no longer shipped)",
+  }
+
+  static parse(argv) {
+    const options = {
+      overwrite: false,
+      keep: false,
+      dryRun: false,
+      help: false,
+      stacks: null,
+      dir: null,
+      source: null,
+    }
+    const args = argv[0] === "install" ? argv.slice(1) : argv
+    for (let i = 0; i < args.length; i += 1) {
+      const flag = args[i]
+      if (InstallCli.SWITCHES.has(flag)) {
+        options[InstallCli.SWITCHES.get(flag)] = true
+        continue
+      }
+      const value = args[i + 1]
+      if (!InstallCli.VALUES.has(flag) || value === undefined || value.startsWith("-")) {
+        throw new Error(InstallCli.USAGE)
+      }
+      options[InstallCli.VALUES.get(flag)] = value
+      i += 1
+    }
+    if (options.overwrite && options.keep) throw new Error(InstallCli.USAGE)
+    return options
+  }
+
+  static version(source) {
+    const file = join(source, ".claude-plugin", "plugin.json")
+    return JSON.parse(readFileSync(file, "utf8")).version
+  }
+
+  static diff(claudeDir, entry, log) {
+    const dir = mkdtempSync(join(tmpdir(), "ts-house-rules-"))
+    const incoming = join(dir, entry.path.split("/").join("__"))
+    writeFileSync(incoming, entry.text)
+    try {
+      execFileSync("git", ["diff", "--no-index", "--", join(claudeDir, entry.path), incoming], {
+        stdio: "inherit",
+      })
+    } catch (error) {
+      if (error.status !== 1) log("  (git is needed to show a diff)")
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+
+  static async chooseStacks(options, manifest, root, io) {
+    if (options.stacks !== null) return InstallStacks.parse(options.stacks)
+    if (manifest.stacks !== null) return InstallStacks.ordered(manifest.stacks)
+    const detected = InstallStacks.detect(root)
+    if (io.ask === null) return detected
+    return InstallPrompt.stacks(detected, { ask: io.ask, parse: InstallStacks.parse })
+  }
+
+  static settingsPlan(claudeDir) {
+    const file = join(claudeDir, InstallSettings.FILE)
+    const text = existsSync(file) ? readFileSync(file, "utf8") : null
+    try {
+      return { file, ...InstallSettings.merge(text), error: null }
+    } catch (error) {
+      return { file, text: null, changed: false, error: error.message }
+    }
+  }
+
+  static report(entries, settings, log) {
+    for (const entry of entries) {
+      if (entry.action === "same") continue
+      log(`  ${InstallCli.LABELS[entry.action].padEnd(14)} .claude/${entry.path}`)
+    }
+    if (settings.changed) log(`  ${"hook".padEnd(14)} .claude/${InstallSettings.FILE}`)
+    if (settings.error !== null) {
+      log(`  ${"not merged".padEnd(14)} .claude/${InstallSettings.FILE}: ${settings.error}`)
+    }
+  }
+
+  static async install(options, io) {
+    const root = resolve(io.cwd, options.dir ?? ".")
+    if (!existsSync(root)) throw new Error(`no such folder: ${root}`)
+    const source = options.source === null ? InstallCli.SOURCE : resolve(io.cwd, options.source)
+    const claudeDir = join(root, ".claude")
+    const previous = InstallManifest.read(claudeDir)
+    const stacks = await InstallCli.chooseStacks(options, previous, root, io)
+    const version = InstallCli.version(source)
+    const entries = InstallPlan.build(claudeDir, InstallPlan.sources(source, stacks), previous)
+    const settings = InstallCli.settingsPlan(claudeDir)
+    const fromVersion = previous.version === null ? "" : ` (installed: ${previous.version})`
+    io.log(`ts-house-rules ${version} into ${claudeDir}${fromVersion}`)
+    io.log(`stacks: ${["core", "security", ...stacks].join(", ")}`)
+    InstallCli.report(entries, settings, io.log)
+    if (options.dryRun) {
+      io.log("dry run: nothing written")
+      return 0
+    }
+    const conflicts = entries.filter((entry) => entry.action === "conflict")
+    const mode = options.overwrite ? "overwrite" : options.keep ? "keep" : null
+    if (conflicts.length > 0 && mode === null && io.ask === null) {
+      io.error(
+        `${conflicts.length} file(s) differ from what this version ships and were changed ` +
+          "here; rerun in a terminal to choose, or pass --overwrite or --keep. Nothing written.",
+      )
+      return 1
+    }
+    const choices = await InstallPrompt.resolve(conflicts, {
+      mode: mode === "keep" ? "skip" : mode,
+      ask: io.ask,
+      diff: (entry) => InstallCli.diff(claudeDir, entry, io.log),
+      log: io.log,
+      manifest: previous,
+    })
+    if (choices === null) {
+      io.log("quit: nothing written")
+      return 1
+    }
+    mkdirSync(claudeDir, { recursive: true })
+    const base = { version, stacks }
+    const { manifest, done } = InstallPlan.apply(claudeDir, entries, choices, base)
+    if (settings.changed) writeFileSync(settings.file, settings.text)
+    InstallManifest.write(claudeDir, manifest)
+    io.log(
+      `done: ${done.written.length} written, ${done.removed.length} removed, ` +
+        `${done.skipped.length} kept as yours, ${done.orphaned.length} left`,
+    )
+    if (settings.error !== null) {
+      io.log(
+        `add the commit-hygiene hook to .claude/${InstallSettings.FILE} by hand: ` +
+          JSON.stringify({ hooks: { PreToolUse: [InstallSettings.entry()] } }),
+      )
+    }
+    io.log(
+      "Next: commit .claude/ (including ts-house-rules.json), start a new Claude Code " +
+        "session, and run the setup skill for the ESLint presets, house.config.mjs and checks.",
+    )
+    return 0
+  }
+
+  static terminal() {
+    if (!process.stdin.isTTY) return { ask: null, close: () => {} }
+    const rl = createInterface({ input: process.stdin, output: process.stdout })
+    return { ask: (question) => rl.question(question).catch(() => null), close: () => rl.close() }
+  }
+
+  static async run(argv, io = {}) {
+    const log = io.log ?? console.log
+    const error = io.error ?? console.error
+    let options
+    try {
+      options = InstallCli.parse(argv)
+    } catch (e) {
+      error(e.message)
+      return 2
+    }
+    if (options.help) {
+      log(InstallCli.USAGE)
+      return 0
+    }
+    const term = io.ask === undefined ? InstallCli.terminal() : { ask: io.ask, close: () => {} }
+    try {
+      return await InstallCli.install(options, {
+        cwd: io.cwd ?? process.cwd(),
+        log,
+        error,
+        ask: term.ask,
+      })
+    } catch (e) {
+      error(e.message)
+      return 1
+    } finally {
+      term.close()
+    }
+  }
+}

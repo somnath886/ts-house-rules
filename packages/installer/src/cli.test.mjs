@@ -1,0 +1,173 @@
+import { execFileSync } from "node:child_process"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { InstallCli } from "./cli.mjs"
+import { InstallManifest } from "./install-manifest.mjs"
+import { InstallSettings } from "./install-settings.mjs"
+
+let source
+let project
+let lines
+const put = (base, file, text) => {
+  mkdirSync(dirname(join(base, file)), { recursive: true })
+  writeFileSync(join(base, file), text)
+}
+const run = async (argv, ask = null) => {
+  lines = []
+  return InstallCli.run([...argv, "--source", source], {
+    cwd: project,
+    log: (line) => lines.push(line),
+    error: (line) => lines.push(`error: ${line}`),
+    ask,
+  })
+}
+const scripted =
+  (...answers) =>
+  async () =>
+    answers.shift()
+
+beforeEach(() => {
+  source = mkdtempSync(join(tmpdir(), "install-cli-src-"))
+  project = mkdtempSync(join(tmpdir(), "install-cli-dst-"))
+  put(source, ".claude-plugin/plugin.json", JSON.stringify({ version: "9.9.9" }))
+  for (const name of ["core", "security", "next", "vite", "shadcn", "library"]) {
+    put(source, `rules/house-${name}.md`, name)
+  }
+  put(source, "skills/one/SKILL.md", "one")
+  put(source, "scripts/commit-hygiene.mjs", "hook")
+  put(project, "package.json", JSON.stringify({ dependencies: { next: "16.0.0" } }))
+})
+afterEach(() => {
+  rmSync(source, { recursive: true, force: true })
+  rmSync(project, { recursive: true, force: true })
+})
+
+describe("InstallCli.parse", () => {
+  it("reads the optional install command, switches and values", () => {
+    expect(InstallCli.parse(["install", "--stacks", "next", "--keep", "--dry-run"])).toEqual({
+      overwrite: false,
+      keep: true,
+      dryRun: true,
+      help: false,
+      stacks: "next",
+      dir: null,
+      source: null,
+    })
+    expect(InstallCli.parse(["-h"]).help).toBe(true)
+  })
+  it("rejects unknown flags, missing values and --overwrite with --keep", () => {
+    expect(() => InstallCli.parse(["--nope"])).toThrow("usage:")
+    expect(() => InstallCli.parse(["--dir"])).toThrow("usage:")
+    expect(() => InstallCli.parse(["--overwrite", "--keep"])).toThrow("usage:")
+  })
+})
+
+describe("InstallCli.run", () => {
+  it("prints the usage", async () => {
+    expect(await InstallCli.run(["--help"], { log: (l) => (lines = [l]), ask: null })).toBe(0)
+    expect(lines[0]).toBe(InstallCli.USAGE)
+    expect(await InstallCli.run(["--bad"], { error: () => {}, ask: null })).toBe(2)
+  })
+
+  it("installs the detected stacks, the hook and the manifest", async () => {
+    expect(await run([])).toBe(0)
+    const claude = join(project, ".claude")
+    expect(readFileSync(join(claude, "rules/house-next.md"), "utf8")).toBe("next")
+    expect(existsSync(join(claude, "rules/house-vite.md"))).toBe(false)
+    expect(readFileSync(join(claude, "hooks/commit-hygiene.mjs"), "utf8")).toBe("hook")
+    const settings = JSON.parse(readFileSync(join(claude, "settings.json"), "utf8"))
+    expect(settings.hooks.PreToolUse[0]).toEqual(InstallSettings.entry())
+    const manifest = InstallManifest.read(claude)
+    expect(manifest.version).toBe("9.9.9")
+    expect(manifest.stacks).toEqual(["next"])
+    expect(lines.at(-2)).toBe("done: 5 written, 0 removed, 0 kept as yours, 0 left")
+  })
+
+  it("asks for the stacks in a terminal and remembers them", async () => {
+    expect(await run([], scripted("vite library"))).toBe(0)
+    expect(InstallManifest.read(join(project, ".claude")).stacks).toEqual(["vite", "library"])
+    expect(await run([])).toBe(0)
+    expect(lines[1]).toBe("stacks: core, security, vite, library")
+    expect(await run(["--stacks", "next"])).toBe(0)
+    expect(lines).toContain("  remove         .claude/rules/house-vite.md")
+  })
+
+  it("writes nothing on a dry run", async () => {
+    expect(await run(["--dry-run"])).toBe(0)
+    expect(existsSync(join(project, ".claude"))).toBe(false)
+    expect(lines).toContain("  hook           .claude/settings.json")
+    expect(lines.at(-1)).toBe("dry run: nothing written")
+  })
+
+  it("refuses conflicts without a terminal or a mode, then resolves them", async () => {
+    put(project, ".claude/skills/one/SKILL.md", "mine")
+    expect(await run([])).toBe(1)
+    expect(lines.at(-1)).toContain("1 file(s) differ")
+    expect(existsSync(join(project, ".claude/rules"))).toBe(false)
+    expect(await run(["--keep"])).toBe(0)
+    expect(readFileSync(join(project, ".claude/skills/one/SKILL.md"), "utf8")).toBe("mine")
+    expect(await run([])).toBe(0)
+    expect(lines).toContain("  kept (yours)   .claude/skills/one/SKILL.md")
+    put(source, "skills/one/SKILL.md", "one v2")
+    expect(await run([], scripted("o"))).toBe(0)
+    expect(readFileSync(join(project, ".claude/skills/one/SKILL.md"), "utf8")).toBe("one v2")
+  })
+
+  it("writes nothing when the user quits", async () => {
+    put(project, ".claude/skills/one/SKILL.md", "mine")
+    expect(await run([], scripted("", "q"))).toBe(1)
+    expect(lines.at(-1)).toBe("quit: nothing written")
+    expect(existsSync(join(project, ".claude/rules"))).toBe(false)
+  })
+
+  it("installs the files but leaves a broken settings.json alone", async () => {
+    put(project, ".claude/settings.json", "{ broken")
+    expect(await run(["--overwrite"])).toBe(0)
+    expect(readFileSync(join(project, ".claude/settings.json"), "utf8")).toBe("{ broken")
+    expect(lines.some((line) => line.startsWith("add the commit-hygiene hook"))).toBe(true)
+  })
+
+  it("reports a missing folder, an unknown stack and a broken manifest", async () => {
+    expect(await run(["--dir", "missing"])).toBe(1)
+    expect(lines[0]).toContain("no such folder")
+    expect(await run(["--stacks", "remix"])).toBe(1)
+    put(project, ".claude/ts-house-rules.json", "{")
+    expect(await run([])).toBe(1)
+    expect(lines[0]).toContain("not valid JSON")
+  })
+})
+
+describe("the shipped plugin", () => {
+  it("installs from the real plugin folder", async () => {
+    lines = []
+    const code = await InstallCli.run(["--stacks", "vite", "--dry-run"], {
+      cwd: project,
+      log: (line) => lines.push(line),
+      error: (line) => lines.push(line),
+      ask: null,
+    })
+    expect(code).toBe(0)
+    expect(lines).toContain("  new            .claude/rules/house-vite.md")
+    expect(lines).toContain("  new            .claude/skills/setup/SKILL.md")
+  })
+})
+
+describe("the bin", () => {
+  it("runs the command line through a symlink", () => {
+    const bin = fileURLToPath(new URL("../bin/ts-house-rules.mjs", import.meta.url))
+    const link = join(project, "ts-house-rules")
+    symlinkSync(bin, link)
+    expect(execFileSync("node", [link, "--help"], { encoding: "utf8" })).toContain("usage:")
+  })
+})

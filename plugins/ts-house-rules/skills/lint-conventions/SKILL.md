@@ -24,7 +24,7 @@ whole repo (default).
 - `npx tsc --noEmit`.
 
 Record each tool's findings with its rule id. If a tool is not installed,
-say so and suggest `/ts-house-rules:setup`; do not hand-check what it would
+say so and suggest the `setup` skill; do not hand-check what it would
 have checked unless the user asks.
 
 ## 2. Then read for what tools miss

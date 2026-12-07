@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Set up ts-house-rules in a TypeScript + React project. Detects the stack (Next App Router, Vite + React, shadcn + Tailwind, library/monorepo), writes .claude/rules/ from the plugin's templates, adds the eslint-plugin-ts-house-rules presets to eslint.config.mjs, a house.config.mjs, and the docs-check and repo-check scripts. Asks before overwriting anything.
+description: Set up ts-house-rules in a TypeScript + React project. Detects the stack (Next App Router, Vite + React, shadcn + Tailwind, library/monorepo), makes sure the installer has put the matching rules in .claude/rules/, adds the eslint-plugin-ts-house-rules presets to eslint.config.mjs, a house.config.mjs, and the docs-check and repo-check scripts. Asks before overwriting anything.
 when_to_use: The user asks to install, set up, adopt or update the house rules, conventions or checks in a project.
 argument-hint: "[next|vite|shadcn|library ...]"
 disable-model-invocation: true
@@ -11,12 +11,16 @@ disable-model-invocation: true
 Install the rules, the lint presets and the checks into the current project.
 Never overwrite a file without showing the difference and getting a yes.
 
-**Usage:** `/ts-house-rules:setup [stacks...]`. With no argument, detect the
-stacks and confirm them with the user.
+**Usage:** `/setup [stacks...]` (`/ts-house-rules:setup` when it runs from
+the plugin). With no argument, detect the stacks and confirm them with the
+user.
 
-The rule templates are in `${CLAUDE_SKILL_DIR}/../../rules/`: `house-core.md`,
-`house-security.md` (always), and the stack layers `house-next.md`, `house-vite.md`,
-`house-shadcn.md`, `house-library.md`.
+The rules, the skills and the commit-hygiene hook are copied into the
+project's `.claude/` by the installer,
+`npx github:somnath886/ts-house-rules install`, which records what it wrote
+in `.claude/ts-house-rules.json`. The rule files are `house-core.md`,
+`house-security.md` (always), and the stack layers `house-next.md`,
+`house-vite.md`, `house-shadcn.md`, `house-library.md`.
 
 ## 1. Detect the stacks
 
@@ -34,26 +38,27 @@ Several can apply (a monorepo of a Next app and packages: `library` +
 found and why, and ask them to confirm or correct the list. In a
 workspace, ask whether the rules go at the root (default) or per app.
 
-## 2. Write `.claude/rules/`
+## 2. Install the rules
 
-For each confirmed layer plus `house-core.md` and `house-security.md`:
-
-1. Read the template. Adapt only what the project decides: the path alias
-   (from `tsconfig.json` `paths`, default `@/`), the source root (`src/` or
-   none), and the package names in `house-library.md`. Keep the wording otherwise,
-   so later updates diff cleanly.
-2. Write it as `.claude/rules/house-<name>.md`. The `house-` prefix keeps
-   the plugin's files apart from the project's own rules (a project's
-   `security.md` or `conventions.md` is never written, renamed or merged
-   into); both load side by side, and where they disagree the project's own
-   file wins. Say so in one line at the top of each written file.
-3. If `.claude/rules/house-<name>.md` already exists (an earlier setup), show
-   a short diff and ask: overwrite, merge (keep the project's additions,
-   take the template's changes), or skip.
-4. If the project already has its own rule files, read them and list for
-   the user any house rule they contradict (for example an app that, by
-   design, calls an endpoint URL its user configured), so the user can
-   decide; do not edit the project's files.
+1. If `.claude/ts-house-rules.json` exists and its `stacks` match the
+   confirmed list, the rules are in place: go to step 3.
+2. Otherwise ask, then run the installer with the confirmed stacks, first as
+   a dry run:
+   `npx github:somnath886/ts-house-rules install --stacks <list> --dry-run`.
+   It prints every file it would write, update, remove, or that conflicts
+   (a file the project changed, or one that was there before). Show the
+   user the conflicts and ask, per file or for all, whether to overwrite or
+   keep theirs; then run it again without `--dry-run`, with `--keep` or
+   `--overwrite` (Claude's shell is not a terminal, so the installer cannot
+   ask itself; for a per-file choice, tell the user to run it in their
+   terminal). Changing the stacks later is the same command with a new
+   `--stacks`.
+3. The installer never writes the project's own rule files (a
+   `security.md` or `conventions.md`); the `house-` files load beside them
+   and the project's own file wins. If the project has its own rule files,
+   read them and list for the user any house rule they contradict (for
+   example an app that, by design, calls an endpoint URL its user
+   configured), so the user can decide; do not edit the project's files.
 
 Then make sure the project's `CLAUDE.md` mentions the rules: add (or ask to
 add) one line, "The house rules live in `.claude/rules/` and load in every
@@ -123,4 +128,5 @@ shrink; `lint-conventions` and `docs-convention` work them down.
 ## 5. Report
 
 List every file written or changed, what was skipped and why, the detected
-stacks, and the first-run counts.
+stacks, and the first-run counts. Remind the user to commit `.claude/`
+(including `ts-house-rules.json`) and to rerun the installer to update.

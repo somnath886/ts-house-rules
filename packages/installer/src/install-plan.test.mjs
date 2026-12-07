@@ -1,0 +1,150 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { InstallManifest } from "./install-manifest.mjs"
+import { InstallPlan } from "./install-plan.mjs"
+
+let source
+let claude
+const put = (base, file, text) => {
+  mkdirSync(dirname(join(base, file)), { recursive: true })
+  writeFileSync(join(base, file), text)
+}
+const actions = (entries) => Object.fromEntries(entries.map((e) => [e.path, e.action]))
+
+beforeEach(() => {
+  source = mkdtempSync(join(tmpdir(), "install-plan-src-"))
+  claude = join(mkdtempSync(join(tmpdir(), "install-plan-dst-")), ".claude")
+  for (const name of ["core", "security", "next", "vite"])
+    put(source, `rules/house-${name}.md`, name)
+  put(source, "skills/one/SKILL.md", "one")
+  put(source, "skills/one/ref/notes.md", "notes")
+  put(source, "scripts/commit-hygiene.mjs", "hook")
+})
+afterEach(() => {
+  rmSync(source, { recursive: true, force: true })
+  rmSync(dirname(claude), { recursive: true, force: true })
+})
+
+describe("InstallPlan.sources", () => {
+  it("takes the always rules, the chosen stacks, every skill file and the hook", () => {
+    expect([...InstallPlan.sources(source, ["next"]).keys()]).toEqual([
+      "rules/house-core.md",
+      "rules/house-security.md",
+      "rules/house-next.md",
+      "skills/one/SKILL.md",
+      "skills/one/ref/notes.md",
+      "hooks/commit-hygiene.mjs",
+    ])
+  })
+})
+
+describe("InstallPlan.build and apply", () => {
+  it("creates everything on a first install and records the hashes", () => {
+    const entries = InstallPlan.build(
+      claude,
+      InstallPlan.sources(source, []),
+      InstallManifest.empty(),
+    )
+    expect(new Set(entries.map((e) => e.action))).toEqual(new Set(["create"]))
+    const { manifest, done } = InstallPlan.apply(claude, entries, new Map(), {
+      version: "1",
+      stacks: [],
+    })
+    expect(done.written).toHaveLength(5)
+    expect(readFileSync(join(claude, "skills/one/ref/notes.md"), "utf8")).toBe("notes")
+    expect(manifest.files["rules/house-core.md"]).toBe(InstallManifest.hash("core"))
+  })
+
+  it("updates untouched files, keeps changed ones, removes dropped ones", () => {
+    const first = InstallPlan.build(
+      claude,
+      InstallPlan.sources(source, ["next"]),
+      InstallManifest.empty(),
+    )
+    const { manifest } = InstallPlan.apply(claude, first, new Map(), {
+      version: "1",
+      stacks: ["next"],
+    })
+    put(source, "rules/house-core.md", "core v2")
+    put(source, "skills/one/SKILL.md", "one v2")
+    put(claude, "skills/one/SKILL.md", "one, edited here")
+    put(claude, "skills/one/ref/notes.md", "notes, edited here")
+    rmSync(join(source, "skills/one/ref/notes.md"))
+    const entries = InstallPlan.build(claude, InstallPlan.sources(source, []), manifest)
+    expect(actions(entries)).toEqual({
+      "rules/house-core.md": "update",
+      "rules/house-security.md": "same",
+      "skills/one/SKILL.md": "conflict",
+      "hooks/commit-hygiene.mjs": "same",
+      "rules/house-next.md": "remove",
+      "skills/one/ref/notes.md": "orphan",
+    })
+    const { manifest: next, done } = InstallPlan.apply(claude, entries, new Map(), {
+      version: "2",
+      stacks: [],
+    })
+    expect(done).toEqual({
+      written: ["rules/house-core.md"],
+      removed: ["rules/house-next.md"],
+      skipped: ["skills/one/SKILL.md"],
+      orphaned: ["skills/one/ref/notes.md"],
+    })
+    expect(existsSync(join(claude, "rules/house-next.md"))).toBe(false)
+    expect(next.kept).toEqual({ "skills/one/SKILL.md": InstallManifest.hash("one v2") })
+    expect(next.files["skills/one/SKILL.md"]).toBeUndefined()
+    expect(next.version).toBe("2")
+  })
+
+  it("keeps a skipped file silently until the shipped version changes", () => {
+    put(claude, "skills/one/SKILL.md", "mine")
+    const sources = InstallPlan.sources(source, [])
+    const first = InstallPlan.build(claude, sources, InstallManifest.empty())
+    expect(actions(first)["skills/one/SKILL.md"]).toBe("conflict")
+    const { manifest } = InstallPlan.apply(claude, first, new Map(), { version: "1", stacks: [] })
+    expect(actions(InstallPlan.build(claude, sources, manifest))["skills/one/SKILL.md"]).toBe(
+      "kept",
+    )
+    put(source, "skills/one/SKILL.md", "one v2")
+    const later = InstallPlan.build(claude, InstallPlan.sources(source, []), manifest)
+    expect(actions(later)["skills/one/SKILL.md"]).toBe("conflict")
+  })
+
+  it("overwrites a conflict when chosen", () => {
+    put(claude, "skills/one/SKILL.md", "mine")
+    const entries = InstallPlan.build(
+      claude,
+      InstallPlan.sources(source, []),
+      InstallManifest.empty(),
+    )
+    const choices = new Map([["skills/one/SKILL.md", "overwrite"]])
+    const { manifest } = InstallPlan.apply(claude, entries, choices, { version: "1", stacks: [] })
+    expect(readFileSync(join(claude, "skills/one/SKILL.md"), "utf8")).toBe("one")
+    expect(manifest.files["skills/one/SKILL.md"]).toBe(InstallManifest.hash("one"))
+  })
+
+  it("prunes folders a removal empties, never .claude itself", () => {
+    const first = InstallPlan.build(
+      claude,
+      InstallPlan.sources(source, []),
+      InstallManifest.empty(),
+    )
+    const { manifest } = InstallPlan.apply(claude, first, new Map(), { version: "1", stacks: [] })
+    rmSync(join(source, "skills"), { recursive: true })
+    mkdirSync(join(source, "skills"))
+    const entries = InstallPlan.build(claude, InstallPlan.sources(source, []), manifest)
+    InstallPlan.apply(claude, entries, new Map(), { version: "2", stacks: [] })
+    expect(existsSync(join(claude, "skills"))).toBe(false)
+    expect(existsSync(join(claude, "rules"))).toBe(true)
+  })
+
+  it("counts actions", () => {
+    expect(
+      InstallPlan.count([{ action: "create" }, { action: "create" }, { action: "same" }]),
+    ).toEqual({
+      create: 2,
+      same: 1,
+    })
+  })
+})

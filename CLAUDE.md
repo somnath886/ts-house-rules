@@ -1,14 +1,15 @@
 # Working on ts-house-rules
 
-This repo ships house rules for TypeScript + React projects: a Claude Code
-plugin and two npm packages. See `README.md` for what each part does.
+This repo ships house rules for TypeScript + React projects: rules, skills
+and a hook for Claude Code (installed into a project's `.claude/` by the
+installer, or loaded as a plugin) and two npm packages. See `README.md` for what each part does.
 
 ## Layout
 
 - `plugins/ts-house-rules/`: the Claude Code plugin.
   - `.claude-plugin/plugin.json`: the manifest (name, version, description).
   - `skills/<name>/SKILL.md`: the skills. **The skills are the product.**
-  - `rules/*.md`: templates the `setup` skill copies into a project's
+  - `rules/*.md`: the rule files the installer copies into a project's
     `.claude/rules/` (`house-core.md`, `house-security.md`, and the stack layers
     `house-next.md`, `house-vite.md`, `house-shadcn.md`, `house-library.md`).
   - `hooks/hooks.json` and `scripts/`: the commit-hygiene hook, its doc and
@@ -17,6 +18,12 @@ plugin and two npm packages. See `README.md` for what each part does.
 - `packages/eslint-plugin-ts-house-rules/`: the `house/*` ESLint rules,
   presets, `defineHouseConfig` and `house-repo-check`.
 - `packages/docs-check/`: `house-docs-check`.
+- `packages/installer/`: the `ts-house-rules` installer (the root
+  `package.json` `bin`, so `npx github:somnath886/ts-house-rules install`
+  runs it). It copies `rules/`, `skills/` and `scripts/commit-hygiene.mjs`
+  into a project's `.claude/`, merges the hook into `settings.json`, and
+  records hashes in `.claude/ts-house-rules.json`. A new file under
+  `skills/` ships automatically; a new rule or script needs `InstallPlan`.
 
 A `CLAUDE.md` inside the plugin is never loaded; project guidance for
 users goes in the rule templates, and guidance for this repo goes here.
@@ -57,8 +64,9 @@ npx prettier --check plugins .claude-plugin README.md CLAUDE.md
 grep -rniE "<names that must not appear>" plugins README.md CLAUDE.md
 ```
 
-Then load the plugin locally (`claude --plugin-dir ./plugins/ts-house-rules`),
-run the changed skill on a scratch project of each stack it covers, and
+Then install into a scratch project of each stack the change covers
+(`node packages/installer/bin/ts-house-rules.mjs install --dir <scratch>`),
+run the changed skill there, and
 check the hook with a staged placeholder `.env` in a throwaway repository.
 
 The packages have their own tests (`pnpm test`, Vitest) and typecheck
@@ -66,8 +74,9 @@ The packages have their own tests (`pnpm test`, Vitest) and typecheck
 
 ## Versions
 
-Bump `version` in `plugins/ts-house-rules/.claude-plugin/plugin.json` for
-every released plugin change (patch for wording, minor for a new skill or
+Bump `version` in `plugins/ts-house-rules/.claude-plugin/plugin.json` (the
+installer records it in each project's manifest) for every released change
+to the rules, skills or hook (patch for wording, minor for a new skill or
 rule, major when a rule changes what projects must do).
 
 ## Commits
