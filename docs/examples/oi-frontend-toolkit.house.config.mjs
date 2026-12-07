@@ -1,0 +1,63 @@
+const ROOTS = ["packages", "apps", "eslint-rules", "scripts", "tests"]
+
+const ROUTE_STEMS = [
+  "page",
+  "layout",
+  "template",
+  "loading",
+  "error",
+  "not-found",
+  "global-error",
+  "global-not-found",
+  "default",
+  "forbidden",
+  "unauthorized",
+  "route",
+  "icon",
+  "apple-icon",
+  "opengraph-image",
+  "twitter-image",
+  "sitemap",
+  "robots",
+  "manifest",
+]
+
+export default {
+  root: import.meta.dirname,
+  presets: ["library", "vite"],
+  roots: ROOTS,
+  testedRoots: ["packages", "eslint-rules", "scripts"],
+  privateDirs: ["scripts/local"],
+  skipDirs: ["docs-site", ".verify"],
+  testExtensions: [".test.ts", ".test.tsx", ".test.mjs"],
+  aliases: { "@/": "apps/playground/src" },
+  naming: {
+    qualifiers: ["harness", "parity", "vitest"],
+    reserved: [{ under: "**/app", stems: ROUTE_STEMS }],
+    dirPatterns: [
+      "^\\[.+\\]$",
+      "^\\(.+\\)$",
+      "^_[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "^@[a-z0-9]+(?:-[a-z0-9]+)*$",
+    ],
+  },
+  privateFolders: [{ pattern: "^_[a-z0-9]", under: "**/app" }],
+  docs: {
+    roots: ROOTS,
+    guides: ["docs"],
+    skipDirs: ["node_modules", "__snapshots__", "dist", "docs-site", ".verify"],
+    privateDirs: ["scripts/local"],
+    ignore: [],
+    testInfixes: [".test"],
+    standalone: [],
+    barrelRules: ["stale", "undoc"],
+    baselineRules: [
+      "constants",
+      "description",
+      "codeblock",
+      "codeblock-unparsed",
+      "signature",
+      "params",
+    ],
+  },
+}

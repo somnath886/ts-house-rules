@@ -1,6 +1,6 @@
 {
   "name": "@ts-house-rules/docs-check",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Checks that every TypeScript or JavaScript source has a sibling .md doc in the house format, with a ratcheting baseline.",
   "license": "MIT",
   "type": "module",

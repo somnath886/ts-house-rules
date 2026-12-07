@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs"
-import { join } from "node:path"
+import { join, relative, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
+import { DocsCheck } from "./docs-check.mjs"
 
 export class DocsConfig {
   static FILES = ["house.config.mjs", "house.config.js"]
@@ -29,20 +30,35 @@ export class DocsConfig {
     standalone: ["README.md", "CHANGELOG.md", "CONTRIBUTING.md", "LICENSE.md"],
     languages: ["ts", "tsx", "mts", "cts", "typescript", "js", "jsx", "mjs", "cjs", "javascript"],
     baseline: "house-docs-baseline.json",
+    baselineRules: DocsCheck.RULES,
+    barrelRules: DocsCheck.BARREL_RULES,
   })
+  static RULE_KEYS = new Map([
+    ["baselineRules", DocsCheck.RULES],
+    ["barrelRules", DocsCheck.DOC_RULES],
+  ])
   static PATHS = new Set(["roots", "requireDocs", "guides", "privateDirs"])
 
-  static async load(root) {
-    const { origin, value } = await DocsConfig.read(root)
+  static async load(root, file = null) {
+    const { origin, value } = await DocsConfig.read(root, file)
     return DocsConfig.from(value, origin)
   }
 
-  static async read(root) {
+  static async importFile(file) {
+    const module = await import(pathToFileURL(file).href)
+    return module.default ?? module
+  }
+
+  static async read(root, file = null) {
+    if (file) {
+      const path = resolve(root, file)
+      if (!existsSync(path)) throw new Error(`house config not found: ${path}`)
+      return { origin: relative(root, path) || path, value: await DocsConfig.importFile(path) }
+    }
     for (const name of DocsConfig.FILES) {
       const file = join(root, name)
       if (!existsSync(file)) continue
-      const module = await import(pathToFileURL(file).href)
-      return { origin: name, value: module.default ?? module }
+      return { origin: name, value: await DocsConfig.importFile(file) }
     }
     const manifest = join(root, "package.json")
     if (existsSync(manifest)) {
@@ -91,6 +107,13 @@ export class DocsConfig {
       }
       if (key === "extensions" && given.some((item) => !item.startsWith("."))) {
         throw new Error(`${where}: every \`docs.extensions\` entry starts with a dot`)
+      }
+      const rules = DocsConfig.RULE_KEYS.get(key)
+      const unknown = rules ? given.filter((item) => !rules.includes(item)) : []
+      if (unknown.length) {
+        throw new Error(
+          `${where}: \`docs.${key}\` takes only ${rules.join(", ")}; not ${unknown.join(", ")}`,
+        )
       }
       config[key] = DocsConfig.clean(key, given)
     }

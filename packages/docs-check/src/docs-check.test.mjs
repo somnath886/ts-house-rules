@@ -68,6 +68,14 @@ describe("DocsCheck.run", () => {
     )
   })
 
+  it("applies the configured rules to barrels", () => {
+    const config = DocsConfig.from({ docs: { barrelRules: ["stale", "undoc"] } })
+    expect(lines(config)).toContain(
+      "undoc src/index.md Foo: export has no section and is not in the `## Constants` block",
+    )
+    expect(lines().some((line) => line.includes("src/index.md"))).toBe(false)
+  })
+
   it("lists every rule once", () => {
     expect(DocsCheck.RULES).toEqual([
       "nodoc",
@@ -83,6 +91,9 @@ describe("DocsCheck.run", () => {
       "signature",
       "params",
     ])
+    expect(DocsCheck.TREE_RULES).toEqual(["nodoc", "orphan", "dup"])
+    expect(DocsCheck.DOC_RULES).toEqual(DocsCheck.RULES.slice(4))
+    expect(DocsCheck.BARREL_RULES).toEqual(["stale"])
   })
 })
 

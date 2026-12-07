@@ -24,6 +24,8 @@ export class DocsShapes {
     "default",
   ])
   static WRAPPERS = new Set(["Readonly", "Partial", "Required"])
+  static UTILITIES = new Set(["Pick", "Omit"])
+  static COMPONENT_WRAPPERS = new Set(["memo", "forwardRef"])
   static TYPES = new Set([
     "TSInterfaceDeclaration",
     "TSTypeAliasDeclaration",
@@ -188,22 +190,28 @@ export class DocsShapes {
     return null
   }
 
-  static wrapped(init) {
-    if (!init || init.type !== "CallExpression") return null
-    const inner = init.arguments[0]
-    return inner && DocsShapes.FUNCTIONS.has(inner.type) ? inner : null
+  static calleeName(callee) {
+    if (callee.type === "Identifier") return callee.name
+    const member =
+      callee.type === "MemberExpression" &&
+      !callee.computed &&
+      callee.property.type === "Identifier"
+    return member ? callee.property.name : null
   }
 
-  static literal(type) {
-    if (!type) return null
-    if (type.type === "TSTypeLiteral") return type.members
-    if (
-      type.type === "TSTypeReference" &&
-      type.typeName.type === "Identifier" &&
-      DocsShapes.WRAPPERS.has(type.typeName.name) &&
-      type.typeArguments
-    ) {
-      return DocsShapes.literal(type.typeArguments.params[0])
+  static wrapped(init, declared = new Map(), seen = new Set()) {
+    const call = init ? DocsShapes.bare(init) : null
+    if (!call || call.type !== "CallExpression") return null
+    const inner = call.arguments[0]
+    if (!inner) return null
+    if (DocsShapes.FUNCTIONS.has(inner.type)) return inner
+    if (!DocsShapes.COMPONENT_WRAPPERS.has(DocsShapes.calleeName(call.callee))) return null
+    if (inner.type === "CallExpression") return DocsShapes.wrapped(inner, declared, seen)
+    if (inner.type !== "Identifier" || seen.has(inner.name)) return null
+    const next = new Set([...seen, inner.name])
+    for (const entry of declared.get(inner.name) ?? []) {
+      const found = DocsShapes.callable(entry) ?? DocsShapes.wrapped(entry.init, declared, next)
+      if (found) return found
     }
     return null
   }
@@ -219,45 +227,91 @@ export class DocsShapes {
     return keys
   }
 
-  static typeKeys(node) {
-    if (node.type === "TSInterfaceDeclaration") return DocsShapes.keysOf(node.body.body)
-    if (node.type === "TSTypeAliasDeclaration") {
-      const members = DocsShapes.literal(node.typeAnnotation)
-      return members ? DocsShapes.keysOf(members) : null
-    }
-    if (node.type === "TSEnumDeclaration") {
-      const members = node.body?.members ?? node.members ?? []
-      return new Map(
-        members.map((member) => [
-          member.id.type === "Identifier" ? member.id.name : String(member.id.value),
-          false,
-        ]),
-      )
-    }
-    return null
+  static both(left, right) {
+    if (left === false || right === false) return false
+    if (left === null || right === null) return null
+    return true
   }
 
-  static propKeys(type, declared) {
-    if (!type) return null
-    if (type.type === "TSIntersectionType") {
-      const parts = type.types.map((part) => DocsShapes.propKeys(part, declared))
-      if (parts.some((part) => part === null)) return null
-      return parts.flat()
+  static literalKeys(type) {
+    const parts = type.type === "TSUnionType" ? type.types : [type]
+    const keys = []
+    for (const part of parts) {
+      const literal = part.type === "TSLiteralType" ? part.literal : null
+      if (!literal || literal.type !== "Literal" || typeof literal.value !== "string") return null
+      keys.push(literal.value)
     }
-    const members = DocsShapes.literal(type)
-    if (members) return [...DocsShapes.keysOf(members).keys()]
-    if (type.type === "TSTypeReference" && type.typeName.type === "Identifier") {
-      const local = (declared.get(type.typeName.name) ?? []).find(
-        (entry) =>
-          entry.node.type === "TSInterfaceDeclaration" ||
-          entry.node.type === "TSTypeAliasDeclaration",
-      )
-      if (local) {
-        const keys = DocsShapes.typeKeys(local.node)
-        return keys ? [...keys.keys()] : null
+    return keys
+  }
+
+  static objectKeys(type, declared = new Map(), seen = new Set()) {
+    if (!type) return null
+    if (type.type === "TSTypeLiteral") return { keys: DocsShapes.keysOf(type.members), open: false }
+    if (type.type === "TSIntersectionType") return DocsShapes.intersection(type, declared, seen)
+    if (type.type !== "TSTypeReference" || type.typeName.type !== "Identifier") return null
+    const name = type.typeName.name
+    const args = type.typeArguments ? type.typeArguments.params : []
+    if (DocsShapes.WRAPPERS.has(name)) {
+      return args[0] ? DocsShapes.objectKeys(args[0], declared, seen) : null
+    }
+    if (DocsShapes.UTILITIES.has(name)) return DocsShapes.utility(name, args, declared, seen)
+    return DocsShapes.reference(name, declared, seen)
+  }
+
+  static intersection(type, declared, seen) {
+    const parts = type.types.map((part) => DocsShapes.objectKeys(part, declared, seen))
+    if (parts.every((part) => part === null)) return null
+    const keys = new Map()
+    for (const part of parts) {
+      if (!part) continue
+      for (const [name, optional] of part.keys) {
+        keys.set(name, keys.has(name) ? DocsShapes.both(keys.get(name), optional) : optional)
       }
     }
-    return null
+    return { keys, open: parts.some((part) => part === null || part.open) }
+  }
+
+  static utility(name, args, declared, seen) {
+    const [target, picked] = args
+    const names = picked ? DocsShapes.literalKeys(picked) : null
+    if (!names) return null
+    const base = target ? DocsShapes.objectKeys(target, declared, seen) : null
+    if (name === "Pick") {
+      const optional = (key) => (base && base.keys.has(key) ? base.keys.get(key) : null)
+      return { keys: new Map(names.map((key) => [key, optional(key)])), open: false }
+    }
+    if (!base) return null
+    const keys = new Map([...base.keys].filter(([key]) => !names.includes(key)))
+    return { keys, open: base.open }
+  }
+
+  static reference(name, declared, seen) {
+    if (seen.has(name)) return null
+    const local = (declared.get(name) ?? []).find(
+      (entry) =>
+        entry.node.type === "TSInterfaceDeclaration" ||
+        entry.node.type === "TSTypeAliasDeclaration",
+    )
+    if (!local) return null
+    return DocsShapes.typeKeys(local.node, declared, new Set([...seen, name]))
+  }
+
+  static typeKeys(node, declared = new Map(), seen = new Set()) {
+    if (node.type === "TSInterfaceDeclaration") {
+      return { keys: DocsShapes.keysOf(node.body.body), open: false }
+    }
+    if (node.type === "TSTypeAliasDeclaration") {
+      return DocsShapes.objectKeys(node.typeAnnotation, declared, seen)
+    }
+    if (node.type !== "TSEnumDeclaration") return null
+    const members = node.body?.members ?? node.members ?? []
+    const keys = new Map(
+      members.map((member) => [
+        member.id.type === "Identifier" ? member.id.name : String(member.id.value),
+        false,
+      ]),
+    )
+    return { keys, open: false }
   }
 
   static props(fn, declared) {
@@ -265,9 +319,11 @@ export class DocsShapes {
     if (!first) return []
     const target = first.type === "AssignmentPattern" ? first.left : first
     const annotation = target.typeAnnotation ? target.typeAnnotation.typeAnnotation : null
-    const keys = DocsShapes.propKeys(annotation, declared)
-    if (keys) return [...new Set(keys)]
-    return DocsShapes.paramNames([DocsShapes.param(first)])
+    const fallback = DocsShapes.paramNames([DocsShapes.param(first)])
+    const resolved = DocsShapes.objectKeys(annotation, declared)
+    if (!resolved) return fallback
+    const keys = [...resolved.keys.keys()]
+    return [...new Set(resolved.open ? [...keys, ...fallback] : keys)]
   }
 
   static isMethod(member) {
@@ -338,7 +394,9 @@ export class DocsShapes {
     const types = found.filter((item) => DocsShapes.TYPES.has(item.node.type))
     const values = found.filter((item) => !DocsShapes.TYPES.has(item.node.type))
     if (types.length && (entry.typeOnly || !values.length)) {
-      return { name, kind: "type", keys: DocsShapes.typeKeys(types[0].node) }
+      const resolved = DocsShapes.typeKeys(types[0].node, declared)
+      const keys = resolved ? resolved.keys : null
+      return { name, kind: "type", keys, open: resolved ? resolved.open : false }
     }
     if (!values.length) return { name, kind: "other" }
     const { node, init } = values[0]
@@ -347,7 +405,7 @@ export class DocsShapes {
     }
     const component = jsx && DocsShapes.PASCAL.test(name)
     const callables = values.map((item) => DocsShapes.callable(item)).filter(Boolean)
-    const inner = callables.length || !component ? null : DocsShapes.wrapped(init)
+    const inner = callables.length || !component ? null : DocsShapes.wrapped(init, declared)
     if (inner) callables.push(inner)
     if (callables.length) {
       const signatures = DocsShapes.signatures(callables)

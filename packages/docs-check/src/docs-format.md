@@ -43,18 +43,25 @@ class DocsFormat {
     parser: Parser,
     report: Report,
     languages?: Set<string>,
+    declared?: Declared,
   ): void
   static found(shape: Shape, program: Program): Declaration[]
-  static signature(shape: Shape, program: Program, report: Report): void
+  static signature(shape: Shape, program: Program, report: Report, declared?: Declared): void
   static classSignature(shape: Shape, found: Declaration[], report: Report): void
   static functionSignature(
     name: string,
     signatures: Param[][],
     found: Declaration[],
     report: Report,
+    declared?: Declared,
   ): void
   static compare(name: string, source: Param[][], written: Param[][], report: Report): void
-  static typeSignature(shape: Shape, found: Declaration[], report: Report): void
+  static typeSignature(
+    shape: Shape,
+    found: Declaration[],
+    report: Report,
+    declared?: Declared,
+  ): void
   static params(
     shape: Shape,
     after: string[],
@@ -75,10 +82,20 @@ The rules (`RULES`):
 | `signature`          | the block does not declare the export, or a class's public members (fields and methods, static or not), a method's or function's parameter names, order and optional marks, a component's destructured prop names, or a type's top-level property names (and optional marks) differ from the source                                      |
 | `params`             | a parameter (or a destructured key) of a function or public method, or a prop of a component's props type, is not named in its own backtick span after the code block                                                                                                                                                                    |
 
+`Declared` is the map `DocsShapes.declarations` returns.
+
 Types in the block are never compared, only names; a block may simplify them. A zod schema's
 block must write out the inferred object type (a type alias or interface named like the schema,
 with or without `Schema`, or else the block's first one); its keys are compared without optional
-marks. A type that is not an object (a union, a mapped type) only has to be declared.
+marks. A type that is not an object (a union, a mapped type) only has to be declared. Names in
+a block resolve against the block's own declarations first, then the source's, so a block may
+write `Base & { extra: string }` or `Pick<Base, "a">` without repeating `Base`. When part of a
+type cannot be read (it comes from another file), the names that can be read are still
+compared: properties the source has are reported missing only when the block's type is fully
+read, and properties the block adds are reported only when the source's type is; a block that
+leaves part unread for a type the source spells out does not write out its properties. A
+`memo` or `forwardRef` component is checked against the function it wraps (`DocsShapes.wrapped`),
+and a block may declare it as a function, a function-typed `const`, or a wrapped function.
 
 - `SECTIONED`: the shape kinds that need their own section.
 - `BARRELS`: the default barrel base names, `["index"]`.
@@ -105,44 +122,48 @@ marks. A type that is not an object (a union, a mapped type) only has to be decl
   - `sections`: the doc's `DocsSections.parse`.
   - `report`: called as `report(rule, name, message)` for each finding.
   - `languages`: the accepted fence languages.
-- `section(shape, section, memberSections, parser, report, languages)`: `description`, `codeblock`,
-  `codeblock-unparsed`, `signature` and `params` for one export. Without a code block, the
-  parameters are looked for in the whole section.
+- `section(shape, section, memberSections, parser, report, languages, declared)`:
+  `description`, `codeblock`, `codeblock-unparsed`, `signature` and `params` for one export.
+  Without a code block, the parameters are looked for in the whole section.
   - `shape`: the export's shape.
   - `section`: its ``## `Name` `` section.
   - `memberSections`: its ``## `Name.member` `` sections, whose text counts for that member.
   - `parser`: the typescript-eslint parser.
   - `report`: the finding callback.
   - `languages`: the accepted fence languages.
+  - `declared`: the source's `DocsShapes.declarations`; default empty.
 - `found(shape, program)`: the block's declarations of the export (for a schema, its type).
   - `shape`: the export's shape.
   - `program`: the parsed code block.
-- `signature(shape, program, report)`: dispatches the `signature` rule by kind.
+- `signature(shape, program, report, declared)`: dispatches the `signature` rule by kind.
   - `shape`: the export's shape.
   - `program`: the parsed code block.
   - `report`: the finding callback.
+  - `declared`: the source's declarations, merged under the block's for name lookups.
 - `classSignature(shape, found, report)`: public members both ways, then each method's
   parameters.
   - `shape`: a class shape.
   - `found`: the block's declarations of it.
   - `report`: the finding callback.
-- `functionSignature(name, signatures, found, report)`: the block's function, arrow `const` or
-  function-typed `const` against the source's signatures.
+- `functionSignature(name, signatures, found, report, declared)`: the block's function, arrow
+  `const`, function-typed `const` or wrapped function against the source's signatures.
   - `name`: the export.
   - `signatures`: the source's parameter lists.
   - `found`: the block's declarations of it.
   - `report`: the finding callback.
+  - `declared`: the names a wrapper call follows.
 - `compare(name, source, written, report)`: one finding when the rendered parameter lists differ
   (overloads compared as a sorted set).
   - `name`: the export or `Class.method`.
   - `source`: the source's parameter lists.
   - `written`: the block's parameter lists.
   - `report`: the finding callback.
-- `typeSignature(shape, found, report)`: missing and extra property names, and changed optional
-  marks.
+- `typeSignature(shape, found, report, declared)`: missing and extra property names, and changed
+  optional marks (only where both sides know the mark), within what both sides can read.
   - `shape`: a type or schema shape.
   - `found`: the block's declarations.
   - `report`: the finding callback.
+  - `declared`: the names the block's type resolves against.
 - `params(shape, after, memberSections, report)`: the `params` rule. A method's parameters must
   be described in its own region (`DocsSections.regions`: the lines under its unindented bullet
   or `###` heading, plus its member section); a method with no bullet is looked up in all the
@@ -162,4 +183,6 @@ parameter names, order and optional marks; a component written with `props`; pro
 and marks of a type, a schema written as `z.infer` and one with no type; a non-object type; a method parameter
 missing, or only described under another method; a member section; a function key and a
 component prop left out; a function without parameters; configured barrel names and code-block
-languages.
+languages; intersections and `Pick` resolved against the source, partly unread types on either
+side; a `memo`-wrapped component against its function's props, written as a function or as a
+wrapped function.

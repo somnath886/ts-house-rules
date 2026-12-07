@@ -169,6 +169,20 @@ Exit codes: `0` clean, `1` violations, `2` usage, config or baseline error.
 The same check is available as `HouseRepoCheck` (`files`, `violations`) for
 a test that pins the baseline.
 
+## Changes
+
+### 0.2.0
+
+- No rule changes; released with `@ts-house-rules/docs-check` 0.2.0.
+- Checked for parity against a monorepo's own conventions plugin (file naming with
+  `.harness`/`.parity`/`.vitest` qualifiers, private `_components` under `app`, route file names,
+  `@/` alias, colocated tests, no comments, and `scripts/` checked only by `house-repo-check`):
+  the same findings on its tree. Its `house.config.mjs` is
+  `docs/examples/oi-frontend-toolkit.house.config.mjs` in the repository, a worked example of a
+  `library` + `vite` workspace with several roots.
+- Installable as a pnpm git dependency:
+  `pnpm add -D "github:somnath886/ts-house-rules#<commit>&path:/packages/eslint-plugin-ts-house-rules"`.
+
 ## House rules for this package
 
 Every source in `src/` has a sibling `.md` (H1 the file name, a `Layer:`

@@ -6,7 +6,10 @@ import { DocsScope } from "./docs-scope.mjs"
 import { DocsTree } from "./docs-tree.mjs"
 
 export class DocsCheck {
-  static RULES = ["nodoc", "orphan", "dup", "parse", "stale", "undoc", ...DocsFormat.RULES]
+  static TREE_RULES = ["nodoc", "orphan", "dup"]
+  static DOC_RULES = ["stale", "undoc", ...DocsFormat.RULES]
+  static RULES = [...DocsCheck.TREE_RULES, "parse", ...DocsCheck.DOC_RULES]
+  static BARREL_RULES = ["stale"]
 
   static run(root, config, parser = DocsExports.parser()) {
     const tree = DocsTree.collect(root, config)
@@ -16,7 +19,15 @@ export class DocsCheck {
       const markdown = readFileSync(join(root, entry.doc), "utf8")
       const code = readFileSync(join(root, entry.source), "utf8")
       findings.push(
-        ...DocsCheck.doc({ ...entry, markdown, code, parser, languages, barrels: config.barrels }),
+        ...DocsCheck.doc({
+          ...entry,
+          markdown,
+          code,
+          parser,
+          languages,
+          barrels: config.barrels,
+          barrelRules: config.barrelRules,
+        }),
       )
     }
     return findings
@@ -51,7 +62,16 @@ export class DocsCheck {
     return findings
   }
 
-  static doc({ doc, source, markdown, code, parser, languages, barrels }) {
+  static doc({
+    doc,
+    source,
+    markdown,
+    code,
+    parser,
+    languages,
+    barrels,
+    barrelRules = DocsCheck.BARREL_RULES,
+  }) {
     let program
     try {
       program = DocsExports.parse(code, source, parser)
@@ -68,8 +88,7 @@ export class DocsCheck {
         message: "the heading names nothing the source exports",
       })
     }
-    const barrel = DocsFormat.isBarrel(source, barrels)
-    for (const name of barrel ? [] : DocsExports.uncovered(markdown, program, languages)) {
+    for (const name of DocsExports.uncovered(markdown, program, languages)) {
       findings.push({
         rule: "undoc",
         doc,
@@ -79,9 +98,10 @@ export class DocsCheck {
           : "export has no section and is not in the `## Constants` block",
       })
     }
+    const barrel = DocsFormat.isBarrel(source, barrels)
     findings.push(
-      ...DocsFormat.check({ doc, source, markdown, program, parser, languages, barrels }),
+      ...DocsFormat.check({ doc, source, markdown, program, parser, languages, barrels: [] }),
     )
-    return findings
+    return barrel ? findings.filter((finding) => barrelRules.includes(finding.rule)) : findings
   }
 }

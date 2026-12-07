@@ -40,6 +40,7 @@ export class DocsFormat {
     const findings = []
     const report = (rule, name, message) => findings.push({ rule, doc, name, message })
     const shapes = DocsShapes.of(program, source)
+    const declared = DocsShapes.declarations(program)
     const sections = DocsSections.parse(markdown)
     DocsFormat.constants(shapes, sections, report, languages)
     const byName = new Map()
@@ -59,7 +60,8 @@ export class DocsFormat {
       if (!DocsFormat.SECTIONED.has(shape.kind)) continue
       const section = byName.get(shape.name)
       if (!section) continue
-      DocsFormat.section(shape, section, members.get(shape.name) ?? [], parser, report, languages)
+      const own = members.get(shape.name) ?? []
+      DocsFormat.section(shape, section, own, parser, report, languages, declared)
     }
     return findings
   }
@@ -104,6 +106,7 @@ export class DocsFormat {
     parser,
     report,
     languages = DocsSections.LANGUAGES,
+    declared = new Map(),
   ) {
     const at = DocsSections.declarationAt(section, languages)
     if (!DocsSections.hasProse(section, at)) {
@@ -118,7 +121,7 @@ export class DocsFormat {
     } else {
       const { program, error } = DocsShapes.block(section.items[at].text, parser)
       if (error) report("codeblock-unparsed", shape.name, `the code block does not parse: ${error}`)
-      else DocsFormat.signature(shape, program, report)
+      else DocsFormat.signature(shape, program, report, declared)
     }
     DocsFormat.params(shape, after, memberSections, report)
   }
@@ -134,8 +137,9 @@ export class DocsFormat {
     return [...declared.values()].flat().filter((entry) => DocsShapes.TYPES.has(entry.node.type))
   }
 
-  static signature(shape, program, report) {
+  static signature(shape, program, report, declared = new Map()) {
     const found = DocsFormat.found(shape, program)
+    const known = new Map([...declared, ...DocsShapes.declarations(program)])
     if (!found.length) {
       const what = shape.kind === "schema" ? "declares no type for" : "does not declare"
       report("signature", shape.name, `the code block ${what} \`${shape.name}\``)
@@ -143,8 +147,8 @@ export class DocsFormat {
     }
     if (shape.kind === "class") DocsFormat.classSignature(shape, found, report)
     else if (shape.kind === "function" || shape.kind === "component") {
-      DocsFormat.functionSignature(shape.name, shape.signatures, found, report)
-    } else DocsFormat.typeSignature(shape, found, report)
+      DocsFormat.functionSignature(shape.name, shape.signatures, found, report, known)
+    } else DocsFormat.typeSignature(shape, found, report, known)
   }
 
   static classSignature(shape, found, report) {
@@ -185,8 +189,10 @@ export class DocsFormat {
     }
   }
 
-  static functionSignature(name, signatures, found, report) {
-    const callables = found.map((entry) => DocsShapes.callable(entry)).filter(Boolean)
+  static functionSignature(name, signatures, found, report, declared = new Map()) {
+    const callables = found
+      .map((entry) => DocsShapes.callable(entry) ?? DocsShapes.wrapped(entry.init, declared))
+      .filter(Boolean)
     if (!callables.length) {
       report("signature", name, `the code block does not declare \`${name}\` as a function`)
       return
@@ -205,22 +211,27 @@ export class DocsFormat {
     )
   }
 
-  static typeSignature(shape, found, report) {
+  static typeSignature(shape, found, report, declared = new Map()) {
     if (!shape.keys) return
     const entry = found.find((item) => DocsShapes.TYPES.has(item.node.type))
-    const written = entry ? DocsShapes.typeKeys(entry.node) : null
-    if (!written) {
+    const resolved = entry ? DocsShapes.typeKeys(entry.node, declared) : null
+    if (!resolved || (resolved.open && !shape.open)) {
       report("signature", shape.name, "the code block does not write out its properties")
       return
     }
+    const written = resolved.keys
     const optional = shape.kind !== "schema"
     const mark = (keys, name) => (optional && keys.get(name) ? `${name}?` : name)
     const want =
       shape.kind === "schema" ? new Map([...shape.keys].map((key) => [key, false])) : shape.keys
-    const missing = [...want.keys()].filter((name) => !written.has(name))
-    const extra = [...written.keys()].filter((name) => !want.has(name))
+    const missing = resolved.open ? [] : [...want.keys()].filter((name) => !written.has(name))
+    const extra = shape.open ? [] : [...written.keys()].filter((name) => !want.has(name))
+    const known = (keys, name) => keys.has(name) && keys.get(name) !== null
     const marks = optional
-      ? [...want.keys()].filter((name) => written.has(name) && want.get(name) !== written.get(name))
+      ? [...want.keys()].filter(
+          (name) =>
+            known(want, name) && known(written, name) && want.get(name) !== written.get(name),
+        )
       : []
     if (missing.length) {
       report(

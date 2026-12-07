@@ -5,10 +5,17 @@ import { fileURLToPath } from "node:url"
 import { DocsBaseline } from "./docs-baseline.mjs"
 import { DocsCheck } from "./docs-check.mjs"
 import { DocsConfig } from "./docs-config.mjs"
+import { DocsFormat } from "./docs-format.mjs"
 
 export class DocsCli {
   static NAME = "house-docs-check"
-  static USAGE = "usage: house-docs-check [--all] [--update-baseline [--allow-grow]] [--root <dir>]"
+  static USAGE =
+    "usage: house-docs-check [--all] [--update-baseline [--allow-grow]] [--root <dir>] " +
+    "[--config <file>]"
+  static VALUES = new Map([
+    ["--root", "root"],
+    ["--config", "config"],
+  ])
   static SWITCHES = new Map([
     ["--all", "all"],
     ["--update-baseline", "updateBaseline"],
@@ -24,6 +31,7 @@ export class DocsCli {
       allowGrow: false,
       help: false,
       root: null,
+      config: null,
     }
     for (let i = 0; i < argv.length; i += 1) {
       const flag = argv[i]
@@ -32,10 +40,10 @@ export class DocsCli {
         continue
       }
       const value = argv[i + 1]
-      if (flag !== "--root" || value === undefined || value.startsWith("-")) {
+      if (!DocsCli.VALUES.has(flag) || value === undefined || value.startsWith("-")) {
         throw new Error(DocsCli.USAGE)
       }
-      options.root = value
+      options[DocsCli.VALUES.get(flag)] = value
       i += 1
     }
     if (options.allowGrow && !options.updateBaseline) throw new Error(DocsCli.USAGE)
@@ -43,7 +51,11 @@ export class DocsCli {
   }
 
   static check(root, config, options, log) {
-    const findings = DocsCheck.run(root, config)
+    const all = DocsCheck.run(root, config)
+    const ratchet = new Set(config.baselineRules)
+    const strict = all.filter((finding) => !ratchet.has(finding.rule))
+    const findings = all.filter((finding) => ratchet.has(finding.rule))
+    for (const finding of strict) log(DocsFormat.line(finding))
     const file = resolve(root, config.baseline)
     const shown = relative(root, file) || config.baseline
     const counts = DocsBaseline.counts(findings)
@@ -66,7 +78,7 @@ export class DocsCli {
     const compared = DocsBaseline.compare(baseline, counts)
     for (const line of DocsBaseline.lines({ findings, ...compared, all: options.all })) log(line)
     for (const line of DocsBaseline.summary(findings, baseline, compared)) log(line)
-    const count = compared.over.length + compared.fixed.length
+    const count = strict.length + compared.over.length + compared.fixed.length
     log(count ? `${DocsCli.NAME}: ${count} problem(s)` : `${DocsCli.NAME}: ok`)
     return count ? 1 : 0
   }
@@ -85,7 +97,7 @@ export class DocsCli {
     }
     const root = resolve(cwd, options.root ?? ".")
     try {
-      const config = await DocsConfig.load(root)
+      const config = await DocsConfig.load(root, options.config)
       return DocsCli.check(root, config, options, log)
     } catch (failure) {
       error(failure instanceof Error ? failure.message : String(failure))

@@ -91,6 +91,88 @@ describe("DocsShapes.of", () => {
     expect(render(found.helper.signatures)).toEqual(["(unused)"])
   })
 
+  it("follows memo and forwardRef to the named function in the same file", () => {
+    const found = shapes(
+      [
+        'import { forwardRef, memo } from "react"',
+        "export type CardProps = { title: string; note?: string }",
+        "function CardBase({ title, note }: CardProps) { return null }",
+        "export const Card = memo(CardBase)",
+        "export const Held = React.memo(CardBase)",
+        "const FieldBase = forwardRef(function Field(props: CardProps, ref) { return null })",
+        "export const Field = memo(FieldBase)",
+        "export const Nested = memo(forwardRef((props: { open: boolean }, ref) => null))",
+        "export const Plain = forwardRef(function Plain({ a }: { a: number }, ref) { return null })",
+        "const A = memo(B)",
+        "const B = memo(A)",
+        "export const Loop = memo(A)",
+        "export const Missing = memo(Elsewhere)",
+        "export const Styled = styled(CardBase)",
+      ].join("\n"),
+      "Card.tsx",
+    )
+    expect(found.Card.kind).toBe("component")
+    expect(found.Card.props).toEqual(["title", "note"])
+    expect(render(found.Card.signatures)).toEqual(["({ note, title })"])
+    expect(found.Held.kind).toBe("component")
+    expect(found.Field.props).toEqual(["title", "note"])
+    expect(render(found.Field.signatures)).toEqual(["(props, ref)"])
+    expect(found.Nested.props).toEqual(["open"])
+    expect(found.Plain.props).toEqual(["a"])
+    expect(found.Loop.kind).toBe("const")
+    expect(found.Missing.kind).toBe("const")
+    expect(found.Styled.kind).toBe("const")
+  })
+
+  it("reads intersections, Pick and Omit of local types, and marks what it cannot see as open", () => {
+    const found = shapes(
+      [
+        'import type { Outside } from "./outside"',
+        "type Base = { a: string; b?: number }",
+        "interface Extra { c: boolean }",
+        "export type Joined = Base & Extra & { d?: string }",
+        "export type Partly = Outside & { e: string }",
+        "export type Picked = Pick<Base, 'a' | 'b'>",
+        "export type PickedOut = Pick<Outside, 'x'>",
+        "export type Omitted = Omit<Base & Extra, 'b'>",
+        "export type OmittedOut = Omit<Outside, 'x'>",
+        "export type Keyed = Pick<Base, keyof Base>",
+        "export type Self = Self & { f: string }",
+        "export type Wrapped = Readonly<Base>",
+      ].join("\n"),
+    )
+    const keys = (name) => Object.fromEntries(found[name].keys)
+    expect(keys("Joined")).toEqual({ a: false, b: true, c: false, d: true })
+    expect(found.Joined.open).toBe(false)
+    expect(keys("Partly")).toEqual({ e: false })
+    expect(found.Partly.open).toBe(true)
+    expect(keys("Picked")).toEqual({ a: false, b: true })
+    expect(keys("PickedOut")).toEqual({ x: null })
+    expect(found.PickedOut.open).toBe(false)
+    expect(keys("Omitted")).toEqual({ a: false, c: false })
+    expect(found.OmittedOut.keys).toBe(null)
+    expect(found.Keyed.keys).toBe(null)
+    expect(keys("Self")).toEqual({ f: false })
+    expect(found.Self.open).toBe(true)
+    expect(keys("Wrapped")).toEqual({ a: false, b: true })
+  })
+
+  it("reads a component's props through an intersection, adding the parameter names when open", () => {
+    const found = shapes(
+      [
+        'import type { Outside } from "./outside"',
+        "type Base = { a: string }",
+        "export function Closed(props: Base & { b: string }) { return null }",
+        "export function Open({ a, ...rest }: Outside & { b: string }) { return null }",
+        "export function Unknown(props: Outside) { return null }",
+      ].join("\n"),
+      "x.tsx",
+    )
+    expect(found.Closed.props).toEqual(["a", "b"])
+    expect(found.Open.props).toEqual(["b", "a", "rest"])
+    expect(found.Unknown.props).toEqual(["props"])
+  })
+
   it("lists a class's public members with method signatures", () => {
     const { Store } = shapes(
       [

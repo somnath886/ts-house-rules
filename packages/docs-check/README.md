@@ -86,7 +86,11 @@ house-docs-check --all                           # also print the baselined find
 house-docs-check --update-baseline               # shrink the baseline after fixing docs
 house-docs-check --update-baseline --allow-grow  # accept new findings (needs sign-off)
 house-docs-check --root packages/web             # check another folder, with its own config
+house-docs-check --config tools/house.config.mjs # read the config from another file
 ```
+
+`--config` is resolved against the root (an absolute path works too) and replaces the lookup
+of `house.config.mjs` and `package.json`.
 
 Exit codes: `0` clean, `1` problems or an error (bad config, bad baseline), `2` bad arguments.
 
@@ -109,20 +113,22 @@ export default {
 }
 ```
 
-| Key           | Default                                                                                                 | Meaning                                                                                      |
-| ------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `roots`       | `["."]`                                                                                                 | folders walked for sources and docs                                                          |
-| `requireDocs` | same as `roots`                                                                                         | folders whose sources must have a doc; docs elsewhere in the roots are still checked         |
-| `guides`      | `["docs"]`                                                                                              | free-form Markdown folders: never orphans, their code is not a source                        |
-| `skipDirs`    | `node_modules`, `dist`, `build`, `coverage`, `out`, `public`, `vendor`, `__snapshots__`, `__fixtures__` | folder names skipped anywhere (folders starting with `.` always are)                         |
-| `privateDirs` | `[]`                                                                                                    | paths skipped entirely                                                                       |
-| `ignore`      | `["*.config.*"]`                                                                                        | file globs (`*`, `?`, `**`); without a `/` they match the base name, with one the whole path |
-| `barrels`     | `["index"]`                                                                                             | barrel base names: only `stale` applies                                                      |
-| `extensions`  | `.ts .tsx .mts .cts .js .jsx .mjs .cjs`                                                                 | source extensions (`.d.ts` never counts)                                                     |
-| `testInfixes` | `[".test", ".spec"]`                                                                                    | `x.test.ts` is a test, not a source; it shares `x.md`                                        |
-| `standalone`  | `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `LICENSE.md`                                            | docs that are never orphans                                                                  |
-| `languages`   | `ts tsx mts cts typescript js jsx mjs cjs javascript`                                                   | code-block languages that hold a declaration                                                 |
-| `baseline`    | `"house-docs-baseline.json"`                                                                            | the baseline file, relative to the root                                                      |
+| Key             | Default                                                                                                 | Meaning                                                                                                           |
+| --------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `roots`         | `["."]`                                                                                                 | folders walked for sources and docs                                                                               |
+| `requireDocs`   | same as `roots`                                                                                         | folders whose sources must have a doc; docs elsewhere in the roots are still checked                              |
+| `guides`        | `["docs"]`                                                                                              | free-form Markdown folders: never orphans, their code is not a source                                             |
+| `skipDirs`      | `node_modules`, `dist`, `build`, `coverage`, `out`, `public`, `vendor`, `__snapshots__`, `__fixtures__` | folder names skipped anywhere (folders starting with `.` always are)                                              |
+| `privateDirs`   | `[]`                                                                                                    | paths skipped entirely                                                                                            |
+| `ignore`        | `["*.config.*"]`                                                                                        | file globs (`*`, `?`, `**`); without a `/` they match the base name, with one the whole path                      |
+| `barrels`       | `["index"]`                                                                                             | barrel base names: only `barrelRules` apply                                                                       |
+| `extensions`    | `.ts .tsx .mts .cts .js .jsx .mjs .cjs`                                                                 | source extensions (`.d.ts` never counts)                                                                          |
+| `testInfixes`   | `[".test", ".spec"]`                                                                                    | `x.test.ts` is a test, not a source; it shares `x.md`                                                             |
+| `standalone`    | `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `LICENSE.md`                                            | docs that are never orphans                                                                                       |
+| `languages`     | `ts tsx mts cts typescript js jsx mjs cjs javascript`                                                   | code-block languages that hold a declaration                                                                      |
+| `baseline`      | `"house-docs-baseline.json"`                                                                            | the baseline file, relative to the root                                                                           |
+| `baselineRules` | every rule                                                                                              | rules whose findings may go into the baseline; any other rule always fails                                        |
+| `barrelRules`   | `["stale"]`                                                                                             | rules a barrel's doc is checked against (`parse` always is); add `undoc` to make barrel docs name every re-export |
 
 A typo in a key, or a value of the wrong type, stops the check with an error that names the
 file and the key.
@@ -155,6 +161,30 @@ today:
 `--all` prints every finding, baselined ones included, when you want the full list to work
 through.
 
+### Rules that are never baselined
+
+By default every rule can be baselined. A project that already passes the structural rules can
+keep them strict, so a missing doc or a stale heading always fails, however the baseline is
+updated:
+
+```js
+export default {
+  docs: {
+    baselineRules: [
+      "constants",
+      "description",
+      "codeblock",
+      "codeblock-unparsed",
+      "signature",
+      "params",
+    ],
+  },
+}
+```
+
+A finding of any other rule is printed and fails the run; it is never written to the baseline,
+and a baseline entry for it reads as fixed until `--update-baseline` removes it.
+
 ## CI
 
 Run it next to your lint and tests:
@@ -181,6 +211,26 @@ each package its own run if packages keep their own config:
 - Node 20.10 or later.
 - Peer dependencies: `typescript-eslint` 8 (its parser reads sources and code blocks) and
   `typescript` 5.
+
+## Changes
+
+### 0.2.0
+
+- Installable as a pnpm git dependency:
+  `pnpm add -D "github:somnath886/ts-house-rules#<commit>&path:/packages/docs-check"`.
+- `--config <file>` reads the house config from any file.
+- `docs.baselineRules` chooses which rules may be baselined; the others always fail. Default:
+  every rule, as before.
+- `docs.barrelRules` chooses the rules a barrel's doc is checked against. Default: `stale`, as
+  before.
+- A `memo(Name)`, `React.memo(...)`, `forwardRef(...)` or nested wrapper in a `.tsx` or `.jsx`
+  file is a component: the check follows the name to its function in the same file and uses its
+  parameters and props (it used to read `memo(Name)` as a constant).
+- Object types and props written as an intersection (`Base & { ... }`), `Pick<T, ...>` or
+  `Omit<T, ...>` are compared by the names that can be resolved in the same file; names from
+  other files are skipped, never guessed. A doc's code block may refer to the source's own
+  types (`Base & { ... }`) without repeating them. Docs that relied on the old readings may get
+  new `constants`, `codeblock` or `params` findings.
 
 ## Programmatic use
 

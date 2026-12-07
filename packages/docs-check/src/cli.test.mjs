@@ -13,7 +13,14 @@ let lines
 const BASELINE = "house-docs-baseline.json"
 const CONST_DOC = (file, name) =>
   `# ${file}\n\nLayer: test.\n\n## Constants\n\n\`\`\`ts\nconst ${name}: 1\n\`\`\`\n`
-const BARE = { all: false, updateBaseline: false, allowGrow: false, help: false, root: null }
+const BARE = {
+  all: false,
+  updateBaseline: false,
+  allowGrow: false,
+  help: false,
+  root: null,
+  config: null,
+}
 
 const write = (file, text) => {
   mkdirSync(dirname(join(root, file)), { recursive: true })
@@ -41,6 +48,7 @@ describe("DocsCli.parse", () => {
   it("reads the switches and the root", () => {
     expect(DocsCli.parse([])).toEqual(BARE)
     expect(DocsCli.parse(["--root", "packages/x"])).toEqual({ ...BARE, root: "packages/x" })
+    expect(DocsCli.parse(["--config", "c.mjs"])).toEqual({ ...BARE, config: "c.mjs" })
     expect(DocsCli.parse(["--all", "--update-baseline", "--allow-grow"])).toMatchObject({
       all: true,
       updateBaseline: true,
@@ -55,6 +63,7 @@ describe("DocsCli.parse", () => {
       ["--watch"],
       ["--root"],
       ["--root", "--all"],
+      ["--config"],
       ["--allow-grow"],
     ]) {
       expect(() => DocsCli.parse(argv)).toThrow(DocsCli.USAGE)
@@ -165,6 +174,36 @@ describe("DocsCli.run", () => {
     expect(DocsBaseline.read(join(root, "pkg", "x", "b.json"))).toEqual({
       "lib/f.md": { codeblock: 1, params: 1 },
     })
+  })
+
+  it("never baselines a rule outside baselineRules: it always fails and stays out of the file", async () => {
+    write(
+      "house.config.mjs",
+      'export default { docs: { baselineRules: ["codeblock", "params"] } }\n',
+    )
+    write("src/f.ts", "export function f(a: number) {}\n")
+    write("src/f.md", "# f.ts\n\n## `f`\n\nAdds one.\n\n## `g`\n\nGone.\n")
+    expect(await run("--update-baseline", "--allow-grow")).toBe(1)
+    expect(lines[0]).toBe("stale src/f.md g: the heading names nothing the source exports")
+    expect(lines.at(-1)).toBe("house-docs-check: 1 problem(s)")
+    expect(DocsBaseline.read(join(root, BASELINE))).toEqual({
+      "src/f.md": { codeblock: 1, params: 1 },
+    })
+    write(BASELINE, '{ "src/f.md": { "codeblock": 1, "params": 1, "stale": 1 } }\n')
+    expect(await run()).toBe(1)
+    expect(lines).toContain(
+      `fixed  src/f.md: stale 0, baseline still allows 1; run ${DocsBaseline.UPDATE}`,
+    )
+    expect(lines.at(-1)).toBe("house-docs-check: 2 problem(s)")
+  })
+
+  it("reads the config from --config, relative to the root", async () => {
+    write("tools/house.mjs", 'export default { docs: { roots: ["lib"] } }\n')
+    write("lib/x.ts", "export const x = 1\n")
+    expect(await run("--config", "tools/house.mjs")).toBe(1)
+    expect(lines[0]).toBe("nodoc lib/x.md x.ts: the source has no sibling doc")
+    expect(await run("--config", "tools/none.mjs")).toBe(1)
+    expect(lines).toEqual([`error: house config not found: ${join(root, "tools/none.mjs")}`])
   })
 
   it("reports a bad baseline or config as an error, exit 1", async () => {

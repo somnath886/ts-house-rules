@@ -269,6 +269,55 @@ describe("DocsFormat signature", () => {
     ])
   })
 
+  it("resolves intersections and Pick against the source's types, and skips what stays unknown", () => {
+    const code = [
+      'import type { Outside } from "./outside"',
+      "type Base = { a: string }",
+      "export type Joined = Base & { b?: number }",
+      "export type Partly = Outside & { c: string; d?: number }",
+      "export type Written = { e: string }",
+      "export type Picked = Pick<Outside, 'f'>",
+    ].join("\n")
+    const section = (name, block) => doc(`## \`${name}\``, "", "A type.", "", ts(block))
+    expect(check(code, section("Joined", "type Joined = Base & { b?: number }"))).toEqual([])
+    expect(check(code, section("Joined", "type Joined = Base & { c: number }"))).toEqual([
+      "signature pkg/x.md Joined: properties missing from the code block: `b?`",
+      "signature pkg/x.md Joined: the code block has properties the source has not: `c`",
+    ])
+    expect(check(code, section("Partly", "type Partly = Outside & { c: string }"))).toEqual([])
+    expect(check(code, section("Partly", "type Partly = { c?: string; z: 1 }"))).toEqual([
+      "signature pkg/x.md Partly: properties missing from the code block: `d?`",
+      "signature pkg/x.md Partly: `c?` in the doc, `c` in the source",
+    ])
+    expect(check(code, section("Written", "type Written = Outside & { e: string }"))).toEqual([
+      "signature pkg/x.md Written: the code block does not write out its properties",
+    ])
+    expect(check(code, section("Picked", "type Picked = { f?: string }"))).toEqual([])
+    expect(check(code, section("Picked", "type Picked = { g: string }"))).toEqual([
+      "signature pkg/x.md Picked: properties missing from the code block: `f`",
+      "signature pkg/x.md Picked: the code block has properties the source has not: `g`",
+    ])
+  })
+
+  it("checks a memo-wrapped component against the props of the function it wraps", () => {
+    const code = [
+      'import { memo } from "react"',
+      "type CardProps = { title: string; onOpen?: () => void }",
+      "function CardBase({ title, onOpen }: CardProps) { return null }",
+      "export const Card = memo(CardBase)",
+    ].join("\n")
+    const section = (block, ...bullets) =>
+      doc("## `Card`", "", "A card.", "", ts(block), "", ...bullets)
+    const block = "function Card({ title, onOpen }: CardProps): JSX.Element"
+    expect(check(code, section(block, "- `title`: t.", "- `onOpen`: o."), "pkg/x.tsx")).toEqual([])
+    expect(check(code, section(block, "- `title`: t."), "pkg/x.tsx")).toEqual([
+      "params pkg/x.md Card: `onOpen` not described",
+    ])
+    const wrapped = "const Card = memo(function Card({ title, onOpen }: CardProps) {})"
+    const bullets = ["- `title`: t.", "- `onOpen`: o."]
+    expect(check(code, section(wrapped, ...bullets), "pkg/x.tsx")).toEqual([])
+  })
+
   it("only asks a non-object type to be declared", () => {
     const code = "export type U = 'a' | 'b'"
     expect(check(code, doc("## `U`", "", "One of two.", "", ts("type U = 'a' | 'b'")))).toEqual([])

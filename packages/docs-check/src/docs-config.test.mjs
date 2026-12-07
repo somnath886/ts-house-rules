@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { DocsCheck } from "./docs-check.mjs"
 import { DocsConfig } from "./docs-config.mjs"
 
 let root
@@ -20,6 +21,8 @@ describe("DocsConfig.from and normalize", () => {
     expect(config.barrels).toEqual(["index"])
     expect(config.baseline).toBe("house-docs-baseline.json")
     expect(config.languages).toContain("tsx")
+    expect(config.baselineRules).toEqual(DocsCheck.RULES)
+    expect(config.barrelRules).toEqual(["stale"])
     const custom = DocsConfig.from({ docs: { roots: ["./src/", "lib"] } })
     expect(custom.roots).toEqual(["src", "lib"])
     expect(custom.requireDocs).toEqual(["src", "lib"])
@@ -56,6 +59,21 @@ describe("DocsConfig.from and normalize", () => {
     expect(DocsConfig.from({ docs: { requireDocs: null } }).requireDocs).toEqual([""])
   })
 
+  it("takes only known rule names for the baselined rules and the barrel rules", () => {
+    const config = DocsConfig.from({
+      docs: { baselineRules: ["params", "codeblock"], barrelRules: ["stale", "undoc"] },
+    })
+    expect(config.baselineRules).toEqual(["params", "codeblock"])
+    expect(config.barrelRules).toEqual(["stale", "undoc"])
+    expect(DocsConfig.from({ docs: { baselineRules: [] } }).baselineRules).toEqual([])
+    expect(() => DocsConfig.from({ docs: { baselineRules: ["param"] } })).toThrow(
+      /`docs.baselineRules` takes only nodoc, .*; not param/,
+    )
+    expect(() => DocsConfig.from({ docs: { barrelRules: ["nodoc", "parse"] } })).toThrow(
+      /`docs.barrelRules` takes only stale, undoc, .*; not nodoc, parse/,
+    )
+  })
+
   it("normalises a path to repo-relative posix form", () => {
     expect(DocsConfig.path(".")).toBe("")
     expect(DocsConfig.path("./")).toBe("")
@@ -87,6 +105,17 @@ describe("DocsConfig.load and read", () => {
     const config = await DocsConfig.load(root)
     expect(config.roots).toEqual(["lib"])
     expect(config.barrels).toEqual(["index", "mod"])
+  })
+
+  it("reads an explicit config file relative to the root, and fails when it is missing", async () => {
+    writeFileSync(join(root, "house.config.mjs"), 'export default { docs: { roots: ["lib"] } }\n')
+    writeFileSync(join(root, "other.mjs"), 'export default { docs: { roots: ["src"] } }\n')
+    expect((await DocsConfig.read(root, "other.mjs")).origin).toBe("other.mjs")
+    expect((await DocsConfig.load(root, "other.mjs")).roots).toEqual(["src"])
+    expect((await DocsConfig.load(root, join(root, "other.mjs"))).roots).toEqual(["src"])
+    await expect(DocsConfig.load(root, "gone.mjs")).rejects.toThrow(
+      `house config not found: ${join(root, "gone.mjs")}`,
+    )
   })
 
   it("names the file in its errors", async () => {

@@ -14,10 +14,22 @@ only when a file cannot be read; a source that does not parse is a `parse` findi
 
 ```ts
 class DocsCheck {
+  static TREE_RULES: string[]
+  static DOC_RULES: string[]
   static RULES: string[]
+  static BARREL_RULES: string[]
   static run(root: string, config: DocsOptions, parser?: Parser): Finding[]
   static tree(tree: Tree, config: DocsOptions): Finding[]
-  static doc({ doc, source, markdown, code, parser, languages, barrels }: DocInput): Finding[]
+  static doc({
+    doc,
+    source,
+    markdown,
+    code,
+    parser,
+    languages,
+    barrels,
+    barrelRules,
+  }: DocInput): Finding[]
 }
 ```
 
@@ -38,10 +50,17 @@ The rules (`RULES`, in this order):
 | `signature`          | the doc                         | see `DocsFormat`                                                                                |
 | `params`             | the doc                         | see `DocsFormat`                                                                                |
 
-Barrels (`docs.barrels`) get only `stale`: they list the modules they re-export, not every
-symbol.
+Barrels (`docs.barrels`) get only the rules in `docs.barrelRules`, `stale` by default: they
+list the modules they re-export, not every symbol. A project whose barrel docs name each
+re-export adds `undoc`. A barrel's `parse` failure is always reported.
 
+Whether a rule may be baselined is the CLI's business (`docs.baselineRules`); every finding is
+returned here.
+
+- `TREE_RULES`: `nodoc`, `orphan` and `dup`, the rules about the file tree.
+- `DOC_RULES`: `stale`, `undoc` and the format rules, the rules about one parsed doc.
 - `RULES`: every rule name, in report order.
+- `BARREL_RULES`: the default `barrelRules`, `["stale"]`.
 - `run(root, config, parser)`: every finding of the repository.
   - `root`: the absolute root; finding paths are relative to it.
   - `config`: the normalised `DocsConfig` options.
@@ -50,7 +69,8 @@ symbol.
   name (for `dup`, the names joined by commas) or the doc's.
   - `tree`: from `DocsTree.collect`.
   - `config`: the options, for the stems.
-- `doc({ doc, source, markdown, code, parser, languages, barrels })`: the findings of one doc.
+- `doc({ doc, source, markdown, code, parser, languages, barrels, barrelRules })`: the findings
+  of one doc.
   - `doc`: the doc's relative path, printed in each finding.
   - `source`: the source's relative path; picks JSX parsing and barrels.
   - `markdown`: the doc's text.
@@ -58,6 +78,7 @@ symbol.
   - `parser`: the typescript-eslint parser.
   - `languages`: the accepted code-block languages, a `Set`.
   - `barrels`: the barrel base names.
+  - `barrelRules`: the rules kept for a barrel; default `BARREL_RULES`.
   - Returns a single `parse` finding when the source does not parse.
 
 ## Tests
@@ -65,5 +86,5 @@ symbol.
 `docs-check.test.mjs`: a temp repository with a stale heading, an uncovered const, a component
 without a description, a source that does not parse, a barrel with a named re-export, an
 undocumented source, an orphan, a duplicate pair and a guide, reported in order; the same tree
-with no barrels and no required docs; the rule list; `tree` on a hand-made tree; `doc` with a
-Constants block in an accepted and a refused language.
+with no barrels and no required docs; `barrelRules` adding `undoc` to barrels; the rule lists;
+`tree` on a hand-made tree; `doc` with a Constants block in an accepted and a refused language.
