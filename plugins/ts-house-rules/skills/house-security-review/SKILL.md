@@ -6,8 +6,8 @@ argument-hint: "[git-range | path]"
 
 # Security review
 
-Review against the project's `.claude/rules/security.md` (without one,
-`${CLAUDE_SKILL_DIR}/../../rules/security.md`). Report findings; fix only
+Review against the project's `.claude/rules/house-security.md` (without one,
+`${CLAUDE_SKILL_DIR}/../../rules/house-security.md`). Report findings; fix only
 if asked.
 
 **Usage:** `house-security-review [range | path]`. Default: the current branch
@@ -26,16 +26,16 @@ changes.
 
 ## Checks
 
-| #   | Rule (security.md)    | Look for                                                                                                                                                                                      |
-| --- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | §1 upstream relayed   | `res.text()`, `await res.json()` returned without a schema, `error.message` / upstream `message` in a response or UI, `new Response(upstreamBody)`, catch blocks that return the caught error |
-| 2   | §2 values in URLs     | `?q=`, `searchParams.set`, template strings building GET URLs from user input, `router.push` with a value, `<img src>` with a user URL in its query                                           |
-| 3   | §3 fetching user URLs | `fetch(`/`axios` on a variable that came from input or third-party data; a fallback that passes a raw URL to another service                                                                  |
-| 4   | §4 trust boundaries   | a route without an auth check first; a body read without `safeParse`; `req.json()` without `.catch`; owner ids taken from the body; checks only in client code                                |
-| 5   | §5 secrets            | secrets in `NEXT_PUBLIC_*`/`VITE_*`; server env imported into client code; tokens in logs, URLs or storage; `.env*` staged                                                                    |
-| 6   | §6 rendering          | `dangerouslySetInnerHTML`, `innerHTML`, `href` from data without an http(s) check, `target="_blank"` without `rel="noopener noreferrer"`, SVG from data, unescaped string-built markup        |
-| 7   | §7 data               | real-looking emails, phones, IPs, names or tokens in fixtures, tests, snapshots or docs; sample folders staged                                                                                |
-| 8   | errors                | 500s on malformed input, stack traces in responses, status codes that leak existence (404 vs 403 on another user's object)                                                                    |
+| #   | Rule (house-security.md) | Look for                                                                                                                                                                                          |
+| --- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | §1 upstream relayed      | `res.text()`, `await res.json()` returned without a schema, `error.message` / upstream `message` in a response or UI, `new Response(upstreamBody)`, catch blocks that return the caught error     |
+| 2   | §2 values in URLs        | `?q=`, `searchParams.set`, template strings building GET URLs from user input, `router.push` with a value, `<img src>` with a user URL in its query                                               |
+| 3   | §3 fetching user URLs    | `fetch(`/`axios` on a variable that came from input or third-party data; a fallback that passes a raw URL to another service; a user-owned endpoint call missing one of §3's exception conditions |
+| 4   | §4 trust boundaries      | a route without an auth check first; a body read without `safeParse`; `req.json()` without `.catch`; owner ids taken from the body; checks only in client code                                    |
+| 5   | §5 secrets               | secrets in `NEXT_PUBLIC_*`/`VITE_*`; server env imported into client code; tokens in logs, URLs or storage; `.env*` staged                                                                        |
+| 6   | §6 rendering             | `dangerouslySetInnerHTML`, `innerHTML`, `href` from data without an http(s) check, `target="_blank"` without `rel="noopener noreferrer"`, SVG from data, unescaped string-built markup            |
+| 7   | §7 data                  | real-looking emails, phones, IPs, names or tokens in fixtures, tests, snapshots or docs; sample folders staged                                                                                    |
+| 8   | errors                   | 500s on malformed input, stack traces in responses, status codes that leak existence (404 vs 403 on another user's object)                                                                        |
 
 Use grep to find candidates (`grep -rn "dangerouslySetInnerHTML\|\.text()\|searchParams\|NEXT_PUBLIC_\|VITE_\|fetch(" <files>`),
 then read each one: report only what you confirmed by reading.

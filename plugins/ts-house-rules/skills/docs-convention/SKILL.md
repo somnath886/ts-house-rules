@@ -7,8 +7,8 @@ argument-hint: "[source-path | directory]"
 # Docs convention
 
 Every source file has a sibling `<name>.md` (core rules §5). This skill sets
-what goes in it. The project's `.claude/rules/core.md` wins if they
-disagree; without one, read `${CLAUDE_SKILL_DIR}/../../rules/core.md`.
+what goes in it. The project's `.claude/rules/house-core.md` wins if they
+disagree; without one, read `${CLAUDE_SKILL_DIR}/../../rules/house-core.md`.
 `house-docs-check` enforces the mechanical parts (see Checks).
 
 **Usage:** `docs-convention <path>` writes or rewrites the doc of one source;

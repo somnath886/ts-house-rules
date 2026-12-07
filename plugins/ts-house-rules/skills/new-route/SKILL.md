@@ -6,8 +6,8 @@ argument-hint: "<route-path> [layout|loading|error|not-found]"
 
 # New route
 
-Follow the project's `.claude/rules/` (core, security, `next.md` or
-`vite.md`). Without them, read them from `${CLAUDE_SKILL_DIR}/../../rules/`.
+Follow the project's `.claude/rules/` (core, security, `house-next.md` or
+`house-vite.md`). Without them, read them from `${CLAUDE_SKILL_DIR}/../../rules/`.
 For Next, read the routing guide of the installed version first
 (`node_modules/next/dist/docs/` when present): file conventions and
 `params`/`searchParams` handling change between majors.

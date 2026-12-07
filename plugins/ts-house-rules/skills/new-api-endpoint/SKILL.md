@@ -7,8 +7,8 @@ argument-hint: "<area> <name> [GET|POST|PUT|PATCH|DELETE]"
 # New API endpoint
 
 Follow the project's `.claude/rules/` (core, security, stack layer), which
-win over this skill. Without them, read `core.md`, `security.md` and
-`next.md` or `vite.md` from `${CLAUDE_SKILL_DIR}/../../rules/`.
+win over this skill. Without them, read `house-core.md`, `house-security.md` and
+`house-next.md` or `house-vite.md` from `${CLAUDE_SKILL_DIR}/../../rules/`.
 
 **Usage:** `new-api-endpoint <area> <name> [method]`, for example
 `new-api-endpoint notes create POST`.

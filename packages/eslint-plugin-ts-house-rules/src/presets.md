@@ -16,10 +16,12 @@ class HousePresets {
   static NEXT_STEMS: string[]
   static LAYERS: Record<string, object>
   static RULES: Record<string, string[]>
+  static OVERRIDES: Record<string, object[]>
   static NAMES: string[]
   static check(name: string): string
   static layersFor(names?: string[]): Record<string, object>
   static rulesFor(name: string): string[]
+  static overrides(name: string): object[]
   static preset(plugin: object, name: string): object[]
   static build(plugin: object): Record<string, object[]>
   static fromConfig(plugin: object, config: object): object[]
@@ -47,8 +49,11 @@ Static data:
   - `shadcn`: root `components`; `**/components/ui` marked as written by the
     shadcn CLI (rename hint); `utils.ts` allowed directly in the lib folder.
 - `RULES`: the rules each preset adds; `base` is `file-naming`,
-  `index-reexports-only`, `no-comments`, `sibling-test`; `next` adds
+  `index-reexports-only`, `no-comments`, `no-raw-html`, `sibling-test`; `next` adds
   `private-imports` and `lib-layout`; `vite` adds `private-imports`.
+- `OVERRIDES`: extra flat-config objects a preset appends; `shadcn` turns
+  `house/no-raw-html` off under `**/components/ui/**` (the generated chart
+  primitive injects static CSS with `dangerouslySetInnerHTML`).
 - `NAMES`: the preset names.
 
 Methods:
@@ -61,9 +66,13 @@ Methods:
   - `names`: preset names; default `[]`. Throws like `check`.
 - `rulesFor(name)`: the base rules plus the preset's own.
   - `name`: a preset name; `base` gives the base rules alone.
-- `preset(plugin, name)`: the preset as a one-element flat config array:
-  `files`, the plugin under `house`, the settings layers and every rule at
-  `error`.
+- `overrides(name)`: the preset's `OVERRIDES`, each named
+  `house/<name>/override-<n>`.
+  - `name`: a preset name.
+  - Returns `[]` for a preset without overrides.
+- `preset(plugin, name)`: the preset as a flat config array: one object
+  with `files`, the plugin under `house`, the settings layers and every rule
+  at `error`, followed by its `overrides`.
   - `plugin`: the plugin object to register.
   - `name`: a preset name. Throws like `check`.
 - `build(plugin)`: every preset by name, plus `recommended` (= `base`).
@@ -75,6 +84,7 @@ Methods:
 
 ## Tests
 
-`presets.test.mjs`: names, layers, rule lists, the built configs, and each
+`presets.test.mjs`: names, layers, rule lists, the built configs, the
+shadcn raw-HTML override, and each
 preset linted end to end through `Linter` (base, Next, Vite, shadcn,
 library, composed).

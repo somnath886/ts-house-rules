@@ -7,7 +7,7 @@ argument-hint: "<path-to-component-file>"
 # Split component
 
 Follow the project's `.claude/rules/` (core and stack layers), which win
-over this skill. Without them, read `${CLAUDE_SKILL_DIR}/../../rules/core.md`.
+over this skill. Without them, read `${CLAUDE_SKILL_DIR}/../../rules/house-core.md`.
 
 **Usage:** `split-component <path-to-component-file>`
 

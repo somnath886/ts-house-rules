@@ -6,8 +6,8 @@ argument-hint: "<from> <to>"
 
 # Move a file
 
-Follow the project's `.claude/rules/core.md` §1 and §6 (without it,
-`${CLAUDE_SKILL_DIR}/../../rules/core.md`).
+Follow the project's `.claude/rules/house-core.md` §1 and §6 (without it,
+`${CLAUDE_SKILL_DIR}/../../rules/house-core.md`).
 
 **Usage:** `move-file <from> <to>`; `<to>` is a file path or a directory.
 Works for a directory too (every file in it moves with its companions).

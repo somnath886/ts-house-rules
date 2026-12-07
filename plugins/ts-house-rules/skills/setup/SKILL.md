@@ -14,9 +14,9 @@ Never overwrite a file without showing the difference and getting a yes.
 **Usage:** `/ts-house-rules:setup [stacks...]`. With no argument, detect the
 stacks and confirm them with the user.
 
-The rule templates are in `${CLAUDE_SKILL_DIR}/../../rules/`: `core.md`,
-`security.md` (always), and the stack layers `next.md`, `vite.md`,
-`shadcn.md`, `library.md`.
+The rule templates are in `${CLAUDE_SKILL_DIR}/../../rules/`: `house-core.md`,
+`house-security.md` (always), and the stack layers `house-next.md`, `house-vite.md`,
+`house-shadcn.md`, `house-library.md`.
 
 ## 1. Detect the stacks
 
@@ -36,15 +36,24 @@ workspace, ask whether the rules go at the root (default) or per app.
 
 ## 2. Write `.claude/rules/`
 
-For each confirmed layer plus `core.md` and `security.md`:
+For each confirmed layer plus `house-core.md` and `house-security.md`:
 
 1. Read the template. Adapt only what the project decides: the path alias
    (from `tsconfig.json` `paths`, default `@/`), the source root (`src/` or
-   none), and the package names in `library.md`. Keep the wording otherwise,
+   none), and the package names in `house-library.md`. Keep the wording otherwise,
    so later updates diff cleanly.
-2. If `.claude/rules/<name>.md` does not exist, write it.
-3. If it exists, show a short diff and ask: overwrite, merge (keep the
-   project's additions, take the template's changes), or skip.
+2. Write it as `.claude/rules/house-<name>.md`. The `house-` prefix keeps
+   the plugin's files apart from the project's own rules (a project's
+   `security.md` or `conventions.md` is never written, renamed or merged
+   into); both load side by side, and where they disagree the project's own
+   file wins. Say so in one line at the top of each written file.
+3. If `.claude/rules/house-<name>.md` already exists (an earlier setup), show
+   a short diff and ask: overwrite, merge (keep the project's additions,
+   take the template's changes), or skip.
+4. If the project already has its own rule files, read them and list for
+   the user any house rule they contradict (for example an app that, by
+   design, calls an endpoint URL its user configured), so the user can
+   decide; do not edit the project's files.
 
 Then make sure the project's `CLAUDE.md` mentions the rules: add (or ask to
 add) one line, "The house rules live in `.claude/rules/` and load in every

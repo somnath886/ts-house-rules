@@ -7,7 +7,7 @@ argument-hint: "[VAR_NAME ...]"
 # Typed env
 
 Follow the project's `.claude/rules/` (core, security, stack layer). Without
-them, read `core.md`, `security.md` and the stack layer from
+them, read `house-core.md`, `house-security.md` and the stack layer from
 `${CLAUDE_SKILL_DIR}/../../rules/`.
 
 **Usage:** `typed-env [VAR_NAME ...]` adds the named variables; with no

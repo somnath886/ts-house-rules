@@ -1,6 +1,6 @@
 # Next.js (App Router) layer
 
-Adds to `core.md` for a Next.js App Router app. Next changes between
+Adds to `house-core.md` for a Next.js App Router app. Next changes between
 majors: before writing framework code, read the guide for the installed
 version (`node_modules/next/dist/docs/` when present, else the docs for the
 version in `package.json`) and heed deprecation notices.

@@ -1,6 +1,6 @@
 # Library / monorepo layer
 
-Adds to `core.md` for a workspace of packages (`pnpm-workspace.yaml`,
+Adds to `house-core.md` for a workspace of packages (`pnpm-workspace.yaml`,
 `workspaces` in `package.json`) or a single published library.
 
 ## 1. Layout

@@ -8,7 +8,7 @@ that turns a house config into flat configs.
 
 - `housePlugin`: the plugin: `meta` (`name`, `version`, `namespace:
 "house"`), the six rules (`file-naming`, `index-reexports-only`,
-  `lib-layout`, `no-comments`, `private-imports`, `sibling-test`) and
+  `lib-layout`, `no-comments`, `no-raw-html`, `private-imports`, `sibling-test`) and
   `configs` (`base`, `recommended`, `library`, `next`, `vite`, `shadcn`, each
   an array to spread).
 

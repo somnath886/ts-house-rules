@@ -7,7 +7,7 @@ argument-hint: "<kebab-name> <server|client|shared|package> [subdirectory]"
 # New module
 
 Follow the project's `.claude/rules/` (core and stack layers), which win
-over this skill. Without them, read `${CLAUDE_SKILL_DIR}/../../rules/core.md`
+over this skill. Without them, read `${CLAUDE_SKILL_DIR}/../../rules/house-core.md`
 and the layer that fits.
 
 **Usage:** `new-module <kebab-name> <layer-or-package> [subdirectory]`, for

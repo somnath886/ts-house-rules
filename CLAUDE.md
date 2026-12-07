@@ -9,8 +9,8 @@ plugin and two npm packages. See `README.md` for what each part does.
   - `.claude-plugin/plugin.json`: the manifest (name, version, description).
   - `skills/<name>/SKILL.md`: the skills. **The skills are the product.**
   - `rules/*.md`: templates the `setup` skill copies into a project's
-    `.claude/rules/` (`core.md`, `security.md`, and the stack layers
-    `next.md`, `vite.md`, `shadcn.md`, `library.md`).
+    `.claude/rules/` (`house-core.md`, `house-security.md`, and the stack layers
+    `house-next.md`, `house-vite.md`, `house-shadcn.md`, `house-library.md`).
   - `hooks/hooks.json` and `scripts/`: the commit-hygiene hook, its doc and
     its `node:test` test.
 - `.claude-plugin/marketplace.json`: the marketplace that lists the plugin.

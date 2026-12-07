@@ -1,7 +1,7 @@
 # Code conventions
 
 The house rules for every file in this repo. The stack layers beside this
-file (`next.md`, `vite.md`, `shadcn.md`, `library.md`, whichever are present)
+file (`house-next.md`, `house-vite.md`, `house-shadcn.md`, `house-library.md`, whichever are present)
 add to them and win on their own topic. The `ts-house-rules` skills
 (`new-component`, `new-module`, `split-component`, `lint-conventions`, …)
 follow these files; when a skill and a rules file disagree, the rules file

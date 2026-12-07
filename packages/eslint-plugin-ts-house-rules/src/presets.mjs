@@ -81,7 +81,7 @@ export class HousePresets {
   }
 
   static RULES = {
-    base: ["file-naming", "index-reexports-only", "no-comments", "sibling-test"],
+    base: ["file-naming", "index-reexports-only", "no-comments", "no-raw-html", "sibling-test"],
     library: [],
     next: ["private-imports", "lib-layout"],
     vite: ["private-imports"],
@@ -109,6 +109,17 @@ export class HousePresets {
     return [...HousePresets.RULES.base, ...names]
   }
 
+  static OVERRIDES = {
+    shadcn: [{ files: ["**/components/ui/**"], rules: { "house/no-raw-html": "off" } }],
+  }
+
+  static overrides(name) {
+    return (HousePresets.OVERRIDES[name] ?? []).map((override, at) => ({
+      name: `house/${name}/override-${at + 1}`,
+      ...override,
+    }))
+  }
+
   static preset(plugin, name) {
     HousePresets.check(name)
     return [
@@ -121,6 +132,7 @@ export class HousePresets {
           HousePresets.rulesFor(name).map((rule) => [`house/${rule}`, "error"]),
         ),
       },
+      ...HousePresets.overrides(name),
     ]
   }
 

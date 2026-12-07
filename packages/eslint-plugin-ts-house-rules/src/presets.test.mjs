@@ -60,6 +60,18 @@ describe("HousePresets", () => {
     expect(built.recommended).toBe(built.base)
   })
 
+  it("bans raw HTML everywhere except the shadcn primitives", () => {
+    expect(HousePresets.rulesFor("base")).toContain("no-raw-html")
+    expect(HousePresets.overrides("base")).toEqual([])
+    const [main, override] = HousePresets.preset(housePlugin, "shadcn")
+    expect(main.rules["house/no-raw-html"]).toBe("error")
+    expect(override).toEqual({
+      name: "house/shadcn/override-1",
+      files: ["**/components/ui/**"],
+      rules: { "house/no-raw-html": "off" },
+    })
+  })
+
   it("turns a house config into presets plus the config layer", () => {
     const configs = HousePresets.fromConfig(housePlugin, { presets: ["next"], roots: ["app"] })
     expect(configs.map((config) => config.name)).toEqual([

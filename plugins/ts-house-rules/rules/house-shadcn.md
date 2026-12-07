@@ -1,6 +1,6 @@
 # shadcn/ui + Tailwind layer
 
-Adds to `core.md` and the app layer (Next or Vite) for a project with a
+Adds to `house-core.md` and the app layer (Next or Vite) for a project with a
 `components.json`. Paths below are relative to the source root (`.` in
 Next, `src/` in Vite); `components.json` `aliases` is the source of truth.
 
@@ -25,7 +25,7 @@ Next, `src/` in Vite); `components.json` `aliases` is the source of truth.
 
 A primitive file in `components/ui/` may keep its `cva` variants const
 (`buttonVariants`) and the exports the CLI writes, since other primitives
-import them by name. Feature components follow `core.md` §2: constants and
+import them by name. Feature components follow `house-core.md` §2: constants and
 variant maps go in `utils.ts`.
 
 ## 3. Tailwind and tokens

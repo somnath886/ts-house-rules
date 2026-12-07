@@ -2,6 +2,7 @@ import { fileNaming } from "./file-naming.mjs"
 import { indexReexportsOnly } from "./index-reexports-only.mjs"
 import { libLayout } from "./lib-layout.mjs"
 import { noComments } from "./no-comments.mjs"
+import { noRawHtml } from "./no-raw-html.mjs"
 import { HousePresets } from "./presets.mjs"
 import { privateImports } from "./private-imports.mjs"
 import { HouseSettings } from "./settings.mjs"
@@ -14,6 +15,7 @@ export const housePlugin = {
     "index-reexports-only": indexReexportsOnly,
     "lib-layout": libLayout,
     "no-comments": noComments,
+    "no-raw-html": noRawHtml,
     "private-imports": privateImports,
     "sibling-test": siblingTest,
   },

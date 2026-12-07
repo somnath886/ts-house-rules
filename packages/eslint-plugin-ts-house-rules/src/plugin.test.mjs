@@ -19,6 +19,7 @@ describe("housePlugin", () => {
       "index-reexports-only",
       "lib-layout",
       "no-comments",
+      "no-raw-html",
       "private-imports",
       "sibling-test",
     ])

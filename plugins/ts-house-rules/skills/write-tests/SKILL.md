@@ -7,7 +7,7 @@ argument-hint: "<source-path | directory>"
 # Write tests
 
 Follow the project's `.claude/rules/` (core §5, security §7). Without them,
-read `core.md` and `security.md` from `${CLAUDE_SKILL_DIR}/../../rules/`.
+read `house-core.md` and `house-security.md` from `${CLAUDE_SKILL_DIR}/../../rules/`.
 
 **Usage:** `write-tests <source-path | directory>`
 

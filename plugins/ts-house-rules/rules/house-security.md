@@ -37,6 +37,8 @@ URLs are written to access logs, browser history, the disk cache and
   (the server or session storage maps it to the value), never the value.
 - Opaque, non-sensitive ids (a page number, a public slug) may stay in the
   URL.
+- A project may allow more (for example a public `?q=` search page) by
+  recording that decision, and what may appear in the URL, in its own rules.
 
 ## 3. Never fetch a user-supplied URL from the browser or the server
 
@@ -48,6 +50,17 @@ time, redirects re-checked per hop, a size cap, content sniffed by magic
 bytes, never SVG). Do not add a second fetcher, a client-side sniffer or a
 fallback that hands the raw URL to another backend when the guarded path
 fails: a fallback there is a bypass, not resilience.
+
+**Exception: an endpoint the user owns and configured.** An app may call a
+service URL the user entered as their own setting (for example a
+bring-your-own AI endpoint called from the browser) when all of these hold:
+the URL is a setting the user saved on purpose, not a value found in data;
+it is checked to be http(s) and has no userinfo (`user:pass@`); the request
+sends only what that feature needs, with `credentials: "omit"` and
+`referrerPolicy: "no-referrer"`; its response is parsed into known shapes
+like any upstream (rule 1); and the project's own rules name the feature.
+URLs that arrive in third-party data (links, images, profile URLs) never
+qualify.
 
 ## 4. Trust boundaries are server-side
 
@@ -73,8 +86,13 @@ fails: a fallback there is a bypass, not resilience.
 
 ## 6. Render data as text
 
-- No `dangerouslySetInnerHTML` (ESLint bans it). Data renders through React
-  as text; code and JSON render as text in `<pre>`.
+- No raw HTML: `dangerouslySetInnerHTML`, `innerHTML`/`outerHTML`
+  assignments, `insertAdjacentHTML` and `document.write` are banned by the
+  `house/no-raw-html` rule (every preset). Data renders through React as
+  text; code and JSON render as text in `<pre>`. The shadcn preset exempts
+  `components/ui/**`, whose generated primitives (the chart's `<style>`)
+  inject static CSS built from config, never data. Any other use needs a
+  `## Suppressions` entry with its reason, and never carries data.
 - Links to data are http(s) only, with `rel="noopener noreferrer"` and
   `target="_blank"` when they leave the app; a `javascript:` or `data:` URL
   is refused, not rendered. Images from data are http(s) only, with

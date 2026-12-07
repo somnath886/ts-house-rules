@@ -7,7 +7,7 @@ argument-hint: "[path | --diff]"
 # Lint conventions
 
 Audit against the project's `.claude/rules/` (core plus its stack layers;
-without them, `${CLAUDE_SKILL_DIR}/../../rules/core.md` and the layers that
+without them, `${CLAUDE_SKILL_DIR}/../../rules/house-core.md` and the layers that
 fit the stack: `next` for `next.config.*`, `vite` for `vite.config.*`,
 `shadcn` for `components.json`, `library` for a workspace). Report every
 violation. Do not fix anything unless asked.

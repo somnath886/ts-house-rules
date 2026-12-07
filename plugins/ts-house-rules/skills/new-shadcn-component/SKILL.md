@@ -7,7 +7,7 @@ argument-hint: "<primitive-name ...>"
 # New shadcn component
 
 Follow the project's `.claude/rules/` (core, shadcn and the app layer).
-Without them, read `core.md` and `shadcn.md` from
+Without them, read `house-core.md` and `house-shadcn.md` from
 `${CLAUDE_SKILL_DIR}/../../rules/`.
 
 **Usage:** `new-shadcn-component <name ...>`, for example

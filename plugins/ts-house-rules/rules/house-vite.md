@@ -1,6 +1,6 @@
 # Vite + React layer
 
-Adds to `core.md` for a client-only React app built with Vite. There is no
+Adds to `house-core.md` for a client-only React app built with Vite. There is no
 server in this app: every file ships to the browser, and every check that
 matters is done by the API it calls.
 

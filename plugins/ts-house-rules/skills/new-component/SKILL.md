@@ -7,8 +7,8 @@ argument-hint: "<ComponentName> [parent-directory]"
 # New component
 
 Follow the project's `.claude/rules/` (core and stack layers), which win
-over this skill. Without them, read `${CLAUDE_SKILL_DIR}/../../rules/core.md`
-and the layer that fits (`next.md`, `vite.md`, `shadcn.md`, `library.md`).
+over this skill. Without them, read `${CLAUDE_SKILL_DIR}/../../rules/house-core.md`
+and the layer that fits (`house-next.md`, `house-vite.md`, `house-shadcn.md`, `house-library.md`).
 
 **Usage:** `new-component <ComponentName> [parent-directory]`
 

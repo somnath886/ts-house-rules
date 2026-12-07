@@ -17,16 +17,16 @@ together:
 
 ## Stacks
 
-| Stack                | Detected by                                      | Rule layer   |
-| -------------------- | ------------------------------------------------ | ------------ |
-| Next.js App Router   | `next` dependency, `next.config.*`               | `next.md`    |
-| Vite + React         | `vite` dependency, `vite.config.*`               | `vite.md`    |
-| shadcn/ui + Tailwind | `components.json`                                | `shadcn.md`  |
-| Library / monorepo   | `pnpm-workspace.yaml`, `workspaces`, `packages/` | `library.md` |
+| Stack                | Detected by                                      | Rule layer         |
+| -------------------- | ------------------------------------------------ | ------------------ |
+| Next.js App Router   | `next` dependency, `next.config.*`               | `house-next.md`    |
+| Vite + React         | `vite` dependency, `vite.config.*`               | `house-vite.md`    |
+| shadcn/ui + Tailwind | `components.json`                                | `house-shadcn.md`  |
+| Library / monorepo   | `pnpm-workspace.yaml`, `workspaces`, `packages/` | `house-library.md` |
 
-Every project gets `core.md` (names, functions as class methods, component
+Every project gets `house-core.md` (names, functions as class methods, component
 size and purity, docs and tests, imports, moving files, commits) and
-`security.md` (no relayed upstream text, no user values in query strings,
+`house-security.md` (no relayed upstream text, no user values in query strings,
 no fetching user URLs, server-side trust boundaries, server-only secrets,
 data rendered as text, invented test data). The stack layers add where
 code lives: in Next, zod contracts in `lib/shared/api/`, API clients in
