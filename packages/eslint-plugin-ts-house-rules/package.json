@@ -1,0 +1,49 @@
+{
+  "name": "eslint-plugin-ts-house-rules",
+  "version": "0.1.0",
+  "description": "House rules for TypeScript repos: file naming, private folders, lib layers, no comments, colocated tests, and a repo-wide check with a baseline ratchet",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mjs",
+    "./package.json": "./package.json"
+  },
+  "main": "./src/index.mjs",
+  "bin": {
+    "house-repo-check": "./bin/house-repo-check.mjs"
+  },
+  "files": [
+    "src/**/*.mjs",
+    "!src/**/*.test.mjs",
+    "src/**/*.md",
+    "bin",
+    "README.md"
+  ],
+  "keywords": [
+    "eslint",
+    "eslintplugin",
+    "eslint-plugin",
+    "conventions",
+    "naming",
+    "nextjs",
+    "vite",
+    "shadcn"
+  ],
+  "engines": {
+    "node": "^20.19.0 || ^22.13.0 || >=24"
+  },
+  "scripts": {
+    "test": "vitest run --root ../.. packages/eslint-plugin-ts-house-rules",
+    "lint": "eslint .",
+    "repo-check": "node bin/house-repo-check.mjs"
+  },
+  "peerDependencies": {
+    "eslint": "^10.0.0",
+    "typescript-eslint": "^8.0.0"
+  },
+  "peerDependenciesMeta": {
+    "typescript-eslint": {
+      "optional": true
+    }
+  }
+}

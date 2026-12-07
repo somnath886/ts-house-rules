@@ -1,0 +1,76 @@
+# Working on ts-house-rules
+
+This repo ships house rules for TypeScript + React projects: a Claude Code
+plugin and two npm packages. See `README.md` for what each part does.
+
+## Layout
+
+- `plugins/ts-house-rules/`: the Claude Code plugin.
+  - `.claude-plugin/plugin.json`: the manifest (name, version, description).
+  - `skills/<name>/SKILL.md`: the skills. **The skills are the product.**
+  - `rules/*.md`: templates the `setup` skill copies into a project's
+    `.claude/rules/` (`core.md`, `security.md`, and the stack layers
+    `next.md`, `vite.md`, `shadcn.md`, `library.md`).
+  - `hooks/hooks.json` and `scripts/`: the commit-hygiene hook, its doc and
+    its `node:test` test.
+- `.claude-plugin/marketplace.json`: the marketplace that lists the plugin.
+- `packages/eslint-plugin-ts-house-rules/`: the `house/*` ESLint rules,
+  presets, `defineHouseConfig` and `house-repo-check`.
+- `packages/docs-check/`: `house-docs-check`.
+
+A `CLAUDE.md` inside the plugin is never loaded; project guidance for
+users goes in the rule templates, and guidance for this repo goes here.
+
+## Writing skills
+
+- **Generic.** No product, company, person, host or dataset names, and no
+  dates. Examples use invented names (`NotesApiService`, `UserCard`,
+  `PriceFormat`) and invented data (192.0.2.0/24, `*.example`, `+1555…`,
+  "Test User N").
+- **Stack-aware.** A skill reads the project's `.claude/rules/` first, falls
+  back to `${CLAUDE_SKILL_DIR}/../../rules/`, and branches on the stack
+  (Next, Vite, shadcn, library) where the answer differs. Never assume one
+  stack.
+- **The rules win.** Skills point at the rule section they apply instead of
+  restating it at length; when a rule changes, update the skills that cite
+  it.
+- **Frontmatter**: `name` matches the directory; `description` puts the key
+  use case first, stays under 1,000 characters (Claude Code truncates
+  `description` + `when_to_use` at 1,536), and says when to use the skill;
+  `argument-hint` when it takes arguments; `disable-model-invocation: true`
+  for skills that change project setup (`setup`).
+- **Ask before** overwriting files, installing packages, running generators
+  or growing a baseline. Report what was done and what was not checked.
+- Keep rule templates and the packages in step: a rule a template states
+  should be one the `house/*` rules, `house-repo-check` or
+  `house-docs-check` enforce, or one a skill audits.
+
+## Checks
+
+Run these before committing a plugin change:
+
+```sh
+claude plugin validate ./plugins/ts-house-rules
+claude plugin validate .
+node --test plugins/ts-house-rules/scripts/*.test.mjs
+npx prettier --check plugins .claude-plugin README.md CLAUDE.md
+grep -rniE "<names that must not appear>" plugins README.md CLAUDE.md
+```
+
+Then load the plugin locally (`claude --plugin-dir ./plugins/ts-house-rules`),
+run the changed skill on a scratch project of each stack it covers, and
+check the hook with a staged placeholder `.env` in a throwaway repository.
+
+The packages have their own tests (`pnpm test`, Vitest) and typecheck
+(`pnpm typecheck`).
+
+## Versions
+
+Bump `version` in `plugins/ts-house-rules/.claude-plugin/plugin.json` for
+every released plugin change (patch for wording, minor for a new skill or
+rule, major when a rule changes what projects must do).
+
+## Commits
+
+Stage files by name and review `git diff --cached --name-only` before
+committing; the plugin's own hook enforces this when it is installed.

@@ -1,0 +1,57 @@
+---
+name: house-security-review
+description: Review a diff against the house security rules — upstream responses relayed verbatim, user values or URLs in GET query strings, fetches of user-supplied URLs, missing server-side auth or body validation, secrets reaching client code or public env, dangerouslySetInnerHTML and unsafe links, real data in fixtures or commits — including the pre-existing failure modes of every file the diff touches. Use when the user asks for a security review or check of a change, branch or PR, or before merging work on routes, API clients, env, auth or rendering of external data. Argument is a git range, PR branch or path; default is the branch diff.
+argument-hint: "[git-range | path]"
+---
+
+# Security review
+
+Review against the project's `.claude/rules/security.md` (without one,
+`${CLAUDE_SKILL_DIR}/../../rules/security.md`). Report findings; fix only
+if asked.
+
+**Usage:** `house-security-review [range | path]`. Default: the current branch
+against its merge base with the main branch, plus staged and unstaged
+changes.
+
+## Scope
+
+1. List the changed files (`git diff --name-only <base>...HEAD`, plus
+   `git diff --name-only` and `--cached`).
+2. **Every touched file is in scope whole**, not only its changed lines
+   (security §8). A leak that predates the diff is still reported, marked
+   "pre-existing".
+3. Follow the data: for a changed route, read its contract, the server
+   classes it calls and the client that calls it.
+
+## Checks
+
+| #   | Rule (security.md)    | Look for                                                                                                                                                                                      |
+| --- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | §1 upstream relayed   | `res.text()`, `await res.json()` returned without a schema, `error.message` / upstream `message` in a response or UI, `new Response(upstreamBody)`, catch blocks that return the caught error |
+| 2   | §2 values in URLs     | `?q=`, `searchParams.set`, template strings building GET URLs from user input, `router.push` with a value, `<img src>` with a user URL in its query                                           |
+| 3   | §3 fetching user URLs | `fetch(`/`axios` on a variable that came from input or third-party data; a fallback that passes a raw URL to another service                                                                  |
+| 4   | §4 trust boundaries   | a route without an auth check first; a body read without `safeParse`; `req.json()` without `.catch`; owner ids taken from the body; checks only in client code                                |
+| 5   | §5 secrets            | secrets in `NEXT_PUBLIC_*`/`VITE_*`; server env imported into client code; tokens in logs, URLs or storage; `.env*` staged                                                                    |
+| 6   | §6 rendering          | `dangerouslySetInnerHTML`, `innerHTML`, `href` from data without an http(s) check, `target="_blank"` without `rel="noopener noreferrer"`, SVG from data, unescaped string-built markup        |
+| 7   | §7 data               | real-looking emails, phones, IPs, names or tokens in fixtures, tests, snapshots or docs; sample folders staged                                                                                |
+| 8   | errors                | 500s on malformed input, stack traces in responses, status codes that leak existence (404 vs 403 on another user's object)                                                                    |
+
+Use grep to find candidates (`grep -rn "dangerouslySetInnerHTML\|\.text()\|searchParams\|NEXT_PUBLIC_\|VITE_\|fetch(" <files>`),
+then read each one: report only what you confirmed by reading.
+
+## Verify
+
+Where a finding is testable, say how to prove it (a request with a `null`
+body, a planted marker in a mocked upstream error page, a build grep for a
+secret's name). If the project has tests for the area, run them.
+
+## Report
+
+| #   | File:line | Rule | Finding | Severity | New or pre-existing |
+| --- | --------- | ---- | ------- | -------- | ------------------- |
+
+Severity: critical (exploitable now: secret exposed, auth missing, data
+leak), high, medium, low. End with the counts, what was reviewed, and what
+was out of reach (a backend not in this repo, infrastructure). Say so
+plainly when nothing was found.

@@ -1,0 +1,25 @@
+{
+  "name": "ts-house-rules-workspace",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.5",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "validate:plugin": "claude plugin validate ./plugins/ts-house-rules && claude plugin validate .",
+    "test:plugin": "node --test plugins/ts-house-rules/scripts/*.test.mjs",
+    "docs:check": "node packages/docs-check/src/cli.mjs --root packages/docs-check && node packages/docs-check/src/cli.mjs --root packages/eslint-plugin-ts-house-rules && node packages/docs-check/src/cli.mjs --root plugins/ts-house-rules/scripts",
+    "lint": "cd packages/eslint-plugin-ts-house-rules && eslint . && node bin/house-repo-check.mjs",
+    "check": "pnpm format:check && pnpm test && pnpm test:plugin && pnpm lint && pnpm docs:check && pnpm validate:plugin"
+  },
+  "devDependencies": {
+    "@types/node": "22.12.0",
+    "eslint": "10.16.0",
+    "prettier": "3.7.4",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "4.1.12"
+  }
+}

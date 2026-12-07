@@ -1,0 +1,80 @@
+# presets.mjs
+
+Layer: `eslint-plugin-ts-house-rules`, Node only. The flat-config presets
+and the settings layer each contributes. Every preset runs the base rules
+and adds its own; spreading several composes their layers in a fixed order
+(`base`, `library`, `next`, `vite`, `shadcn`).
+
+## `HousePresets`
+
+The preset data and the builders that turn it into flat configs. Every
+method is pure apart from the `TypeError` for an unknown preset name.
+
+```ts
+class HousePresets {
+  static CODE_FILES: string[]
+  static NEXT_STEMS: string[]
+  static LAYERS: Record<string, object>
+  static RULES: Record<string, string[]>
+  static NAMES: string[]
+  static check(name: string): string
+  static layersFor(names?: string[]): Record<string, object>
+  static rulesFor(name: string): string[]
+  static preset(plugin: object, name: string): object[]
+  static build(plugin: object): Record<string, object[]>
+  static fromConfig(plugin: object, config: object): object[]
+}
+```
+
+Static data:
+
+- `CODE_FILES`: `**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}`.
+- `NEXT_STEMS`: the App Router file names (`page`, `layout`, `route`,
+  `loading`, `error`, `not-found`, `global-error`, `template`, `default`,
+  metadata files and the rest), exempt from component case under `**/app`.
+- `LAYERS`:
+  - `base`: nothing beyond the core defaults (`src` as code and tested root).
+  - `library`: roots `packages`, tested `packages/*/src`.
+  - `next`: roots `app`, `components`, `lib`, `hooks`, `src`; tested `lib`,
+    `hooks`, `src/lib`, `src/hooks`; skips `.next`, `out`; alias `@/` → root;
+    `NEXT_STEMS` under `**/app`; `proxy.*`, `middleware.*`,
+    `instrumentation.*`, `instrumentation-client.*`, `next-env.d.ts` and
+    `sentry.*` reserved; `[param]`, `(group)`, `_private` and `@slot`
+    directories; `_*` folders under `**/app` private; `lib/` layered into
+    `server`, `client`, `shared`.
+  - `vite`: root `src`, tested `src/lib`, `src/hooks`; alias `@/` → `src`;
+    `main.*` and `vite-env.d.ts` reserved; no lib layout.
+  - `shadcn`: root `components`; `**/components/ui` marked as written by the
+    shadcn CLI (rename hint); `utils.ts` allowed directly in the lib folder.
+- `RULES`: the rules each preset adds; `base` is `file-naming`,
+  `index-reexports-only`, `no-comments`, `sibling-test`; `next` adds
+  `private-imports` and `lib-layout`; `vite` adds `private-imports`.
+- `NAMES`: the preset names.
+
+Methods:
+
+- `check(name)`: returns `name`.
+  - `name`: a preset name.
+  - Throws `TypeError` "house: unknown preset "<name>" (expected one of …)".
+- `layersFor(names)`: `base` plus each named layer, for
+  `HouseSettings.resolve`.
+  - `names`: preset names; default `[]`. Throws like `check`.
+- `rulesFor(name)`: the base rules plus the preset's own.
+  - `name`: a preset name; `base` gives the base rules alone.
+- `preset(plugin, name)`: the preset as a one-element flat config array:
+  `files`, the plugin under `house`, the settings layers and every rule at
+  `error`.
+  - `plugin`: the plugin object to register.
+  - `name`: a preset name. Throws like `check`.
+- `build(plugin)`: every preset by name, plus `recommended` (= `base`).
+  - `plugin`: the plugin object to register.
+- `fromConfig(plugin, config)`: `base`, each preset in `config.presets`, and
+  a `house/config` object carrying the config as `settings.house.config`.
+  - `plugin`: the plugin object to register.
+  - `config`: a house config. Throws like `check`.
+
+## Tests
+
+`presets.test.mjs`: names, layers, rule lists, the built configs, and each
+preset linted end to end through `Linter` (base, Next, Vite, shadcn,
+library, composed).

@@ -1,0 +1,19 @@
+{
+  "name": "ts-house-rules",
+  "version": "0.1.0",
+  "description": "House rules for TypeScript + React projects (Next app router, Vite + React, shadcn + Tailwind, library/monorepo): rule templates, scaffolding, API-contract, env, quality and maintenance skills, and a commit-hygiene hook.",
+  "author": { "name": "ts-house-rules contributors" },
+  "license": "MIT",
+  "keywords": [
+    "typescript",
+    "react",
+    "nextjs",
+    "vite",
+    "shadcn",
+    "tailwind",
+    "conventions",
+    "eslint",
+    "zod",
+    "security"
+  ]
+}

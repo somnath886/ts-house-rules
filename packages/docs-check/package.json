@@ -1,0 +1,37 @@
+{
+  "name": "@ts-house-rules/docs-check",
+  "version": "0.1.0",
+  "description": "Checks that every TypeScript or JavaScript source has a sibling .md doc in the house format, with a ratcheting baseline.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "house-docs-check": "./src/cli.mjs"
+  },
+  "exports": {
+    ".": "./src/index.mjs",
+    "./cli": "./src/cli.mjs",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src/**/*.mjs",
+    "!src/**/*.test.mjs",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20.10"
+  },
+  "scripts": {
+    "check": "node src/cli.mjs",
+    "test": "vitest run --root ../.. packages/docs-check"
+  },
+  "peerDependencies": {
+    "typescript": ">=5.0.0",
+    "typescript-eslint": "^8.0.0"
+  },
+  "keywords": [
+    "docs",
+    "lint",
+    "typescript",
+    "conventions"
+  ]
+}

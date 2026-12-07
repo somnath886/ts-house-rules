@@ -1,0 +1,146 @@
+---
+name: docs-convention
+description: Write, rewrite or audit a source file's sibling .md doc in the house docs format (H1 and Layer line, one Constants block for exported consts, per export a description, a declaration code block, Parameters, Returns and Throws; Props for components). Use when the user asks to document a file, fix or audit docs, fix house-docs-check findings, or after creating or changing a source file whose doc must follow. Argument is a source path, a directory, or nothing (the files changed on the branch).
+argument-hint: "[source-path | directory]"
+---
+
+# Docs convention
+
+Every source file has a sibling `<name>.md` (core rules §5). This skill sets
+what goes in it. The project's `.claude/rules/core.md` wins if they
+disagree; without one, read `${CLAUDE_SKILL_DIR}/../../rules/core.md`.
+`house-docs-check` enforces the mechanical parts (see Checks).
+
+**Usage:** `docs-convention <path>` writes or rewrites the doc of one source;
+`docs-convention <dir>` does every source under it; with no argument, audit
+the sources changed against the main branch and fix their docs.
+
+## The doc, top to bottom
+
+1. `# <file name>` (H1, with extension), then a `Layer:` paragraph: where
+   the file sits (server, client, shared; the package), "framework-free"
+   where true, and what it is for in one or two sentences. Ported code names
+   its source here.
+2. `## Constants`, when the file exports a `const` that is not a class,
+   function or component: one bullet per const saying what it is, then
+   **one** code block listing every exported const with its type or literal
+   value. No heading per const.
+3. One ``## `Name` `` section per other export (class, function,
+   component, interface, type, zod schema), in source order, each with:
+   1. **Description**: what it is for, when to use it, what it guarantees.
+      Do not restate the code block.
+   2. **Code block** (`ts` or `tsx`): the declaration only, never bodies. A
+      class lists its public fields and every public method signature; a
+      function its full signature with overloads; a type its full shape; a
+      zod schema its inferred type written out, not the zod chain.
+   3. **Parameters** (`### Parameters`; for a class, bullets under each
+      method): ``- `name`: meaning; default; edge cases``. A parameter whose
+      type is a complex type from another file is named in backticks, not
+      copied.
+   4. **Returns** (`### Returns`): what comes back, including `null`,
+      `undefined` or empty values and when. Skip for `void`.
+   5. **Throws** (`### Throws`): the fixed errors, or "Never throws."
+      Required for parsers, clients and validators.
+   6. **Fields** (types): only fields whose meaning the name and type do not
+      make obvious.
+   7. **Example** (optional): a short block with invented data only
+      (security rules §7).
+4. Components use `### Props` instead of Parameters: one bullet per prop,
+   callbacks with their arguments; then keyboard and focus behaviour and
+   what renders when the data is empty.
+5. `## Security` when the file touches user data, URLs, tokens, HTML or
+   upstream responses; `## Suppressions` with one item per allowed directive
+   (``- `rule-name` — reason``); `## Tests`: what the colocated test covers.
+
+Barrels (`index.ts`) list the modules they re-export instead of every
+symbol.
+
+## Templates
+
+### Class
+
+````md
+## `PriceFormat`
+
+Formats amounts in minor units for display. Pure; never touches the locale
+of the machine it runs on.
+
+```ts
+class PriceFormat {
+  static readonly DEFAULT_CURRENCY: string
+  static format(amount: number, currency?: string): string
+  static parse(text: string): number | null
+}
+```
+
+- `format(amount, currency)`: the amount as `"$12.50"`.
+  - `amount`: minor units (cents); negative amounts keep their sign.
+  - `currency`: ISO 4217 code; default `DEFAULT_CURRENCY`.
+  - Never throws.
+- `parse(text)`: the inverse of `format`.
+  - `text`: a formatted amount.
+  - Returns `null` when the text is not an amount.
+````
+
+### Function and constants
+
+````md
+## Constants
+
+- `MAX_ROWS`: rows read before a file is refused.
+
+```ts
+const MAX_ROWS: 200000
+```
+
+## `readRows`
+
+Reads JSON or NDJSON text into rows without throwing.
+
+```ts
+function readRows(text: string, limits?: RowLimits): RowRead
+```
+
+### Parameters
+
+- `text`: the whole file as text.
+- `limits`: `RowLimits`; default `RowLimits.DEFAULT`.
+
+### Returns
+
+`RowRead`: `{ ok: true, rows }`, or `{ ok: false, code }` when the text is
+not JSON or has more than `MAX_ROWS` rows.
+
+### Throws
+
+Never throws.
+````
+
+## Write or rewrite
+
+1. Read the source and its existing doc. Keep every true fact and recorded
+   decision from the old doc; move prose into the right section rather than
+   deleting it.
+2. List the exports (values, types, classes and their public methods).
+   Write the doc in the order above.
+3. Copy signatures from the source exactly (names, optional marks, types).
+4. Run `house-docs-check` (the project's `docs:check` script) and
+   `npx prettier --write <doc>`.
+
+## Audit
+
+Report one row per problem, `file | export | problem`, where the problem is
+one of: no doc, orphan doc, no description, no code block, signature differs
+from source, parameter missing, parameter described but gone, no Returns, no
+Throws (parser/client/validator), const outside `## Constants`, fields
+copied from another file's type. Then fix them, unless the user asked for
+the report only.
+
+## Checks
+
+`house-docs-check` fails on a missing doc, an orphan doc, a stale or missing
+export heading, and the format problems above, printing one line per
+problem. Docs that do not meet the format yet are counted in its baseline,
+which only shrinks: never add to it, fix the doc. After fixing a baselined
+doc, update the baseline with the check's update flag (see its README);
+growing it needs the user's explicit sign-off.

@@ -1,0 +1,14 @@
+{
+  "name": "ts-house-rules-market",
+  "owner": {
+    "name": "ts-house-rules contributors"
+  },
+  "description": "The ts-house-rules Claude Code plugin: house rules, skills and a commit-hygiene hook for TypeScript + React projects.",
+  "plugins": [
+    {
+      "name": "ts-house-rules",
+      "source": "./plugins/ts-house-rules",
+      "description": "House rules for TypeScript + React projects: rule templates, scaffolding, API-contract, env, quality and maintenance skills, and a commit-hygiene hook."
+    }
+  ]
+}

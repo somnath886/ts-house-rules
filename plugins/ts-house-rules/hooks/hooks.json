@@ -1,0 +1,18 @@
+{
+  "description": "Commit hygiene: refuse blanket `git add -A/./--all`, and refuse a `git commit` whose staged files look like secrets or real-data samples.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/commit-hygiene.mjs"],
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

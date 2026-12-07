@@ -1,0 +1,121 @@
+# Code conventions
+
+The house rules for every file in this repo. The stack layers beside this
+file (`next.md`, `vite.md`, `shadcn.md`, `library.md`, whichever are present)
+add to them and win on their own topic. The `ts-house-rules` skills
+(`new-component`, `new-module`, `split-component`, `lint-conventions`, …)
+follow these files; when a skill and a rules file disagree, the rules file
+wins.
+
+Three checks enforce them, each owning its part:
+
+- **ESLint** (`eslint.config.mjs`, the `house/*` rules of
+  `eslint-plugin-ts-house-rules` and its stack presets): names, placement,
+  private imports, comments, sibling tests, styling.
+- **The repo check** (`house-repo-check`): one walk over the code roots for
+  what ESLint does not see (directory names, `.md` names, ignored folders).
+  It compares the tree with its naming baseline; a new violation fails, a
+  fixed one must leave the baseline. The baseline only shrinks.
+- **The docs check** (`house-docs-check`): every doc rule in §5. Its
+  baseline may only shrink.
+
+The code roots, aliases and project-specific exceptions live in
+`house.config.mjs` (`defineHouseConfig`).
+
+## 1. Names
+
+- **A file that exports a React component is PascalCase**: `UserCard.tsx`,
+  `Button.tsx`, generated UI primitives included. A file that bundles
+  several components is PascalCase too.
+- **Every other file is kebab-case**: utilities, classes, types, schemas,
+  constants and hooks (`use-debounced-value.ts`, never
+  `useDebouncedValue.ts`). A `.ts` file is never a component, even with a
+  PascalCase export.
+- **Every directory is kebab-case**, including one that holds a single
+  component (`user-card/UserCard.tsx`). Allowed exceptions are the router
+  forms `[param]`, `[...slug]`, `(group)`, `_private`, `@slot` and
+  `__snapshots__`.
+- **Dots**: only `.test` and `.d` (plus the qualifiers listed in
+  `house.config.mjs` `naming.qualifiers`) may sit between the name and the
+  extension; a test may add one kebab qualifier
+  (`parser.edge-cases.test.ts`). Config files end in `.config.<ext>`.
+- **Names a tool requires stay as they are.** The stack layer lists them
+  (framework entry files, `vite-env.d.ts`, `next-env.d.ts`, …).
+- **`index.ts(x)` only re-exports.** No components, registries or logic in
+  an index file; put them in a named file and re-export it.
+- A test and a `.md` take their source's name (`UserCard.tsx`,
+  `UserCard.md`, `UserCard.test.tsx`).
+
+## 2. Functions and files
+
+- **Every function is a method on a class**, `static` unless the class
+  holds live state (a store, a client over an HTTP instance, a stream).
+  React components and hooks are plain functions. The only other
+  module-scope functions or calls are the ones a framework requires; the
+  stack layer lists them.
+- **Component files hold components and their prop types only.** Other
+  module-level code (constants, helpers, maps) goes in a sibling `utils.ts`
+  holding a class with static methods.
+- **A component file stays under 300 lines.** Split it with the
+  `split-component` skill.
+- Types and zod schemas may be exported beside the class that uses them.
+
+## 3. Components and styling
+
+- One styling system, set by the stack layer (Tailwind in the shadcn layer).
+  No CSS modules or styled libraries next to it.
+- A `style` prop holds only values computed at runtime (a bar's width, a
+  measured height, a chart colour). A constant goes in `className`.
+- Text that renders data wraps: `break-all` for machine strings (hashes,
+  URLs, ids, base64), `wrap-anywhere` for prose, `min-w-0` on flex items
+  that hold it (the `break-all-text` skill).
+- Interactive elements are reachable and named: native `button`/`a`, a
+  visible focus ring, a label for every input (the `a11y-audit` skill).
+
+## 4. Imports
+
+- Across directories, import through the path alias (`@/…`) or the package
+  name (`@scope/pkg/subpath`). Relative paths only for the same directory or
+  below (`./Row`, `./parts/Cell`).
+- `import type` for types.
+- Nothing outside a route's directory imports its private `_components`.
+
+## 5. Docs and tests
+
+- **Every source file has a sibling `<name>.md`** in the docs format (the
+  `docs-convention` skill): an H1 of the file name, a `Layer:` paragraph,
+  one `## Constants` section with one code block for every exported const,
+  then one ``## `Export` `` section per other export holding a description,
+  a declaration code block (no bodies; every public method of a class), and
+  its parameters, returns and throws; components list `### Props` instead.
+  Then `## Security`, `## Suppressions` and `## Tests` where they apply.
+- **Every source has a colocated test** (`x.ts` → `x.test.ts`); a
+  types-only file needs none. Only shared helpers and fixtures live in
+  `tests/`. Component tests render with `react-dom/server` in node; there is
+  no jsdom. Browser behaviour is checked in a real browser (the
+  `verify-in-browser` skill).
+- **No comments in source or tests.** Rationale goes in the `.md`. The only
+  exceptions are an `eslint-disable-next-line <rule>` or `@ts-expect-error`,
+  each listed as its own item under `## Suppressions` in the sibling `.md`
+  (``- `rule` — reason``). `house/*` rules are never suppressed.
+- The docs baseline only shrinks: fix a doc, never add to the baseline.
+
+## 6. Moving and renaming files
+
+- Move a file with its `.md`, `.test.*` and `__snapshots__` entries, and
+  update every import, `vi.mock` path and doc reference (the `move-file`
+  skill).
+- macOS file systems are case-insensitive: rename `form.tsx` → `Form.tsx`
+  in two steps, through a temporary name:
+  `git mv form.tsx form.tmp.tsx && git mv form.tmp.tsx Form.tsx`.
+- After fixing a naming violation, remove it from the naming baseline.
+
+## 7. Commits
+
+- Stage files by name. Never `git add -A`, `git add .` or `git add --all`.
+- Review `git diff --cached --name-only` before every commit: no secrets
+  (`.env*`, keys, credentials), no real-data samples (`mocks/`, `.har`,
+  exports). The `ts-house-rules` commit-hygiene hook refuses both; its data
+  globs are `commitHygiene.blocked` in `house.config.mjs`.
+- Run the gates before committing: typecheck, lint, tests, the repo check
+  and the docs check.

@@ -1,0 +1,101 @@
+---
+name: typed-env
+description: Add or audit typed environment variables with zod, split server from client. Next — server secrets in lib/server/env.ts (server-only), NEXT_PUBLIC_ values in lib/shared/public-env.ts; Vite — VITE_ values in src/client/env.ts, no secrets at all. Parses once at startup, fails fast with the variable name (never its value), keeps .env.example in sync and keeps secrets out of client bundles. Use when the user adds, renames or reads an env var, a secret or an API key, or asks to type, validate or audit env.
+argument-hint: "[VAR_NAME ...]"
+---
+
+# Typed env
+
+Follow the project's `.claude/rules/` (core, security, stack layer). Without
+them, read `core.md`, `security.md` and the stack layer from
+`${CLAUDE_SKILL_DIR}/../../rules/`.
+
+**Usage:** `typed-env [VAR_NAME ...]` adds the named variables; with no
+argument, audit how the project reads env.
+
+## Where env lives
+
+| Stack   | Server (secrets allowed)                              | Client (public, shipped to every browser)        |
+| ------- | ----------------------------------------------------- | ------------------------------------------------ |
+| Next    | `lib/server/env.ts`, imports `server-only`            | `lib/shared/public-env.ts`, `NEXT_PUBLIC_*` only |
+| Vite    | none (the app has no server)                          | `src/client/env.ts`, `VITE_*` only               |
+| Library | packages take config as arguments; only apps read env |                                                  |
+
+Nothing else reads `process.env` or `import.meta.env`.
+
+## Server env (Next)
+
+```ts
+import "server-only"
+import { z } from "zod"
+
+export class ServerEnv {
+  static readonly SCHEMA = z.object({
+    DATABASE_URL: z.url(),
+    SESSION_SECRET: z.string().min(32),
+    UPSTREAM_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
+  })
+
+  private static cached: z.infer<typeof ServerEnv.SCHEMA> | null = null
+
+  static get(): z.infer<typeof ServerEnv.SCHEMA> {
+    if (ServerEnv.cached) return ServerEnv.cached
+    const parsed = ServerEnv.SCHEMA.safeParse(process.env)
+    if (!parsed.success) {
+      const names = parsed.error.issues.map((issue) => issue.path.join(".")).join(", ")
+      throw new Error(`Invalid server env: ${names}`)
+    }
+    ServerEnv.cached = parsed.data
+    return parsed.data
+  }
+}
+```
+
+The error names the variables, never their values.
+
+## Public env
+
+Next inlines `NEXT_PUBLIC_*` at build time only when written out literally,
+so list each one; never pass `process.env` whole:
+
+```ts
+export class PublicEnv {
+  static readonly SCHEMA = z.object({ NEXT_PUBLIC_APP_URL: z.url() })
+
+  static get() {
+    return PublicEnv.SCHEMA.parse({ NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL })
+  }
+}
+```
+
+Vite: the same with `import.meta.env.VITE_*`, and add the names to
+`ImportMetaEnv` in `src/vite-env.d.ts`.
+
+## Rules
+
+- A secret (keys, tokens, passwords, signing secrets, private URLs) never
+  has a public prefix and is never imported by client code; a Vite app has
+  none. A value the browser needs at runtime that is per-user comes from
+  the session, not env.
+- Every variable is in `.env.example` with a placeholder value and a
+  one-line note; real `.env*` files are gitignored (the commit-hygiene hook
+  refuses them).
+- Defaults only for non-secrets. A missing secret fails at startup.
+- Tests set env through the schema (`ServerEnv.SCHEMA.parse({...})` with
+  placeholders), never by reading a real `.env`.
+
+## Audit (no argument)
+
+1. `grep -rn "process\.env\|import\.meta\.env" --include="*.ts" --include="*.tsx"`
+   outside the env files: each hit is a finding.
+2. Public-prefixed names that look secret (`KEY`, `SECRET`, `TOKEN`,
+   `PASSWORD`, `PRIVATE`).
+3. Server env imported from a client component or `lib/client/` /
+   `lib/shared/` (follow the imports).
+4. Variables read but missing from `.env.example`, and the reverse.
+5. After a build, grep the client output (`.next/static`, `dist/assets`)
+   for each secret's variable name and for a placeholder value you set for
+   the build: nothing may match.
+
+Report a table `file:line | variable | problem`, then fix if asked. Write a
+sibling `.md` and test for each env file (docs-convention, write-tests).
