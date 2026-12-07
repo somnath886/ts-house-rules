@@ -122,7 +122,14 @@ describe("HousePresets", () => {
   })
 
   it("vite: src root, @/ resolves into src, entry files pass", () => {
-    expect(lint(vite, "src/main.tsx", "export default () => null")).toEqual([])
+    expect(lint(vite, "src/main.tsx", 'import "./app"\ncreateRoot(root)')).toEqual([])
+    expect(lint(vite, "src/main.ts", "export const start = () => null")).toEqual([])
+    expect(lint(vite, "src/main.tsx", "export default () => null")).toEqual([
+      "house/file-naming:pascal",
+    ])
+    expect(lint(vite, "src/main.tsx", "export const Main = () => null")).toEqual([
+      "house/file-naming:pascal",
+    ])
     expect(lint(vite, "src/vite-env.d.ts", "export {}")).toEqual([])
     expect(lint(vite, "src/lib/format.ts", "export const a = 1")).toEqual([
       "house/sibling-test:missingTest",

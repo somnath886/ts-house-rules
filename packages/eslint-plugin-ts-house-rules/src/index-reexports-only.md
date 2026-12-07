@@ -7,8 +7,8 @@ in a named file that the index re-exports.
 
 ## Constants
 
-- `indexReexportsOnly`: the ESLint rule; message `index`. Tests and
-  declaration files named `index` are left alone.
+- `indexReexportsOnly`: the ESLint rule; message `index`. Tests named
+  `index` are left alone; an `index.d.ts` is held to the same rule.
 
 ```ts
 const indexReexportsOnly: import("eslint").Rule.RuleModule
@@ -26,8 +26,8 @@ class HouseIndexCheck {
 }
 ```
 
-- `applies(rel)`: the base name is `index` and the file is a source (not a
-  test or `.d.ts`).
+- `applies(rel)`: the base name is `index` and the file is code (any source
+  extension, `.d.ts` included) and not a test.
   - `rel`: root-relative path.
 - `ok(rel, program)`: `true` when the rule does not apply or the program is
   a pure re-export (`HouseModuleKind.isPureReexport`).
@@ -39,4 +39,5 @@ Neither method throws.
 ## Tests
 
 `index-reexports-only.test.mjs`: pure and impure index files in every
-extension, tests, declarations and files outside the root.
+extension, a pure and an impure `index.d.ts`, tests and files outside the
+root.

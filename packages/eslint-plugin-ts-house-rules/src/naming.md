@@ -18,7 +18,7 @@ class HouseNaming {
   static isCode(fileName: string): boolean
   static isTest(fileName: string): boolean
   static isConfig(fileName: string): boolean
-  static isReserved(rel: string, naming: object): boolean
+  static isReserved(rel: string, naming: object, component?: boolean): boolean
   static dirOk(segment: string, naming: object): boolean
   static badDirs(rel: string, naming: object): string[]
   static fileProblem(rel: string, component: boolean, naming: object): string | null
@@ -42,11 +42,15 @@ Parameters: `rel` is root-relative POSIX, `naming` is the resolved
   - `fileName`: a file name or path.
 - `isConfig(fileName)`: the last qualifier is `config`.
   - `fileName`: a file name or path.
-- `isReserved(rel, naming)`: a `naming.reserved` entry matches: its `stems`
-  hold the base name or its `files` globs match the file name, and the
-  directory is within its `under` pattern when one is set.
+- `isReserved(rel, naming, component)`: a `naming.reserved` entry matches:
+  its `stems` hold the base name or its `files` globs match the file name,
+  and the directory is within its `under` pattern when one is set. An entry
+  with `entry: true` (an app entry such as Vite's `main.tsx`) matches only
+  while the file is not a component module; one that exports a component
+  gets the normal component-case check.
   - `rel`: root-relative POSIX path.
   - `naming`: the resolved naming settings; `reserved` is read.
+  - `component`: whether the file is a component module; default `false`.
 - `dirOk(segment, naming)`: kebab-case or matches a `naming.dirPatterns`
   regex.
   - `segment`: one directory name.
@@ -81,5 +85,6 @@ Parameters: `rel` is root-relative POSIX, `naming` is the resolved
 ## Tests
 
 `naming.test.mjs`: name parts, file classes, reserved names, directory
-exceptions, every problem kind, conversions, renames and the generated
+exceptions, an entry file reserved only while it exports no component,
+every problem kind, conversions, renames and the generated
 folder hint.

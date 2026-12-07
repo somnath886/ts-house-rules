@@ -70,7 +70,10 @@ export class HousePresets {
       testedRoots: ["src/lib", "src/hooks"],
       aliases: { "@/": "src" },
       naming: {
-        reserved: [{ files: ["main.tsx", "main.ts", "main.jsx", "main.js", "vite-env.d.ts"] }],
+        reserved: [
+          { files: ["main.tsx", "main.ts", "main.jsx", "main.js"], entry: true },
+          { files: ["vite-env.d.ts"] },
+        ],
       },
     },
     shadcn: {

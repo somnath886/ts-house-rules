@@ -44,7 +44,9 @@ matters is done by the API it calls.
 ## 3. Names a tool requires
 
 `index.html`, `src/main.tsx`, `src/vite-env.d.ts`, `vite.config.*`,
-`vitest.config.*`, `public/` assets as served. Routes are named `page.tsx`
+`vitest.config.*`, `public/` assets as served. `src/main.tsx` keeps its
+name only while it exports no component: it renders the app, it does not
+define one. Routes are named `page.tsx`
 and `layout.tsx` by this house, so they read like the Next layout.
 
 ## 4. Module scope the tools require

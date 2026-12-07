@@ -44,7 +44,7 @@ export default [...tseslint.configs.recommended, ...house.configs.next, ...house
 | ---------------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `base` (alias `recommended`) | `file-naming`, `index-reexports-only`, `no-comments`, `no-raw-html`, `sibling-test` | core defaults: `src` is the code and tested root                                                                                                                                                                                                                                                                        |
 | `next`                       | base + `private-imports`, `lib-layout`                                              | roots `app`, `components`, `lib`, `hooks`, `src`; tested `lib`, `hooks`, `src/lib`, `src/hooks`; App Router file names under `**/app`; `proxy.*`, `middleware.*`, `instrumentation*.*`, `next-env.d.ts`, `sentry.*`; `[param]`, `(group)`, `_private`, `@slot` folders; `_*` folders under `app` private; `lib/` layers |
-| `vite`                       | base + `private-imports`                                                            | root `src`; tested `src/lib`, `src/hooks`; `@/` → `src`; `main.*`, `vite-env.d.ts`; no lib layout                                                                                                                                                                                                                       |
+| `vite`                       | base + `private-imports`                                                            | root `src`; tested `src/lib`, `src/hooks`; `@/` → `src`; `main.*` (while it exports no component), `vite-env.d.ts`; no lib layout                                                                                                                                                                                       |
 | `shadcn`                     | base                                                                                | root `components`; `**/components/ui` is written by the shadcn CLI, so a kebab component gets "rename button.tsx → Button.tsx"; `lib/utils.ts` (with `cn`) allowed beside the lib layers                                                                                                                                |
 | `library`                    | base                                                                                | roots `packages`; tested `packages/*/src`                                                                                                                                                                                                                                                                               |
 
@@ -91,23 +91,23 @@ The config and rule options **replace** `roots`, `testedRoots`,
 `testExtensions` and `privateFolders`; every other list is **added to**;
 objects merge key by key.
 
-| Key                 | Meaning                                                                                                                                                                                                 |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `root`              | Repository root; default ESLint's `cwd` (the repo check uses `--root`).                                                                                                                                 |
-| `presets`           | Preset names for `HousePlugin.configure` and the repo check.                                                                                                                                            |
-| `baseline`          | Repo check baseline file, relative to the root; default `house-baseline.json`.                                                                                                                          |
-| `roots`             | Code roots (patterns): no comments, naming of directories and `.md` files.                                                                                                                              |
-| `testedRoots`       | Where every source needs a colocated test, and tests need a source.                                                                                                                                     |
-| `privateDirs`       | Patterns never checked (local scripts and the like).                                                                                                                                                    |
-| `skipDirs`          | Folder names never looked into; default `node_modules`, `dist`, `build`, `coverage`, `__snapshots__`.                                                                                                   |
-| `testExtensions`    | Test names that count as the colocated test; default `.test.{ts,tsx,mts,js,jsx,mjs}`. Match your runner's include glob.                                                                                 |
-| `aliases`           | Import prefix → root-relative folder, e.g. `{ "@/": "src" }`.                                                                                                                                           |
-| `naming`            | `componentCase` (`"pascal"` or `"kebab"`), `qualifiers` (allowed dots, default `test`, `d`), `reserved` (`{ stems?, files?, under? }`), `dirPatterns` (regex sources), `generated` (`{ under, tool }`). |
-| `privateFolders`    | `{ pattern, under? }`: a folder whose name matches `pattern`, below `under`, is private to its parent.                                                                                                  |
-| `libLayout`         | `{ dir, layers, allow }` or `false`; `layers` maps each layer to the layers it may import.                                                                                                              |
-| `suppressionPrefix` | Rules that can never be suppressed; default `house/`.                                                                                                                                                   |
-| `docs`              | Not used here: read by the docs-check package. Passed through unvalidated.                                                                                                                              |
-| `commitHygiene`     | Not used here: read by the plugin's commit hook (`{ blocked: string[] }`). Passed through unvalidated.                                                                                                  |
+| Key                 | Meaning                                                                                                                                                                                                                                                                          |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `root`              | Repository root; default ESLint's `cwd` (the repo check uses `--root`).                                                                                                                                                                                                          |
+| `presets`           | Preset names for `HousePlugin.configure` and the repo check.                                                                                                                                                                                                                     |
+| `baseline`          | Repo check baseline file, relative to the root; default `house-baseline.json`.                                                                                                                                                                                                   |
+| `roots`             | Code roots (patterns): no comments, naming of directories and `.md` files.                                                                                                                                                                                                       |
+| `testedRoots`       | Where every source needs a colocated test, and tests need a source.                                                                                                                                                                                                              |
+| `privateDirs`       | Patterns never checked (local scripts and the like).                                                                                                                                                                                                                             |
+| `skipDirs`          | Folder names never looked into; default `node_modules`, `dist`, `build`, `coverage`, `__snapshots__`.                                                                                                                                                                            |
+| `testExtensions`    | Test names that count as the colocated test; default `.test.{ts,tsx,mts,js,jsx,mjs}`. Match your runner's include glob.                                                                                                                                                          |
+| `aliases`           | Import prefix → root-relative folder, e.g. `{ "@/": "src" }`.                                                                                                                                                                                                                    |
+| `naming`            | `componentCase` (`"pascal"` or `"kebab"`), `qualifiers` (allowed dots, default `test`, `d`), `reserved` (`{ stems?, files?, under?, entry? }`; `entry: true` reserves only while the file exports no component), `dirPatterns` (regex sources), `generated` (`{ under, tool }`). |
+| `privateFolders`    | `{ pattern, under? }`: a folder whose name matches `pattern`, below `under`, is private to its parent.                                                                                                                                                                           |
+| `libLayout`         | `{ dir, layers, allow }` or `false`; `layers` maps each layer to the layers it may import.                                                                                                                                                                                       |
+| `suppressionPrefix` | Rules that can never be suppressed; default `house/`.                                                                                                                                                                                                                            |
+| `docs`              | Not used here: read by the docs-check package. Passed through unvalidated.                                                                                                                                                                                                       |
+| `commitHygiene`     | Not used here: read by the plugin's commit hook (`{ blocked: string[] }`). Passed through unvalidated.                                                                                                                                                                           |
 
 Patterns are root-relative segments where `*` matches inside one segment and
 `**` any number of segments (`packages/*/src`, `**/app`). Any other key is
@@ -122,7 +122,7 @@ with no server, API contracts can live in `client` (or `shared`).
 | Rule                         | Reports                                                                                                                                                    |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `house/file-naming`          | `pascal`, `kebab`, `generated` (with the rename), `suffix` (a dot qualifier not allowed), `case`, `dir`.                                                   |
-| `house/index-reexports-only` | an `index` source with anything but imports and re-exports (type re-exports included).                                                                     |
+| `house/index-reexports-only` | an `index` file (`.d.ts` included) with anything but imports and re-exports (type re-exports too).                                                         |
 | `house/private-imports`      | an import, re-export, `import()`, `require` or `vi`/`jest` mock of a private folder from outside its parent.                                               |
 | `house/lib-layout`           | a file in the lib folder outside its layers (`placement`), an import into a layer the importer may not use (`crossing`).                                   |
 | `house/no-comments`          | any comment in the code roots, a shebang included, except listed suppressions.                                                                             |
@@ -173,11 +173,15 @@ a test that pins the baseline.
 
 ### 0.2.0
 
-- No rule changes; released with `@ts-house-rules/docs-check` 0.2.0.
+- A `naming.reserved` entry may set `entry: true`: the name is reserved only while the file
+  exports no component. The `vite` preset reserves `main.*` this way, so a `main.tsx` that
+  exports a component is reported like any other component file (`vite-env.d.ts` and the
+  Next names are unchanged).
+- `house/index-reexports-only` and the repo check also hold an `index.d.ts` to re-exports only.
 - Checked for parity against a monorepo's own conventions plugin (file naming with
   `.harness`/`.parity`/`.vitest` qualifiers, private `_components` under `app`, route file names,
   `@/` alias, colocated tests, no comments, and `scripts/` checked only by `house-repo-check`):
-  the same findings on its tree. Its `house.config.mjs` is
+  the same findings on its tree, and nothing it checks is checked less strictly. Its `house.config.mjs` is
   `docs/examples/oi-frontend-toolkit.house.config.mjs` in the repository, a worked example of a
   `library` + `vite` workspace with several roots.
 - Installable as a pnpm git dependency:

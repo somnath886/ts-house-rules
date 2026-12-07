@@ -45,7 +45,9 @@ Static data:
     directories; `_*` folders under `**/app` private; `lib/` layered into
     `server`, `client`, `shared`.
   - `vite`: root `src`, tested `src/lib`, `src/hooks`; alias `@/` → `src`;
-    `main.*` and `vite-env.d.ts` reserved; no lib layout.
+    `main.tsx`, `main.ts`, `main.jsx` and `main.js` reserved as entry files
+    (only while they export no component) and `vite-env.d.ts` reserved; no
+    lib layout.
   - `shadcn`: root `components`; `**/components/ui` marked as written by the
     shadcn CLI (rename hint); `utils.ts` allowed directly in the lib folder.
 - `RULES`: the rules each preset adds; `base` is `file-naming`,

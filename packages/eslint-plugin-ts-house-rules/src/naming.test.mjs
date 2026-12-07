@@ -42,6 +42,15 @@ describe("HouseNaming", () => {
     expect(HouseNaming.isReserved("lib/index.ts", naming)).toBe(true)
   })
 
+  it("reserves an entry file only while it exports no component", () => {
+    const entry = { ...naming, reserved: [{ files: ["main.tsx"], entry: true }] }
+    expect(HouseNaming.isReserved("src/main.tsx", entry)).toBe(true)
+    expect(HouseNaming.isReserved("src/main.tsx", entry, true)).toBe(false)
+    expect(HouseNaming.isReserved("app/page.tsx", naming, true)).toBe(true)
+    expect(HouseNaming.fileProblem("src/main.tsx", false, entry)).toBe(null)
+    expect(HouseNaming.fileProblem("src/main.tsx", true, entry)).toBe("pascal")
+  })
+
   it("accepts kebab directories and the configured exceptions", () => {
     expect(HouseNaming.dirOk("order-history", naming)).toBe(true)
     expect(HouseNaming.dirOk("[slug]", naming)).toBe(true)

@@ -1,11 +1,12 @@
 import { HouseModuleKind } from "./module-kind.mjs"
 import { HouseNaming } from "./naming.mjs"
 import { HouseRuleContext } from "./rule-context.mjs"
-import { HouseScope } from "./scope.mjs"
 
 export class HouseIndexCheck {
   static applies(rel) {
-    return HouseNaming.parts(rel).base === "index" && HouseScope.isSource(rel)
+    return (
+      HouseNaming.parts(rel).base === "index" && HouseNaming.isCode(rel) && !HouseNaming.isTest(rel)
+    )
   }
 
   static ok(rel, program) {

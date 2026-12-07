@@ -30,7 +30,7 @@ tester.run("index-reexports-only", indexReexportsOnly, {
     },
     { code: "export const a = 1", filename: at("src/home/not-index.ts"), options },
     { code: "export const a = 1", filename: at("src/home/index.test.ts"), options },
-    { code: "export declare const a: number", filename: at("src/home/index.d.ts"), options },
+    { code: 'export * from "./a"', filename: at("src/home/index.d.ts"), options },
     { code: "export const a = 1", filename: path.resolve("/elsewhere/index.ts"), options },
   ],
   invalid: [
@@ -52,6 +52,12 @@ tester.run("index-reexports-only", indexReexportsOnly, {
       options,
       errors: [{ messageId: "index" }],
     },
+    {
+      code: "export declare const a: number",
+      filename: at("src/home/index.d.ts"),
+      options,
+      errors: [{ messageId: "index" }],
+    },
   ],
 })
 
@@ -62,7 +68,7 @@ describe("HouseIndexCheck", () => {
   it("applies to index sources only", () => {
     expect(HouseIndexCheck.applies("src/index.ts")).toBe(true)
     expect(HouseIndexCheck.applies("src/index.test.ts")).toBe(false)
-    expect(HouseIndexCheck.applies("src/index.d.ts")).toBe(false)
+    expect(HouseIndexCheck.applies("src/index.d.ts")).toBe(true)
     expect(HouseIndexCheck.applies("src/index.md")).toBe(false)
     expect(HouseIndexCheck.applies("src/indexes.ts")).toBe(false)
   })
