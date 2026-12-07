@@ -33,5 +33,12 @@
     "lint",
     "typescript",
     "conventions"
-  ]
+  ],
+  "author": "somanc",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/somnath886/ts-house-rules.git",
+    "directory": "packages/docs-check"
+  },
+  "homepage": "https://github.com/somnath886/ts-house-rules#readme"
 }

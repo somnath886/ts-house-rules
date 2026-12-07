@@ -1,7 +1,7 @@
 {
   "name": "ts-house-rules-market",
   "owner": {
-    "name": "ts-house-rules contributors"
+    "name": "somanc"
   },
   "description": "The ts-house-rules Claude Code plugin: house rules, skills and a commit-hygiene hook for TypeScript + React projects.",
   "plugins": [

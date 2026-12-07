@@ -2,7 +2,9 @@
   "name": "ts-house-rules",
   "version": "0.1.0",
   "description": "House rules for TypeScript + React projects (Next app router, Vite + React, shadcn + Tailwind, library/monorepo): rule templates, scaffolding, API-contract, env, quality and maintenance skills, and a commit-hygiene hook.",
-  "author": { "name": "ts-house-rules contributors" },
+  "author": {
+    "name": "somanc"
+  },
   "license": "MIT",
   "keywords": [
     "typescript",
@@ -15,5 +17,7 @@
     "eslint",
     "zod",
     "security"
-  ]
+  ],
+  "repository": "https://github.com/somnath886/ts-house-rules",
+  "homepage": "https://github.com/somnath886/ts-house-rules#readme"
 }

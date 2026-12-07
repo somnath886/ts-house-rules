@@ -46,7 +46,7 @@ From a local clone:
 From GitHub:
 
 ```text
-/plugin marketplace add <owner>/ts-house-rules
+/plugin marketplace add somnath886/ts-house-rules
 /plugin install ts-house-rules@ts-house-rules-market
 ```
 

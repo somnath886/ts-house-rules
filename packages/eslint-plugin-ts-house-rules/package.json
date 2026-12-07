@@ -45,5 +45,12 @@
     "typescript-eslint": {
       "optional": true
     }
-  }
+  },
+  "author": "somanc",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/somnath886/ts-house-rules.git",
+    "directory": "packages/eslint-plugin-ts-house-rules"
+  },
+  "homepage": "https://github.com/somnath886/ts-house-rules#readme"
 }
