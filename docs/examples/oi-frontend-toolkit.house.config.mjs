@@ -1,4 +1,4 @@
-const ROOTS = ["packages", "apps", "eslint-rules", "scripts", "tests"]
+const ROOTS = ["packages", "apps", "scripts", "tests"]
 
 const ROUTE_STEMS = [
   "page",
@@ -26,7 +26,7 @@ export default {
   root: import.meta.dirname,
   presets: ["library", "vite"],
   roots: ROOTS,
-  testedRoots: ["packages", "eslint-rules", "scripts"],
+  testedRoots: ["packages", "scripts"],
   privateDirs: ["scripts/local"],
   skipDirs: ["docs-site", ".verify"],
   testExtensions: [".test.ts", ".test.tsx", ".test.mjs"],
