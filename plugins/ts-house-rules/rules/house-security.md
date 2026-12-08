@@ -78,6 +78,11 @@ qualify.
 - Every route handler checks auth first, then parses its body with the
   contract's schema (`safeParse`; a missing, `null` or wrong-typed body is a
   400, never a 500), then acts.
+- A route that reads or changes an existing resource also checks, on the
+  server and before acting, that the caller may do this to that resource
+  (owner, member or role), through the project's access service or inside
+  the query. An id from the path or body is a claim, not proof. There is
+  one auth path: never add a second one beside the project's own.
 - Strip unknown keys before forwarding a body anywhere; set
   server-controlled fields (tenant, tag, role) on the server.
 - Status codes are part of the contract: keep 403 for "refused for content

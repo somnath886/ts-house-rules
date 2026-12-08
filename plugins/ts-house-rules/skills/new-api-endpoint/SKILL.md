@@ -23,6 +23,15 @@ never report the difference as a violation.
 
 - Detect the stack (`next.config.*` → Next; `vite.config.*` → Vite; a
   workspace with a server package → library).
+- **Find the project's own auth and access pattern first, and use exactly
+  that.** Its rules may name it (for example "every route calls
+  `SessionService.require()`, then `ProjectAccessService.require(projectId,
+userId, minRole)`"), and existing routes and server actions show it.
+  The names in this skill (`RouteAuth`, `ApiResponse`, `BaseApiService`)
+  are examples: replace them with the project's own. Never create
+  `RouteAuth` or any second auth path beside an existing session, auth or
+  access service; if the pattern the rules name does not exist yet, stop
+  and ask instead of inventing a weaker one.
 - Find the existing plumbing and reuse it as is: the result type
   (`Result`/`SchemaResult`, often `lib/shared/result.ts`), the response
   envelope (`ApiResponse`, `lib/server/api-response.ts`), route auth
@@ -103,10 +112,19 @@ export async function POST(req: NextRequest) {
 }
 ```
 
-Order: auth, parse, act, answer. A missing, `null` or wrong-typed body is a
-400, never a 500. Set server-owned fields (owner id, tenant, role) from the
-session, never from the body. Ownership is checked in the query, not after
-it.
+Order: session, parse, access, act, answer. A missing, `null` or wrong-typed
+body is a 400, never a 500. Set server-owned fields (owner id, tenant, role)
+from the session, never from the body.
+
+**Access to the resource.** A route that reads or changes something that
+already exists (a note, a project, a document, a team) checks, on the
+server and before acting, that the signed-in user may do this to that
+resource: through the project's access service with the role the action
+needs, or with the owner or member condition inside the query itself
+(`where id = ? and owner_id = ?`), never by loading the row and checking
+afterwards. An id from the path or body is a claim, not proof. Answer
+another user's resource the same way as a missing one (or as the
+project's rules say), so ids cannot be probed.
 
 **Calling an upstream service** (in a `lib/server/<service>.ts` class):
 send with a timeout, parse the JSON with a schema of the fields you use,
@@ -151,7 +169,8 @@ responses, and note in the contract's `.md` which service owns it.
   an over-long string and `null`.
 - **Route** (mock auth and the store with `vi.mock`): 401 without a
   session; 400 for `null`, `[]`, a string and a wrong-typed body; 200 with
-  the parsed shape; extra fields from the store are not in the response;
+  the parsed shape; for an existing resource, another user's id (and a role
+  below the one the action needs) is refused and nothing changes; extra fields from the store are not in the response;
   an upstream failure returning an HTML error page with a planted marker
   string answers the fixed code and the response body does not contain the
   marker.
@@ -168,6 +187,9 @@ Run the tests, the typecheck, ESLint and the docs check, then
 method, path, input, success shape and error codes.
 
 ## Plumbing (only if missing)
+
+Only when the project has none of these under any name, and its rules name
+no other pattern. Never beside an existing auth or access layer.
 
 - `Result<T, E>`: `isOk()`, `isError()`, `unwrap()`, `unwrapError()`, with
   static `ok(data)` and `error(error)`.
