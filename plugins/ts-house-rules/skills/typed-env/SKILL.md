@@ -1,6 +1,6 @@
 ---
 name: typed-env
-description: Add or audit typed environment variables with zod, split server from client. Next — server secrets in lib/server/env.ts (server-only), NEXT_PUBLIC_ values in lib/shared/public-env.ts; Vite — VITE_ values in src/client/env.ts, no secrets at all. Parses once at startup, fails fast with the variable name (never its value), keeps .env.example in sync and keeps secrets out of client bundles. Use when the user adds, renames or reads an env var, a secret or an API key, or asks to type, validate or audit env.
+description: Add or audit typed environment variables with zod, split server from client. Next — server secrets in lib/server/env.ts (server-only), NEXT_PUBLIC_ values in lib/shared/public-env.ts; Vite — VITE_ values in src/client/env.ts, no secrets at all. Parses once at startup, fails fast with the variable name (never its value), keeps .env.example in sync and keeps secrets out of client bundles. Use when the user adds, renames or reads an env var, a secret or an API key, or asks to type, validate or audit env. If the project has its own skill for the same task, use that one instead.
 argument-hint: "[VAR_NAME ...]"
 ---
 

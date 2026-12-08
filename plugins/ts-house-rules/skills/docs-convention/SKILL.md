@@ -1,6 +1,6 @@
 ---
 name: docs-convention
-description: Write, rewrite or audit a source file's sibling .md doc in the house docs format (H1 and Layer line, one Constants block for exported consts, per export a description, a declaration code block, Parameters, Returns and Throws; Props for components). Use when the user asks to document a file, fix or audit docs, fix house-docs-check findings, or after creating or changing a source file whose doc must follow. Argument is a source path, a directory, or nothing (the files changed on the branch).
+description: Write, rewrite or audit a source file's sibling .md doc in the house docs format (H1 and Layer line, one Constants block for exported consts, per export a description, a declaration code block, Parameters, Returns and Throws; Props for components). Use when the user asks to document a file, fix or audit docs, fix house-docs-check findings, or after creating or changing a source file whose doc must follow. Argument is a source path, a directory, or nothing (the files changed on the branch). If the project has its own skill for the same task, use that one instead.
 argument-hint: "[source-path | directory]"
 ---
 

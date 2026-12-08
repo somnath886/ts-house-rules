@@ -205,6 +205,12 @@ export class InstallCli {
         `${done.skipped.length} kept as yours, ${done.orphaned.length} left` +
         (done.blocked.length > 0 ? `, ${done.blocked.length} refused (symlink)` : ""),
     )
+    if (done.backedUp.length > 0) {
+      io.log(
+        `the ${done.backedUp.length} file(s) you overwrote are copied to ` +
+          `.claude/${InstallPlan.BACKUP_DIR}/; delete that folder when you no longer need them`,
+      )
+    }
     if (settings.error !== null) {
       io.log(
         `add the commit-hygiene hook to .claude/${InstallSettings.FILE} by hand: ` +

@@ -16,6 +16,8 @@ export class InstallPlan {
 
   static HOOK = { from: "scripts/commit-hygiene.mjs", to: "hooks/commit-hygiene.mjs" }
 
+  static BACKUP_DIR = "ts-house-rules-backup"
+
   static walk(dir) {
     const files = []
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -114,16 +116,32 @@ export class InstallPlan {
     }
   }
 
+  static backupPath(path) {
+    return `${InstallPlan.BACKUP_DIR}/${path}`
+  }
+
+  static backup(claudeDir, path) {
+    const target = InstallPlan.backupPath(path)
+    if (!InstallPlan.linkFree(claudeDir, target)) return false
+    const file = join(claudeDir, target)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, readFileSync(join(claudeDir, path)))
+    return true
+  }
+
   static apply(claudeDir, entries, choices, base) {
     const manifest = { ...base, files: {}, kept: {} }
-    const done = { written: [], removed: [], skipped: [], orphaned: [], blocked: [] }
+    const done = { written: [], removed: [], skipped: [], orphaned: [], blocked: [], backedUp: [] }
     for (const entry of entries) {
       const file = join(claudeDir, entry.path)
       const overwrite = entry.action === "conflict" && choices.get(entry.path) === "overwrite"
       const touches = ["create", "update", "remove"].includes(entry.action) || overwrite
       if (entry.action === "blocked" || (touches && !InstallPlan.safe(claudeDir, entry.path))) {
         done.blocked.push(entry.path)
+      } else if (overwrite && !InstallPlan.backup(claudeDir, entry.path)) {
+        done.blocked.push(entry.path)
       } else if (["create", "update"].includes(entry.action) || overwrite) {
+        if (overwrite) done.backedUp.push(entry.path)
         mkdirSync(dirname(file), { recursive: true })
         writeFileSync(file, entry.text)
         manifest.files[entry.path] = entry.upstream

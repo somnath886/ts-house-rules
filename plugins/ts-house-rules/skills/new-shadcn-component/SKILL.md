@@ -1,6 +1,6 @@
 ---
 name: new-shadcn-component
-description: Add a shadcn/ui primitive the house way — run the shadcn CLI, rename the generated kebab-case files in components/ui to PascalCase (two-step on macOS), fix imports between primitives, keep cn from lib/utils, check theme tokens instead of raw colours, and add the .md and render test. Also composes a feature component on top of primitives in the right place. Use when the user asks to add a shadcn component (button, dialog, select, …), install a shadcn block, or build a UI piece from shadcn primitives.
+description: Add a shadcn/ui primitive the house way — run the shadcn CLI, rename the generated kebab-case files in components/ui to PascalCase (two-step on macOS), fix imports between primitives, keep cn from lib/utils, check theme tokens instead of raw colours, and add the .md and render test. Also composes a feature component on top of primitives in the right place. Use when the user asks to add a shadcn component (button, dialog, select, …), install a shadcn block, or build a UI piece from shadcn primitives. If the project has its own skill for the same task, use that one instead.
 argument-hint: "<primitive-name ...>"
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: new-api-endpoint
-description: Add an API endpoint with a zod contract end to end. Next App Router — contract in lib/shared/api/<area>.ts, route handler in app/api/<area>/<name>/route.ts (auth first, body safeParse, fixed error codes, ApiResponse envelope), client method on <Area>ApiService in lib/client/api/<area>.ts returning a SchemaResult, and tests. Vite + React — contract in src/client/contracts/ beside the client in src/client/api/. Values in POST bodies, never query strings; upstream text never relayed. Use when the user asks to add or change an API route, endpoint, server call, API client method or request/response schema.
+description: Add an API endpoint with a zod contract end to end. Next App Router — contract in lib/shared/api/<area>.ts, route handler in app/api/<area>/<name>/route.ts (auth first, body safeParse, fixed error codes, ApiResponse envelope), client method on <Area>ApiService in lib/client/api/<area>.ts returning a SchemaResult, and tests. Vite + React — contract in src/client/contracts/ beside the client in src/client/api/. Values in POST bodies, never query strings; upstream text never relayed. Use when the user asks to add or change an API route, endpoint, server call, API client method or request/response schema. If the project has its own skill for the same task, use that one instead.
 argument-hint: "<area> <name> [GET|POST|PUT|PATCH|DELETE]"
 ---
 

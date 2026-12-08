@@ -1,6 +1,6 @@
 ---
 name: move-file
-description: Move or rename a source file together with its sibling .md, colocated tests and __snapshots__ entries, then update every import, re-export, vi.mock path, dynamic import and doc reference, and fix the naming baseline. Handles case-only renames on macOS in two steps (form.tsx → Form.tsx) and moving a component out of a route's _components when a second route needs it. Use when the user asks to move, rename, relocate or promote a file or directory, or to fix a naming violation.
+description: Move or rename a source file together with its sibling .md, colocated tests and __snapshots__ entries, then update every import, re-export, vi.mock path, dynamic import and doc reference, and fix the naming baseline. Handles case-only renames on macOS in two steps (form.tsx → Form.tsx) and moving a component out of a route's _components when a second route needs it. Use when the user asks to move, rename, relocate or promote a file or directory, or to fix a naming violation. If the project has its own skill for the same task, use that one instead.
 argument-hint: "<from> <to>"
 ---
 

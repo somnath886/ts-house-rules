@@ -99,6 +99,7 @@ describe("InstallPlan.build and apply", () => {
       skipped: ["skills/one/SKILL.md"],
       orphaned: ["skills/one/ref/notes.md"],
       blocked: [],
+      backedUp: [],
     })
     expect(existsSync(join(claude, "rules/house-next.md"))).toBe(false)
     expect(next.kept).toEqual({ "skills/one/SKILL.md": InstallManifest.hash("one v2") })
@@ -128,9 +129,47 @@ describe("InstallPlan.build and apply", () => {
       InstallManifest.empty(),
     )
     const choices = new Map([["skills/one/SKILL.md", "overwrite"]])
-    const { manifest } = InstallPlan.apply(claude, entries, choices, { version: "1", stacks: [] })
+    const { manifest, done } = InstallPlan.apply(claude, entries, choices, {
+      version: "1",
+      stacks: [],
+    })
     expect(readFileSync(join(claude, "skills/one/SKILL.md"), "utf8")).toBe("one")
     expect(manifest.files["skills/one/SKILL.md"]).toBe(InstallManifest.hash("one"))
+    expect(done.backedUp).toEqual(["skills/one/SKILL.md"])
+    expect(readFileSync(join(claude, InstallPlan.backupPath("skills/one/SKILL.md")), "utf8")).toBe(
+      "mine",
+    )
+  })
+
+  it("backs up only the files it overwrites, never creates or updates", () => {
+    const entries = InstallPlan.build(
+      claude,
+      InstallPlan.sources(source, []),
+      InstallManifest.empty(),
+    )
+    const { done } = InstallPlan.apply(claude, entries, new Map(), { version: "1", stacks: [] })
+    expect(done.backedUp).toEqual([])
+    expect(existsSync(join(claude, InstallPlan.BACKUP_DIR))).toBe(false)
+  })
+
+  it("refuses to overwrite when the backup folder is a symlink", () => {
+    const outside = mkdtempSync(join(tmpdir(), "install-plan-backup-"))
+    try {
+      put(claude, "skills/one/SKILL.md", "mine")
+      symlinkSync(outside, join(claude, InstallPlan.BACKUP_DIR))
+      const entries = InstallPlan.build(
+        claude,
+        InstallPlan.sources(source, []),
+        InstallManifest.empty(),
+      )
+      const choices = new Map([["skills/one/SKILL.md", "overwrite"]])
+      const { done } = InstallPlan.apply(claude, entries, choices, { version: "1", stacks: [] })
+      expect(done.blocked).toEqual(["skills/one/SKILL.md"])
+      expect(readFileSync(join(claude, "skills/one/SKILL.md"), "utf8")).toBe("mine")
+      expect(existsSync(join(outside, "skills"))).toBe(false)
+    } finally {
+      rmSync(outside, { recursive: true, force: true })
+    }
   })
 
   it("prunes folders a removal empties, never .claude itself", () => {

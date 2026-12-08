@@ -9,7 +9,7 @@ project's `.claude/` folder, and does it.
 | `same`     | the file equals the shipped one                                                | recorded                                   |
 | `update`   | the file is what the last install wrote (its hash matches the manifest)        | written                                    |
 | `kept`     | the user declined this exact shipped version before                            | left; recorded in `kept`                   |
-| `conflict` | anything else: the project changed it, or it was there before any install      | written or left, as chosen                 |
+| `conflict` | anything else: the project changed it, or it was there before any install      | backed up and written, or left, as chosen  |
 | `remove`   | the last install wrote it, it is no longer shipped, and it is unchanged        | deleted, with any folder that leaves empty |
 | `orphan`   | the last install wrote it, it is no longer shipped, and the project changed it | left, and dropped from the manifest        |
 | `blocked`  | the path is not a shipped path, or a folder or file on it is a symlink         | left untouched, reported                   |
@@ -22,6 +22,7 @@ Builds and applies the plan. Paths are relative to `.claude/`, with `/` separato
 class InstallPlan {
   static ALWAYS: ["core", "security"]
   static HOOK: { from: "scripts/commit-hygiene.mjs"; to: "hooks/commit-hygiene.mjs" }
+  static BACKUP_DIR: "ts-house-rules-backup"
   static walk(dir: string): string[]
   static posix(file: string): string
   static sources(sourceDir: string, stacks: string[]): Map<string, string>
@@ -31,6 +32,8 @@ class InstallPlan {
   static build(claudeDir: string, sources: Map<string, string>, manifest: Manifest): Entry[]
   static count(entries: { action: Action }[]): Partial<Record<Action, number>>
   static pruneEmpty(claudeDir: string, path: string): void
+  static backupPath(path: string): string
+  static backup(claudeDir: string, path: string): boolean
   static apply(
     claudeDir: string,
     entries: Entry[],
@@ -42,11 +45,13 @@ class InstallPlan {
 
 `Entry` is `{ path, action, text, upstream }`: `text` is the shipped contents and `upstream`
 their hash (both `null` for `remove` and `orphan`). `Action` is one of the table's actions.
-`Done` is `{ written, removed, skipped, orphaned, blocked }`, each a list of paths. `Manifest` is from
+`Done` is `{ written, removed, skipped, orphaned, blocked, backedUp }`, each a list of paths. `Manifest` is from
 [install-manifest.md](install-manifest.md).
 
 - `ALWAYS`: the rule files every project gets.
 - `HOOK`: where the hook script is in the plugin folder and where it goes in `.claude/`.
+- `BACKUP_DIR`: the folder in `.claude/` that keeps the project's copy of every file an install
+  overwrote. The installer never removes it and never records it in the manifest.
 - `walk(dir)`: every file under `dir`, recursively.
   - `dir`: an absolute folder.
 - `posix(file)`: `file` with `/` separators.
@@ -77,9 +82,16 @@ their hash (both `null` for `remove` and `orphan`). `Action` is one of the table
   at `claudeDir`.
   - `claudeDir`: the project's `.claude` folder, never removed.
   - `path`: a file just deleted.
+- `backupPath(path)`: where `path`'s backup goes, relative to `.claude/`.
+  - `path`: a shipped path.
+- `backup(claudeDir, path)`: copies the project's file at `path` to `backupPath(path)`, replacing
+  an older backup; `false`, with nothing written, when a folder on the backup path is a symlink.
+  - `claudeDir`: the project's `.claude` folder.
+  - `path`: a conflicting file about to be overwritten.
 - `apply(claudeDir, entries, choices, base)`: writes, deletes and records as the table says,
   and returns the new manifest and what was done. It checks `safe` again before every write and
-  removal and leaves a failing entry in `blocked`.
+  removal and leaves a failing entry in `blocked`. A conflict chosen for overwrite is backed up
+  first (`backedUp`); when the backup cannot be written the file is left and `blocked`.
   - `claudeDir`: the project's `.claude` folder.
   - `entries`: from `build`.
   - `choices`: from `InstallPrompt.resolve`; a conflict with no choice is left.
@@ -94,4 +106,6 @@ without passing a symlink, checked when the plan is built and again when it is a
 
 `install-plan.test.mjs`: the source list; a first install; update, keep, remove and orphan on a
 reinstall; a declined file kept until the shipped version changes; an overwrite; empty folders
-pruned; a symlinked `skills/` folder left untouched; a `../` removal refused; counts.
+pruned; a symlinked `skills/` folder left untouched; a `../` removal refused; an overwrite backed
+up, nothing backed up on creates and updates, and an overwrite refused when the backup folder is
+a symlink; counts.

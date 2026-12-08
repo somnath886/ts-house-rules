@@ -1,6 +1,6 @@
 export class InstallPrompt {
   static CHOICES =
-    "[o]verwrite  [s]kip  [d]iff  [O]verwrite all  [S]kip all  [q]uit (nothing written)"
+    "[o]verwrite (yours is backed up)  [s]kip  [d]iff  [O]verwrite all  [S]kip all  [q]uit (nothing written)"
 
   static REASON = {
     true: "changed here since the last install",

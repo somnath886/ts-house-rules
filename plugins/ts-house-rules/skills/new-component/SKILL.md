@@ -1,6 +1,6 @@
 ---
 name: new-component
-description: Scaffold a React component the house way (PascalCase file, kebab-case directories, placement by reuse in a route's _components, components/<package> or components/ui, Tailwind with theme tokens, pure props-in component, 300-line limit, helpers in utils.ts, sibling .md and a react-dom/server test). Works for Next App Router, Vite + React, shadcn and library packages. Use when the user asks to create, scaffold or add a React component. Argument is the component name, optionally followed by a parent directory.
+description: Scaffold a React component the house way (PascalCase file, kebab-case directories, placement by reuse in a route's _components, components/<package> or components/ui, Tailwind with theme tokens, pure props-in component, 300-line limit, helpers in utils.ts, sibling .md and a react-dom/server test). Works for Next App Router, Vite + React, shadcn and library packages. Use when the user asks to create, scaffold or add a React component. Argument is the component name, optionally followed by a parent directory. If the project has its own skill for the same task, use that one instead.
 argument-hint: "<ComponentName> [parent-directory]"
 ---
 

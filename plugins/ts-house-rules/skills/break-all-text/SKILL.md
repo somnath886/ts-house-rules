@@ -1,6 +1,6 @@
 ---
 name: break-all-text
-description: Audit and fix text elements that render dynamic data without wrapping, so unbroken machine strings (hashes, base64, long URLs, ids, encoded payloads) wrap instead of overflowing, and are not clipped out of print or PDF exports. Checks break-all, the inert-without-min-w-0 flex case, pre without whitespace-pre-wrap, redundant break-words pairs and clipping containers in export views. Use when the user asks to check or enforce break-all, fix text overflow or content running off the page, or audit wrapping.
+description: Audit and fix text elements that render dynamic data without wrapping, so unbroken machine strings (hashes, base64, long URLs, ids, encoded payloads) wrap instead of overflowing, and are not clipped out of print or PDF exports. Checks break-all, the inert-without-min-w-0 flex case, pre without whitespace-pre-wrap, redundant break-words pairs and clipping containers in export views. Use when the user asks to check or enforce break-all, fix text overflow or content running off the page, or audit wrapping. If the project has its own skill for the same task, use that one instead.
 argument-hint: "[path | --diff | --export]"
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: split-component
-description: Split a React component file over 300 lines into a kebab-case directory of PascalCase sub-component files, a utils.ts class for non-JSX code, and an index.ts that only re-exports, moving its .md and test along and updating every import. Use when the user asks to split, break up or refactor a large component file, or when lint reports a component over the size limit. Argument is the path to the component file.
+description: Split a React component file over 300 lines into a kebab-case directory of PascalCase sub-component files, a utils.ts class for non-JSX code, and an index.ts that only re-exports, moving its .md and test along and updating every import. Use when the user asks to split, break up or refactor a large component file, or when lint reports a component over the size limit. Argument is the path to the component file. If the project has its own skill for the same task, use that one instead.
 argument-hint: "<path-to-component-file>"
 ---
 

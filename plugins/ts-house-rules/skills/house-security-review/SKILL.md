@@ -1,6 +1,6 @@
 ---
 name: house-security-review
-description: Review a diff against the house security rules — upstream responses relayed verbatim, user values or URLs in GET query strings, fetches of user-supplied URLs, missing server-side auth or body validation, secrets reaching client code or public env, dangerouslySetInnerHTML and unsafe links, real data in fixtures or commits — including the pre-existing failure modes of every file the diff touches. Use when the user asks for a security review or check of a change, branch or PR, or before merging work on routes, API clients, env, auth or rendering of external data. Argument is a git range, PR branch or path; default is the branch diff.
+description: Review a diff against the house security rules — upstream responses relayed verbatim, user values or URLs in GET query strings, fetches of user-supplied URLs, missing server-side auth or body validation, secrets reaching client code or public env, dangerouslySetInnerHTML and unsafe links, real data in fixtures or commits — including the pre-existing failure modes of every file the diff touches. Use when the user asks for a security review or check of a change, branch or PR, or before merging work on routes, API clients, env, auth or rendering of external data. Argument is a git range, PR branch or path; default is the branch diff. If the project has its own security review skill or security rules with their own checklist, use those first.
 argument-hint: "[git-range | path]"
 ---
 

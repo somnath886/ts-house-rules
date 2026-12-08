@@ -1,6 +1,6 @@
 ---
 name: dependency-upgrade
-description: Upgrade dependencies safely — read the changelogs and migration guides, check every related package's peer ranges against the new version, prefer a maintained replacement over a peer override or a fork, apply codemods, rerun every gate (install, typecheck, lint, tests, build, repo and docs checks, browser check for UI), and write down the breaking changes. Use when the user asks to upgrade, bump or update a package or framework (React, Next, Vite, Tailwind, zod, ESLint, TypeScript…), fix peer-dependency warnings, or replace an unmaintained dependency. Argument is the package names and optional target versions.
+description: Upgrade dependencies safely — read the changelogs and migration guides, check every related package's peer ranges against the new version, prefer a maintained replacement over a peer override or a fork, apply codemods, rerun every gate (install, typecheck, lint, tests, build, repo and docs checks, browser check for UI), and write down the breaking changes. Use when the user asks to upgrade, bump or update a package or framework (React, Next, Vite, Tailwind, zod, ESLint, TypeScript…), fix peer-dependency warnings, or replace an unmaintained dependency. Argument is the package names and optional target versions. If the project has its own skill for the same task, use that one instead.
 argument-hint: "<package[@version] ...>"
 ---
 

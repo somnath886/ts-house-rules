@@ -1,6 +1,6 @@
 ---
 name: lint-conventions
-description: Audit the project against its house conventions (file and directory naming, component placement, lib/ or src/client layering, class-method functions, component size and purity, docs and test triples, comments, styling tokens, imports, package boundaries) and report every violation in a table. Use when the user asks to lint or audit conventions, check code against the house rules, or work down a naming or docs baseline. Optional argument narrows the scope to a path or to the branch diff.
+description: Audit the project against its house conventions (file and directory naming, component placement, lib/ or src/client layering, class-method functions, component size and purity, docs and test triples, comments, styling tokens, imports, package boundaries) and report every violation in a table. Use when the user asks to lint or audit conventions, check code against the house rules, or work down a naming or docs baseline. Optional argument narrows the scope to a path or to the branch diff. If the project has its own skill for the same task, use that one instead.
 argument-hint: "[path | --diff]"
 ---
 

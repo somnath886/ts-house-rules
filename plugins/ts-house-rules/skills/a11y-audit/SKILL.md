@@ -1,6 +1,6 @@
 ---
 name: a11y-audit
-description: Audit React UI for accessibility — keyboard reachability and order, focus visibility, focus trapping and return in dialogs and menus, labels and accessible names, roles and landmarks, headings, live regions, 390px-wide overflow, reduced motion, and contrast through theme tokens in light and dark. Reads the code, then checks in a real browser. Use when the user asks for an accessibility or a11y audit, keyboard or screen-reader support, focus fixes, contrast checks, or mobile overflow checks. Argument is a route, a component path or --diff.
+description: Audit React UI for accessibility — keyboard reachability and order, focus visibility, focus trapping and return in dialogs and menus, labels and accessible names, roles and landmarks, headings, live regions, 390px-wide overflow, reduced motion, and contrast through theme tokens in light and dark. Reads the code, then checks in a real browser. Use when the user asks for an accessibility or a11y audit, keyboard or screen-reader support, focus fixes, contrast checks, or mobile overflow checks. Argument is a route, a component path or --diff. If the project has its own skill for the same task, use that one instead.
 argument-hint: "[route | component-path | --diff]"
 ---
 

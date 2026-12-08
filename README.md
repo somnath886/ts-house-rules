@@ -65,15 +65,19 @@ question, a file it no longer ships is removed, and only a file you changed
 (or one that was there before the first install) is a conflict. For each
 conflict it asks: overwrite, skip, show the diff, overwrite all, skip all,
 or quit (nothing is written until every conflict has an answer). A file you
-skip is remembered and not asked about again until the shipped version
-changes.
+overwrite is first copied to `.claude/ts-house-rules-backup/`; delete that
+folder when you no longer need it. A file you skip is remembered and not
+asked about again until the shipped version changes. Every shipped skill
+defers to a project skill for the same task (a project `new-lib-file` over
+`new-module`, a project `verify` over `verify-in-browser`), so keeping your
+own skills is safe.
 
 | Flag              | Effect                                                           |
 | ----------------- | ---------------------------------------------------------------- |
 | `--dry-run`       | list what would change and write nothing                         |
 | `--stacks <list>` | `next`, `vite`, `shadcn`, `library`, comma-separated; remembered |
 | `--keep`          | skip every conflict without asking                               |
-| `--overwrite`     | overwrite every conflict without asking                          |
+| `--overwrite`     | overwrite every conflict without asking, after a backup copy     |
 | `--dir <project>` | install into another folder                                      |
 
 Without a terminal (CI, or Claude running it), a conflict stops the install

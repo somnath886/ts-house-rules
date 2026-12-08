@@ -1,6 +1,6 @@
 ---
 name: new-route
-description: Add a page or route the house way. Next App Router — app/<route>/page.tsx with optional layout, loading, error, not-found and a private _components/ directory, metadata, server components by default, and route.ts handlers via new-api-endpoint. Vite + React — src/app/<route>/page.tsx with _components/, registered lazily in the router table. Handles dynamic segments, route groups and search-param hygiene (no user values in URLs). Use when the user asks to add a page, screen, route, layout or URL to the app.
+description: Add a page or route the house way. Next App Router — app/<route>/page.tsx with optional layout, loading, error, not-found and a private _components/ directory, metadata, server components by default, and route.ts handlers via new-api-endpoint. Vite + React — src/app/<route>/page.tsx with _components/, registered lazily in the router table. Handles dynamic segments, route groups and search-param hygiene (no user values in URLs). Use when the user asks to add a page, screen, route, layout or URL to the app. If the project has its own skill for the same task, use that one instead.
 argument-hint: "<route-path> [layout|loading|error|not-found]"
 ---
 

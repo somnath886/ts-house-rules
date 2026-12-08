@@ -27,8 +27,8 @@ class InstallPrompt {
 `(question: string) => Promise<string | null | undefined>`. `Manifest` is from [install-manifest.md](install-manifest.md); `Stack` from
 [install-stacks.md](install-stacks.md).
 
-- `CHOICES`: the answer line: `o` overwrite, `s` skip, `d` diff, `O` overwrite all, `S` skip
-  all, `q` quit.
+- `CHOICES`: the answer line: `o` overwrite (the project's copy is backed up first), `s` skip,
+  `d` diff, `O` overwrite all, `S` skip all, `q` quit.
 - `REASON`: why a file conflicts, keyed by whether the manifest knows the path ("changed here
   since the last install") or not ("already here, not written by an earlier install").
 - `resolve(conflicts, { mode, ask, diff, log, manifest })`: a choice per conflicting path, or `null` when the user quits

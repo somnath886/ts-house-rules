@@ -1,6 +1,6 @@
 ---
 name: verify-in-browser
-description: Verify a UI change in a real headless browser — start or reuse the dev server, drive the page with playwright-core and a cached Chromium, collect console errors, page errors and failed requests (the dev overlay issues curl never sees), and take screenshots at 390, 1024, 1280 and 1440px in light and dark. Use when the user asks to verify, check, test or screenshot a change in the browser, or before reporting a visible change as done. Argument is a route or URL path.
+description: Verify a UI change in a real headless browser — start or reuse the dev server, drive the page with playwright-core and a cached Chromium, collect console errors, page errors and failed requests (the dev overlay issues curl never sees), and take screenshots at 390, 1024, 1280 and 1440px in light and dark. Use when the user asks to verify, check, test or screenshot a change in the browser, or before reporting a visible change as done. Argument is a route or URL path. If the project has its own skill for this (for example a verify skill that knows its sign-in), use that one instead.
 argument-hint: "[route] [--port <n>]"
 ---
 

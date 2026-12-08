@@ -1,6 +1,6 @@
 ---
 name: write-tests
-description: Write colocated vitest tests the house way — node environment, components rendered with react-dom/server (no jsdom), invented data only (192.0.2.x, *.example, +1555…), contract tests for zod schemas, route-handler tests with mocked auth, client tests with a stubbed HTTP layer, and a planted-value leak test for code generators, exporters and error paths. Use when the user asks to add, write or fix tests, raise coverage, or when a new source file needs its colocated test. Argument is a source path or directory.
+description: Write colocated vitest tests the house way — node environment, components rendered with react-dom/server (no jsdom), invented data only (192.0.2.x, *.example, +1555…), contract tests for zod schemas, route-handler tests with mocked auth, client tests with a stubbed HTTP layer, and a planted-value leak test for code generators, exporters and error paths. Use when the user asks to add, write or fix tests, raise coverage, or when a new source file needs its colocated test. Argument is a source path or directory. If the project has its own skill for the same task, use that one instead.
 argument-hint: "<source-path | directory>"
 ---
 

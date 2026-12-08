@@ -48,7 +48,10 @@ workspace, ask whether the rules go at the root (default) or per app.
    It prints every file it would write, update, remove, or that conflicts
    (a file the project changed, or one that was there before). Show the
    user the conflicts and ask, per file or for all, whether to overwrite or
-   keep theirs; then run it again without `--dry-run`, with `--keep` or
+   keep theirs. Recommend keeping the project's own skills: the shipped
+   skills defer to a project skill for the same task. An overwritten file
+   is copied to `.claude/ts-house-rules-backup/` first; tell the user where
+   it is. Then run it again without `--dry-run`, with `--keep` or
    `--overwrite` (Claude's shell is not a terminal, so the installer cannot
    ask itself; for a per-file choice, tell the user to run it in their
    terminal). Changing the stacks later is the same command with a new

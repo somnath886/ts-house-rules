@@ -112,6 +112,8 @@ from [install-plan.md](install-plan.md), `Manifest` from
     `.gitignore` before committing. It never edits `.gitignore` itself.
   - Reports the ESLint and Prettier ignores of `.claude/` the project lacks, in a dry run too,
     and never edits those files either.
+  - After an install that overwrote files, says they were copied to
+    `.claude/ts-house-rules-backup/`.
 - `terminal()`: a readline `ask` when standard input is a terminal, else `null`.
 - `run(argv, io)`: parses, then installs. Prints the usage and returns `2` on bad arguments;
   prints an error and returns `1`.
@@ -128,4 +130,5 @@ without a terminal, kept, kept silently, then overwritten after a new version; q
 real plugin folder; the bin run through a symlink; a tampered manifest naming files outside
 `.claude/` deletes nothing; gitignored files named with the lines to add (front-v2's
 `/.claude/*` layout), and no warning for a committable install; ESLint and Prettier ignores
-asked for when missing, files untouched, and nothing said once both are there.
+asked for when missing, files untouched, and nothing said once both are there; `--overwrite`
+keeping a backup copy and saying where.

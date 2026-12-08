@@ -223,6 +223,16 @@ describe("InstallCli.run", () => {
     expect(readFileSync(join(project, ".claude/skills/one/SKILL.md"), "utf8")).toBe("one v2")
   })
 
+  it("keeps a copy of every file --overwrite replaces and says where", async () => {
+    put(project, ".claude/skills/one/SKILL.md", "my own skill")
+    expect(await run(["--overwrite"])).toBe(0)
+    expect(readFileSync(join(project, ".claude/skills/one/SKILL.md"), "utf8")).toBe("one")
+    expect(
+      readFileSync(join(project, ".claude/ts-house-rules-backup/skills/one/SKILL.md"), "utf8"),
+    ).toBe("my own skill")
+    expect(lines.some((line) => line.includes(".claude/ts-house-rules-backup/"))).toBe(true)
+  })
+
   it("writes nothing when the user quits", async () => {
     put(project, ".claude/skills/one/SKILL.md", "mine")
     expect(await run([], scripted("", "q"))).toBe(1)

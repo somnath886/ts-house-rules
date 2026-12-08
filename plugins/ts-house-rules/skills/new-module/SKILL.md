@@ -1,6 +1,6 @@
 ---
 name: new-module
-description: Create a non-component source file (service, utility, schema, adapter, client, store, hook) in the right layer — lib/server, lib/client or lib/shared in Next, src/client or src/shared in Vite, or a package's src/ in a library — as a kebab-case file holding a class with static methods, with its sibling .md and colocated test. Use when the user asks to add a lib file, module, service, utility, schema or class. Arguments are the kebab-case name, the layer or package, and an optional subdirectory.
+description: Create a non-component source file (service, utility, schema, adapter, client, store, hook) in the right layer — lib/server, lib/client or lib/shared in Next, src/client or src/shared in Vite, or a package's src/ in a library — as a kebab-case file holding a class with static methods, with its sibling .md and colocated test. Use when the user asks to add a lib file, module, service, utility, schema or class. Arguments are the kebab-case name, the layer or package, and an optional subdirectory. If the project has its own skill for this (for example a new-lib-file skill), use that one instead.
 argument-hint: "<kebab-name> <server|client|shared|package> [subdirectory]"
 ---
 

@@ -15,7 +15,7 @@ npx github:somnath886/ts-house-rules install [--stacks next,shadcn] [--dry-run] 
   is removed. A file the project changed, or one that was there before, is a conflict: in a
   terminal it asks overwrite, skip, diff, overwrite all, skip all or quit; elsewhere it stops
   unless `--keep` or `--overwrite` is given. Nothing is written until every conflict has an
-  answer.
+  answer. An overwritten file is first copied to `.claude/ts-house-rules-backup/<path>`.
 - A skipped file is remembered and not asked about again until the shipped version changes.
 
 See the repository README for the full table of files and flags, and `src/*.md` for each
