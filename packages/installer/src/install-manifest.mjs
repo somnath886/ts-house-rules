@@ -25,7 +25,7 @@ export class InstallManifest {
   }
 
   static empty() {
-    return { version: null, stacks: null, files: {}, kept: {}, ignored: [] }
+    return { version: null, stacks: null, hook: null, files: {}, kept: {}, ignored: [] }
   }
 
   static read(claudeDir) {
@@ -53,6 +53,7 @@ export class InstallManifest {
     return {
       version: typeof data.version === "string" ? data.version : null,
       stacks: Array.isArray(data.stacks) ? data.stacks.filter((s) => typeof s === "string") : null,
+      hook: typeof data.hook === "boolean" ? data.hook : null,
       files: map(data.files),
       kept: map(data.kept),
       ignored,
@@ -67,6 +68,7 @@ export class InstallManifest {
     const data = {
       version: manifest.version,
       stacks: manifest.stacks,
+      hook: manifest.hook ?? null,
       files: InstallManifest.sorted(manifest.files),
       kept: InstallManifest.sorted(manifest.kept),
     }

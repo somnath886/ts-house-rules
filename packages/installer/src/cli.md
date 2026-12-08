@@ -25,17 +25,24 @@ class InstallCli {
   static USAGE: string
   static SOURCE: string
   static VALUES: Map<string, "stacks" | "dir" | "source">
-  static SWITCHES: Map<string, "overwrite" | "keep" | "dryRun" | "help">
+  static SWITCHES: Map<string, "overwrite" | "keep" | "dryRun" | "hookOn" | "hookOff" | "help">
   static LABELS: Record<Action, string>
   static parse(argv: string[]): Options
   static version(source: string): string
   static diff(claudeDir: string, entry: Entry, log: (line: string) => void): void
   static chooseStacks(options: Options, manifest: Manifest, root: string, io: Io): Promise<Stack[]>
-  static settingsPlan(claudeDir: string): {
+  static settingsPlan(
+    claudeDir: string,
+    options: Options,
+    previous: Manifest,
+  ): {
     file: string
     text: string | null
     changed: boolean
     error: string | null
+    want: "add" | "remove" | "none"
+    record: boolean | null
+    note: string | null
   }
   static report(
     entries: Entry[],
@@ -51,7 +58,7 @@ class InstallCli {
 }
 ```
 
-`Options` is `{ overwrite, keep, dryRun, help, stacks, dir, source }`. `Io` is
+`Options` is `{ overwrite, keep, dryRun, hookOn, hookOff, help, stacks, dir, source }`. `Io` is
 `{ cwd, log, error, ask }`, where `ask` is `null` without a terminal. `Entry` and `Action` are
 from [install-plan.md](install-plan.md), `Manifest` from
 [install-manifest.md](install-manifest.md), `Stack` from [install-stacks.md](install-stacks.md),
@@ -62,12 +69,13 @@ from [install-plan.md](install-plan.md), `Manifest` from
 - `USAGE`: the usage line, printed for `--help` and on bad arguments.
 - `SOURCE`: the plugin folder in this repository, `plugins/ts-house-rules`.
 - `VALUES`: `--stacks`, `--dir` and `--source`, the flags that take a value.
-- `SWITCHES`: `--overwrite`, `--keep`, `--dry-run`, `--help` and `-h`.
+- `SWITCHES`: `--overwrite`, `--keep`, `--dry-run`, `--hook`, `--no-hook`, `--help` and `-h`.
 - `LABELS`: the word printed before each path in the report (`refused (symlink)` for a blocked
   entry).
 - `parse(argv)`: the options; a leading `install` is optional.
   - `argv`: the arguments after the script.
-  - Throws `USAGE` on an unknown flag, a flag without its value, or `--overwrite` with `--keep`.
+  - Throws `USAGE` on an unknown flag, a flag without its value, `--overwrite` with `--keep`,
+    or `--hook` with `--no-hook`.
 - `version(source)`: the plugin version from `.claude-plugin/plugin.json`.
   - `source`: the plugin folder.
 - `diff(claudeDir, entry, log)`: shows `git diff --no-index` between the project's file and the
@@ -81,10 +89,14 @@ from [install-plan.md](install-plan.md), `Manifest` from
   - `manifest`: the previous install's manifest.
   - `root`: the project root.
   - `io`: its `ask` confirms the detected stacks.
-- `settingsPlan(claudeDir)`: the merged `settings.json`, or the reason it cannot be merged.
+- `settingsPlan(claudeDir, options, previous)`: the new `settings.json` after
+  `InstallSettings.decide` (hook added, removed or left out), what to record as the manifest's
+  `hook`, and a note when it is left out; or the reason the file cannot be changed.
   - `claudeDir`: the project's `.claude` folder.
-- `report(entries, settings, log)`: one line per file that is not unchanged, and one for the
-  settings.
+  - `options`: from `parse`, for `--hook` and `--no-hook`.
+  - `previous`: the previous install's manifest.
+- `report(entries, settings, log)`: one line per file that is not unchanged, one for the
+  settings (`hook` or `hook removed`), and `hook left out` with the reason when it is.
   - `entries`: from `InstallPlan.build`.
   - `settings`: from `settingsPlan`.
   - `log`: prints one line.
@@ -131,4 +143,6 @@ real plugin folder; the bin run through a symlink; a tampered manifest naming fi
 `.claude/` deletes nothing; gitignored files named with the lines to add (front-v2's
 `/.claude/*` layout), and no warning for a committable install; ESLint and Prettier ignores
 asked for when missing, files untouched, and nothing said once both are there; `--overwrite`
-keeping a backup copy and saying where.
+keeping a backup copy and saying where; the hook registered and recorded on a first install,
+removed by `--no-hook` with other settings kept, left out after that and after a hand removal
+until `--hook`, a changed timeout kept, and not added when `settings.local.json` has it.

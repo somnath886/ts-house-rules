@@ -6,8 +6,9 @@ can tell a file the project changed from one it never touched.
 
 ```json
 {
-  "version": "0.3.6",
+  "version": "0.3.7",
   "stacks": ["next", "shadcn"],
+  "hook": true,
   "files": { "rules/house-core.md": "<sha256 of what was written>" },
   "kept": { "skills/new-component/SKILL.md": "<sha256 of the shipped file the user declined>" }
 }
@@ -31,8 +32,10 @@ class InstallManifest {
 }
 ```
 
-`Manifest` is `{ version: string | null; stacks: string[] | null; files: Record<string, string>;
-kept: Record<string, string>; ignored: string[] }`. `ignored` is never written.
+`Manifest` is `{ version: string | null; stacks: string[] | null; hook: boolean | null; files:
+Record<string, string>; kept: Record<string, string>; ignored: string[] }`. `hook` is whether
+the commit-hygiene hook is on (`null` before 0.3.7 or when it could not be decided). `ignored` is
+never written.
 
 - `FILE`: the file name inside `.claude/`.
 - `SHIPPED`: the path shapes an install writes: `rules/house-<name>.md`, `skills/<name>/...` and

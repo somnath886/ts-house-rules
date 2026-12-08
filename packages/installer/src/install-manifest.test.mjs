@@ -31,7 +31,9 @@ describe("InstallManifest", () => {
     const text = readFileSync(join(dir, InstallManifest.FILE), "utf8")
     expect(text.indexOf("rules/house-a.md")).toBeLessThan(text.indexOf("skills/b/SKILL.md"))
     expect(text.endsWith("}\n")).toBe(true)
-    expect(InstallManifest.read(dir)).toEqual({ ...manifest, ignored: [] })
+    expect(InstallManifest.read(dir)).toEqual({ ...manifest, hook: null, ignored: [] })
+    InstallManifest.write(dir, { ...manifest, hook: false })
+    expect(InstallManifest.read(dir).hook).toBe(false)
   })
   it("drops malformed fields", () => {
     writeFileSync(join(dir, InstallManifest.FILE), JSON.stringify({ version: 1, files: [] }))

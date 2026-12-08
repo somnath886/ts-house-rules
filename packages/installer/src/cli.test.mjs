@@ -119,6 +119,85 @@ describe("InstallCli lint and format ignores", () => {
   })
 })
 
+describe("InstallCli hook opt-out", () => {
+  const settingsFile = () => join(project, ".claude/settings.json")
+  const registered = () =>
+    existsSync(settingsFile()) && readFileSync(settingsFile(), "utf8").includes("commit-hygiene")
+  const recorded = () => InstallManifest.read(join(project, ".claude")).hook
+
+  it("registers the hook on a first install and records it", async () => {
+    expect(await run(["install", "--stacks", ""])).toBe(0)
+    expect(registered()).toBe(true)
+    expect(recorded()).toBe(true)
+  })
+  it("--no-hook removes it, and later runs leave it out until --hook", async () => {
+    expect(await run(["install", "--stacks", ""])).toBe(0)
+    put(
+      project,
+      ".claude/settings.json",
+      JSON.stringify({
+        permissions: { allow: ["Bash(ls:*)"] },
+        hooks: {
+          PreToolUse: [
+            { matcher: "Bash", hooks: [{ type: "command", command: InstallSettings.COMMAND }] },
+            { matcher: "Edit", hooks: [{ type: "command", command: "x" }] },
+          ],
+        },
+      }),
+    )
+    expect(await run(["install", "--stacks", "", "--no-hook"])).toBe(0)
+    expect(registered()).toBe(false)
+    expect(recorded()).toBe(false)
+    const kept = JSON.parse(readFileSync(settingsFile(), "utf8"))
+    expect(kept.permissions).toEqual({ allow: ["Bash(ls:*)"] })
+    expect(kept.hooks.PreToolUse).toEqual([
+      { matcher: "Edit", hooks: [{ type: "command", command: "x" }] },
+    ])
+    expect(await run(["install", "--stacks", ""])).toBe(0)
+    expect(registered()).toBe(false)
+    expect(lines.some((line) => line.includes("run with --hook to add it back"))).toBe(true)
+    expect(await run(["install", "--stacks", "", "--hook"])).toBe(0)
+    expect(registered()).toBe(true)
+    expect(recorded()).toBe(true)
+  })
+  it("treats a hook removed by hand as turned off", async () => {
+    expect(await run(["install", "--stacks", ""])).toBe(0)
+    put(project, ".claude/settings.json", "{}\n")
+    expect(await run(["install", "--stacks", ""])).toBe(0)
+    expect(readFileSync(settingsFile(), "utf8")).toBe("{}\n")
+    expect(recorded()).toBe(false)
+  })
+  it("keeps a timeout the project changed", async () => {
+    put(
+      project,
+      ".claude/settings.json",
+      JSON.stringify({
+        hooks: {
+          PreToolUse: [
+            {
+              matcher: "Bash",
+              hooks: [{ type: "command", command: InstallSettings.COMMAND, timeout: 5 }],
+            },
+          ],
+        },
+      }),
+    )
+    expect(await run(["install", "--stacks", ""])).toBe(0)
+    const hook = JSON.parse(readFileSync(settingsFile(), "utf8")).hooks.PreToolUse[0].hooks[0]
+    expect(hook.timeout).toBe(5)
+  })
+  it("does not add it to settings.json when settings.local.json has it", async () => {
+    put(
+      project,
+      ".claude/settings.local.json",
+      JSON.stringify({ hooks: { PreToolUse: [InstallSettings.entry()] } }),
+    )
+    expect(await run(["install", "--stacks", ""])).toBe(0)
+    expect(registered()).toBe(false)
+    expect(lines.some((line) => line.includes("settings.local.json"))).toBe(true)
+  })
+})
+
 describe("InstallCli manifest safety", () => {
   it("never deletes a file outside .claude named by a tampered manifest", async () => {
     const outside = mkdtempSync(join(tmpdir(), "install-cli-victim-"))
@@ -158,6 +237,8 @@ describe("InstallCli.parse", () => {
       overwrite: false,
       keep: true,
       dryRun: true,
+      hookOn: false,
+      hookOff: false,
       help: false,
       stacks: "next",
       dir: null,
@@ -169,6 +250,7 @@ describe("InstallCli.parse", () => {
     expect(() => InstallCli.parse(["--nope"])).toThrow("usage:")
     expect(() => InstallCli.parse(["--dir"])).toThrow("usage:")
     expect(() => InstallCli.parse(["--overwrite", "--keep"])).toThrow("usage:")
+    expect(() => InstallCli.parse(["--hook", "--no-hook"])).toThrow("usage:")
   })
 })
 

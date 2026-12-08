@@ -16,7 +16,7 @@ export class InstallCli {
   static NAME = "ts-house-rules"
 
   static USAGE =
-    "usage: ts-house-rules [install] [--stacks <list>] [--overwrite | --keep] [--dry-run] " +
+    "usage: ts-house-rules [install] [--stacks <list>] [--overwrite | --keep] [--hook | --no-hook] [--dry-run] " +
     "[--dir <project>] [--source <plugin dir>]"
 
   static SOURCE = resolve(
@@ -34,6 +34,8 @@ export class InstallCli {
     ["--overwrite", "overwrite"],
     ["--keep", "keep"],
     ["--dry-run", "dryRun"],
+    ["--hook", "hookOn"],
+    ["--no-hook", "hookOff"],
     ["--help", "help"],
     ["-h", "help"],
   ])
@@ -53,6 +55,8 @@ export class InstallCli {
       overwrite: false,
       keep: false,
       dryRun: false,
+      hookOn: false,
+      hookOff: false,
       help: false,
       stacks: null,
       dir: null,
@@ -73,6 +77,7 @@ export class InstallCli {
       i += 1
     }
     if (options.overwrite && options.keep) throw new Error(InstallCli.USAGE)
+    if (options.hookOn && options.hookOff) throw new Error(InstallCli.USAGE)
     return options
   }
 
@@ -104,13 +109,25 @@ export class InstallCli {
     return InstallPrompt.stacks(detected, { ask: io.ask, parse: InstallStacks.parse })
   }
 
-  static settingsPlan(claudeDir) {
+  static settingsPlan(claudeDir, options, previous) {
     const file = join(claudeDir, InstallSettings.FILE)
-    const text = existsSync(file) ? readFileSync(file, "utf8") : null
+    const read = (path) => (existsSync(path) ? readFileSync(path, "utf8") : null)
+    const text = read(file)
+    const decision = InstallSettings.decide({
+      flag: options.hookOff ? "off" : options.hookOn ? "on" : null,
+      previous,
+      registered: InstallSettings.registered(text),
+      local: InstallSettings.registered(read(join(claudeDir, InstallSettings.LOCAL_FILE))),
+    })
+    const base = { file, want: decision.want, record: decision.record, note: decision.note }
     try {
-      return { file, ...InstallSettings.merge(text), error: null }
+      if (decision.want === "add") return { ...base, ...InstallSettings.merge(text), error: null }
+      if (decision.want === "remove") {
+        return { ...base, ...InstallSettings.remove(text), error: null }
+      }
+      return { ...base, text, changed: false, error: null }
     } catch (error) {
-      return { file, text: null, changed: false, error: error.message }
+      return { ...base, text: null, changed: false, error: error.message, record: null }
     }
   }
 
@@ -119,7 +136,13 @@ export class InstallCli {
       if (entry.action === "same") continue
       log(`  ${InstallCli.LABELS[entry.action].padEnd(14)} .claude/${entry.path}`)
     }
-    if (settings.changed) log(`  ${"hook".padEnd(14)} .claude/${InstallSettings.FILE}`)
+    if (settings.changed) {
+      const label = settings.want === "remove" ? "hook removed" : "hook"
+      log(`  ${label.padEnd(14)} .claude/${InstallSettings.FILE}`)
+    }
+    if (settings.note !== null && settings.note !== undefined) {
+      log(`  ${"hook left out".padEnd(14)} ${settings.note}`)
+    }
     if (settings.error !== null) {
       log(`  ${"not merged".padEnd(14)} .claude/${InstallSettings.FILE}: ${settings.error}`)
     }
@@ -159,7 +182,7 @@ export class InstallCli {
     const stacks = await InstallCli.chooseStacks(options, previous, root, io)
     const version = InstallCli.version(source)
     const entries = InstallPlan.build(claudeDir, InstallPlan.sources(source, stacks), previous)
-    const settings = InstallCli.settingsPlan(claudeDir)
+    const settings = InstallCli.settingsPlan(claudeDir, options, previous)
     const fromVersion = previous.version === null ? "" : ` (installed: ${previous.version})`
     io.log(`ts-house-rules ${version} into ${claudeDir}${fromVersion}`)
     for (const path of previous.ignored) {
@@ -196,7 +219,7 @@ export class InstallCli {
       return 1
     }
     mkdirSync(claudeDir, { recursive: true })
-    const base = { version, stacks }
+    const base = { version, stacks, hook: settings.record }
     const { manifest, done } = InstallPlan.apply(claudeDir, entries, choices, base)
     if (settings.changed) writeFileSync(settings.file, settings.text)
     InstallManifest.write(claudeDir, manifest)
@@ -211,7 +234,7 @@ export class InstallCli {
           `.claude/${InstallPlan.BACKUP_DIR}/; delete that folder when you no longer need them`,
       )
     }
-    if (settings.error !== null) {
+    if (settings.error !== null && settings.want === "add") {
       io.log(
         `add the commit-hygiene hook to .claude/${InstallSettings.FILE} by hand: ` +
           JSON.stringify({ hooks: { PreToolUse: [InstallSettings.entry()] } }),

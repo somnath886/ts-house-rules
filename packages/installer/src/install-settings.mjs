@@ -1,6 +1,8 @@
 export class InstallSettings {
   static FILE = "settings.json"
 
+  static LOCAL_FILE = "settings.local.json"
+
   static SCRIPT = ".claude/hooks/commit-hygiene.mjs"
 
   static COMMAND = 'node "$CLAUDE_PROJECT_DIR/.claude/hooks/commit-hygiene.mjs"'
@@ -28,7 +30,7 @@ export class InstallSettings {
     )
   }
 
-  static merge(text) {
+  static parse(text) {
     let settings = {}
     if (text !== null && text.trim().length > 0) {
       try {
@@ -49,18 +51,86 @@ export class InstallSettings {
     if (!Array.isArray(pre)) {
       throw new Error(`.claude/${InstallSettings.FILE} "hooks.PreToolUse" is not an array`)
     }
-    const hooks = pre.flatMap((group) =>
-      InstallSettings.isObject(group) && Array.isArray(group.hooks) ? group.hooks : [],
+    return settings
+  }
+
+  static groups(settings) {
+    return settings.hooks.PreToolUse.filter(
+      (group) => InstallSettings.isObject(group) && Array.isArray(group.hooks),
     )
-    const ours = hooks.find((hook) => InstallSettings.isOurs(hook))
+  }
+
+  static ours(settings) {
+    return InstallSettings.groups(settings)
+      .flatMap((group) => group.hooks)
+      .find((hook) => InstallSettings.isOurs(hook))
+  }
+
+  static serialize(settings, text) {
+    const merged = `${JSON.stringify(settings, null, 2)}\n`
+    return { text: merged, changed: merged !== text }
+  }
+
+  static merge(text) {
+    const settings = InstallSettings.parse(text)
+    const ours = InstallSettings.ours(settings)
     if (ours === undefined) {
-      pre.push(InstallSettings.entry())
+      settings.hooks.PreToolUse.push(InstallSettings.entry())
     } else {
       ours.type = "command"
       ours.command = InstallSettings.COMMAND
-      ours.timeout = InstallSettings.TIMEOUT
+      if (typeof ours.timeout !== "number" || ours.timeout <= 0) {
+        ours.timeout = InstallSettings.TIMEOUT
+      }
     }
-    const merged = `${JSON.stringify(settings, null, 2)}\n`
-    return { text: merged, changed: merged !== text }
+    return InstallSettings.serialize(settings, text)
+  }
+
+  static remove(text) {
+    const settings = InstallSettings.parse(text)
+    if (InstallSettings.ours(settings) === undefined) return { text, changed: false }
+    const pre = settings.hooks.PreToolUse
+    for (const group of InstallSettings.groups(settings)) {
+      group.hooks = group.hooks.filter((hook) => !InstallSettings.isOurs(hook))
+    }
+    settings.hooks.PreToolUse = pre.filter(
+      (group) =>
+        !InstallSettings.isObject(group) || !Array.isArray(group.hooks) || group.hooks.length > 0,
+    )
+    if (settings.hooks.PreToolUse.length === 0) delete settings.hooks.PreToolUse
+    if (Object.keys(settings.hooks).length === 0) delete settings.hooks
+    return InstallSettings.serialize(settings, text)
+  }
+
+  static registered(text) {
+    if (text === null) return false
+    try {
+      return InstallSettings.ours(InstallSettings.parse(text)) !== undefined
+    } catch {
+      return false
+    }
+  }
+
+  static decide({ flag, previous, registered, local }) {
+    if (flag === "off") return { want: "remove", record: false, note: null }
+    if (local && !registered) {
+      return {
+        want: "none",
+        record: true,
+        note: `registered in .claude/${InstallSettings.LOCAL_FILE}`,
+      }
+    }
+    if (flag === "on") return { want: "add", record: true, note: null }
+    if (registered) return { want: "add", record: true, note: null }
+    const installedBefore =
+      previous.hook === true || (previous.hook === null && previous.version !== null)
+    if (previous.hook === false || installedBefore) {
+      return {
+        want: "none",
+        record: false,
+        note: "not in settings.json (removed or turned off); run with --hook to add it back",
+      }
+    }
+    return { want: "add", record: true, note: null }
   }
 }

@@ -5,7 +5,7 @@ project's own `.claude/` folder, and on later runs updates what it wrote without
 the project changed.
 
 ```sh
-npx github:somnath886/ts-house-rules install [--stacks next,shadcn] [--dry-run] [--keep | --overwrite] [--dir <project>]
+npx github:somnath886/ts-house-rules install [--stacks next,shadcn] [--dry-run] [--keep | --overwrite] [--hook | --no-hook] [--dir <project>]
 ```
 
 - Writes `.claude/rules/house-*.md`, `.claude/skills/*`, `.claude/hooks/commit-hygiene.mjs`,
@@ -17,6 +17,9 @@ npx github:somnath886/ts-house-rules install [--stacks next,shadcn] [--dry-run] 
   unless `--keep` or `--overwrite` is given. Nothing is written until every conflict has an
   answer. An overwritten file is first copied to `.claude/ts-house-rules-backup/<path>`.
 - A skipped file is remembered and not asked about again until the shipped version changes.
+- The commit-hygiene hook is opt-out: `--no-hook` removes it from `.claude/settings.json`, and a
+  hook removed by hand stays removed; `--hook` adds it back. A changed `timeout` is kept, and it
+  is not added to `settings.json` when `settings.local.json` already registers it.
 
 See the repository README for the full table of files and flags, and `src/*.md` for each
 module.

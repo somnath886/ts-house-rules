@@ -20,7 +20,10 @@ project's `.claude/` by the installer,
 `npx github:somnath886/ts-house-rules install`, which records what it wrote
 in `.claude/ts-house-rules.json`. The rule files are `house-core.md`,
 `house-security.md` (always), and the stack layers `house-next.md`,
-`house-vite.md`, `house-shadcn.md`, `house-library.md`.
+`house-vite.md`, `house-shadcn.md`, `house-library.md`. The hook is
+opt-out: ask whether the user wants it, and pass `--no-hook` if not (a
+hook removed from `settings.json` later stays removed; `--hook` adds it
+back).
 
 ## 1. Detect the stacks
 

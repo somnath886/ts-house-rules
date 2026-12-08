@@ -78,6 +78,8 @@ own skills is safe.
 | `--stacks <list>` | `next`, `vite`, `shadcn`, `library`, comma-separated; remembered |
 | `--keep`          | skip every conflict without asking                               |
 | `--overwrite`     | overwrite every conflict without asking, after a backup copy     |
+| `--no-hook`       | do not register the commit-hygiene hook (removes it if present)  |
+| `--hook`          | register the hook again after `--no-hook` or a removal by hand   |
 | `--dir <project>` | install into another folder                                      |
 
 Without a terminal (CI, or Claude running it), a conflict stops the install

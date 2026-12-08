@@ -49,3 +49,104 @@ describe("InstallSettings.merge", () => {
     expect(JSON.parse(InstallSettings.merge("  \n").text).hooks.PreToolUse).toHaveLength(1)
   })
 })
+
+describe("InstallSettings.merge keeps the project's own values", () => {
+  it("keeps a positive timeout and fixes only the command", () => {
+    const own = {
+      hooks: {
+        PreToolUse: [
+          {
+            matcher: "Bash",
+            hooks: [
+              { type: "command", command: "node .claude/hooks/commit-hygiene.mjs", timeout: 5 },
+            ],
+          },
+        ],
+      },
+    }
+    const hook = JSON.parse(InstallSettings.merge(JSON.stringify(own)).text).hooks.PreToolUse[0]
+      .hooks[0]
+    expect(hook).toEqual({ type: "command", command: InstallSettings.COMMAND, timeout: 5 })
+  })
+})
+
+describe("InstallSettings.remove", () => {
+  it("removes only our hook and the containers it leaves empty", () => {
+    const once = InstallSettings.merge('{"model":"x"}').text
+    expect(JSON.parse(InstallSettings.remove(once).text)).toEqual({ model: "x" })
+    const mixed = JSON.stringify({
+      hooks: {
+        PreToolUse: [
+          {
+            matcher: "Bash",
+            hooks: [
+              { type: "command", command: InstallSettings.COMMAND },
+              { type: "command", command: "y" },
+            ],
+          },
+        ],
+        PostToolUse: [],
+      },
+    })
+    expect(JSON.parse(InstallSettings.remove(mixed).text).hooks).toEqual({
+      PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "y" }] }],
+      PostToolUse: [],
+    })
+  })
+  it("is unchanged when the hook is not there", () => {
+    expect(InstallSettings.remove("{}\n")).toEqual({ text: "{}\n", changed: false })
+    expect(InstallSettings.remove(null)).toEqual({ text: null, changed: false })
+  })
+})
+
+describe("InstallSettings.registered and decide", () => {
+  it("registered is false for missing or broken text", () => {
+    expect(InstallSettings.registered(null)).toBe(false)
+    expect(InstallSettings.registered("{")).toBe(false)
+    expect(InstallSettings.registered(InstallSettings.merge(null).text)).toBe(true)
+  })
+  const fresh = { version: null, hook: null }
+  const base = { flag: null, previous: fresh, registered: false, local: false }
+  it("adds on a first install and keeps a registered hook", () => {
+    expect(InstallSettings.decide(base)).toEqual({ want: "add", record: true, note: null })
+    expect(
+      InstallSettings.decide({
+        ...base,
+        previous: { version: "0.3.6", hook: null },
+        registered: true,
+      }),
+    ).toMatchObject({ want: "add", record: true })
+  })
+  it("respects an opt-out and a hand removal, including from older manifests", () => {
+    for (const previous of [
+      { version: "0.3.7", hook: false },
+      { version: "0.3.7", hook: true },
+      { version: "0.3.6", hook: null },
+    ]) {
+      expect(InstallSettings.decide({ ...base, previous })).toMatchObject({
+        want: "none",
+        record: false,
+      })
+    }
+  })
+  it("follows --hook and --no-hook", () => {
+    const off = { ...base, previous: { version: "1", hook: false } }
+    expect(InstallSettings.decide({ ...off, flag: "on" })).toMatchObject({
+      want: "add",
+      record: true,
+    })
+    expect(InstallSettings.decide({ ...base, registered: true, flag: "off" })).toMatchObject({
+      want: "remove",
+      record: false,
+    })
+  })
+  it("leaves settings.json alone when settings.local.json registers the hook", () => {
+    expect(InstallSettings.decide({ ...base, local: true })).toMatchObject({
+      want: "none",
+      record: true,
+    })
+    expect(InstallSettings.decide({ ...base, local: true, flag: "on" })).toMatchObject({
+      want: "none",
+    })
+  })
+})
