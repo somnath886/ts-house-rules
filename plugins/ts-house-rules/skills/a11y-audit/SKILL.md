@@ -9,6 +9,12 @@ argument-hint: "[route | component-path | --diff]"
 Follow the project's `.claude/rules/` (core §3; shadcn layer §3 for
 tokens). Report every finding; fix only if asked.
 
+**Project rules first.** The project's own rules (`.claude/rules/*.md`
+not named `house-*`, and `CLAUDE.md`) win over every `house-*.md` file and
+over this skill where they disagree, including a narrower scope or a
+named exception. Read them before the house files; follow them, and
+never report the difference as a violation.
+
 **Usage:** `a11y-audit [route | component-path | --diff]`
 
 ## 1. Read the code

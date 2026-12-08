@@ -11,6 +11,12 @@ what goes in it. The project's `.claude/rules/house-core.md` wins if they
 disagree; without one, read `${CLAUDE_SKILL_DIR}/../../rules/house-core.md`.
 `house-docs-check` enforces the mechanical parts (see Checks).
 
+**Project rules first.** The project's own rules (`.claude/rules/*.md`
+not named `house-*`, and `CLAUDE.md`) win over every `house-*.md` file and
+over this skill where they disagree, including a narrower scope or a
+named exception. Read them before the house files; follow them, and
+never report the difference as a violation.
+
 **Usage:** `docs-convention <path>` writes or rewrites the doc of one source;
 `docs-convention <dir>` does every source under it; with no argument, audit
 the sources changed against the main branch and fix their docs.

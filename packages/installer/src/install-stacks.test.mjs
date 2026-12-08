@@ -49,6 +49,27 @@ describe("InstallStacks.detect", () => {
     write("apps/site/vite.config.ts", "")
     expect(InstallStacks.detect(root)).toEqual(["vite", "library"])
   })
+  it("ignores a pnpm-workspace.yaml that only holds settings", () => {
+    write("package.json", JSON.stringify({ dependencies: { next: "16.0.0" } }))
+    write("pnpm-workspace.yaml", "ignoredBuiltDependencies:\n  - esbuild\n  - sharp\n")
+    expect(InstallStacks.detect(root)).toEqual(["next"])
+    write("pnpm-workspace.yaml", "packages: []\nonlyBuiltDependencies:\n  - esbuild\n")
+    expect(InstallStacks.detect(root)).toEqual(["next"])
+    write("package.json", JSON.stringify({ dependencies: { next: "16.0.0" }, workspaces: [] }))
+    expect(InstallStacks.detect(root)).toEqual(["next"])
+  })
+  it("listsPackages reads block and flow lists", () => {
+    expect(InstallStacks.listsPackages("packages:\n  - 'apps/*'\n")).toBe(true)
+    expect(InstallStacks.listsPackages("# ws\npackages:\n\n  # apps\n  - apps/*\n")).toBe(true)
+    expect(InstallStacks.listsPackages('packages: ["packages/*"]\n')).toBe(true)
+    expect(InstallStacks.listsPackages("packages: []\n")).toBe(false)
+    expect(InstallStacks.listsPackages("packages:\nother:\n  - x\n")).toBe(false)
+    expect(InstallStacks.listsPackages("catalog:\n  packages: x\n")).toBe(false)
+  })
+  it("reads a workspaces object with packages", () => {
+    write("package.json", JSON.stringify({ workspaces: { packages: ["libs/*"] } }))
+    expect(InstallStacks.detect(root)).toEqual(["library"])
+  })
   it("finds a library from packages/*/package.json or a workspaces field", () => {
     write("packages/core/package.json")
     expect(InstallStacks.detect(root)).toEqual(["library"])

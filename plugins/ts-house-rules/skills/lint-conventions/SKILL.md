@@ -12,6 +12,12 @@ fit the stack: `next` for `next.config.*`, `vite` for `vite.config.*`,
 `shadcn` for `components.json`, `library` for a workspace). Report every
 violation. Do not fix anything unless asked.
 
+**Project rules first.** The project's own rules (`.claude/rules/*.md`
+not named `house-*`, and `CLAUDE.md`) win over every `house-*.md` file and
+over this skill where they disagree, including a narrower scope or a
+named exception. Read them before the house files; follow them, and
+never report the difference as a violation.
+
 **Scope:** a path, `--diff` (files changed against the main branch), or the
 whole repo (default).
 

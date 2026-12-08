@@ -18,6 +18,8 @@ class InstallStacks {
   static packageFolders(root: string): string[]
   static dependsOn(pkg: unknown | null, name: string): boolean
   static hasFile(folder: string, pattern: RegExp): boolean
+  static listsPackages(yaml: string): boolean
+  static declaresWorkspaces(pkg: unknown | null): boolean
   static detect(root: string): Stack[]
 }
 ```
@@ -45,18 +47,30 @@ class InstallStacks {
 - `hasFile(folder, pattern)`: whether a file name in `folder` matches `pattern`.
   - `folder`: an absolute folder; a missing one gives `false`.
   - `pattern`: tested against each name.
+- `listsPackages(yaml)`: whether a `pnpm-workspace.yaml` has a top-level `packages` key with at
+  least one entry, as a block list (`- apps/*`) or a flow list (`["apps/*"]`). Line based, no
+  YAML library; comments and blank lines are skipped.
+  - `yaml`: the file's text.
+- `declaresWorkspaces(pkg)`: whether a `package.json` has a non-empty `workspaces` array, or a
+  `workspaces.packages` array.
+  - `pkg`: the parsed root `package.json`, or `null`.
 - `detect(root)`: the stacks found, looking at the root and every folder in `apps/` and
   `packages/`:
   - `next`: a `next` dependency or a `next.config.*` file;
   - `vite`: a `vite.config.*` in a package that does not depend on `next`, or a `vite`
     dependency when there is no `next`;
   - `shadcn`: a `components.json`;
-  - `library`: a `pnpm-workspace.yaml`, a root `workspaces` field, or a
-    `packages/*/package.json`.
+  - `library`: a `pnpm-workspace.yaml` that lists packages (`listsPackages`), a root
+    `workspaces` field that lists any (`declaresWorkspaces`), or a `packages/*/package.json`.
+    Since pnpm 10 a `pnpm-workspace.yaml` often holds only settings
+    (`ignoredBuiltDependencies`, `onlyBuiltDependencies`) in a single app; that is not a
+    workspace.
   - `root`: the project root.
 
 ## Tests
 
 `install-stacks.test.mjs`: parsing and an unknown name; an empty folder; Next with shadcn; Next
 from a config file; Vite, and Vite beside Next; a workspace with a Vite app; a library from
-`packages/` or `workspaces`; an unreadable `package.json`.
+`packages/` or `workspaces`; a settings-only `pnpm-workspace.yaml`, an empty `packages` and an
+empty `workspaces` ignored; block and flow `packages` lists; a `workspaces` object; an unreadable
+`package.json`.

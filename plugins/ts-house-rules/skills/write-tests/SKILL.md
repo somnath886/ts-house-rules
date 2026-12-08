@@ -9,6 +9,12 @@ argument-hint: "<source-path | directory>"
 Follow the project's `.claude/rules/` (core §5, security §7). Without them,
 read `house-core.md` and `house-security.md` from `${CLAUDE_SKILL_DIR}/../../rules/`.
 
+**Project rules first.** The project's own rules (`.claude/rules/*.md`
+not named `house-*`, and `CLAUDE.md`) win over every `house-*.md` file and
+over this skill where they disagree, including a narrower scope or a
+named exception. Read them before the house files; follow them, and
+never report the difference as a violation.
+
 **Usage:** `write-tests <source-path | directory>`
 
 ## Shape

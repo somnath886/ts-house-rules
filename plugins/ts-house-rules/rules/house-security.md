@@ -1,6 +1,15 @@
-# Security rules
+# House security rules
 
-Hard rules for every file in this repo. Each one exists because its failure
+**Project rules win.** This file is installed by ts-house-rules. The
+project's own rules (every `.claude/rules/*.md` not named `house-*`, and
+`CLAUDE.md`) override it wherever they disagree: a stricter or looser
+rule, a narrower scope (for example no comments only in some folders) or
+a named exception. Follow the project's rule, never edit the project's
+files to match this one, and never report the difference as a
+violation.
+
+Hard rules for every file in this repo, unless a project rule above says
+otherwise. Each one exists because its failure
 has happened somewhere before. Follow them when writing code and when
 reviewing it (the `house-security-review` skill).
 

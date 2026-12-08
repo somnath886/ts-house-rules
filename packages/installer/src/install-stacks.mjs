@@ -59,6 +59,30 @@ export class InstallStacks {
     return readdirSync(folder).some((name) => pattern.test(name))
   }
 
+  static listsPackages(yaml) {
+    const lines = yaml.split(/\r?\n/)
+    for (let i = 0; i < lines.length; i += 1) {
+      const match = /^packages\s*:\s*(.*?)\s*(?:#.*)?$/.exec(lines[i])
+      if (match === null) continue
+      if (match[1].length > 0) return /^\[\s*["']?[^\s\]"']/.test(match[1])
+      for (let j = i + 1; j < lines.length; j += 1) {
+        const line = lines[j]
+        if (/^\s*(?:#.*)?$/.test(line)) continue
+        if (!/^\s/.test(line)) return false
+        if (/^\s+-\s*["']?[^\s"'#]/.test(line)) return true
+      }
+      return false
+    }
+    return false
+  }
+
+  static declaresWorkspaces(pkg) {
+    if (pkg === null) return false
+    const field = pkg.workspaces
+    const list = Array.isArray(field) ? field : field?.packages
+    return Array.isArray(list) && list.length > 0
+  }
+
   static detect(root) {
     const folders = InstallStacks.packageFolders(root)
     const packages = folders.map((folder) => InstallStacks.readJson(join(folder, "package.json")))
@@ -75,9 +99,11 @@ export class InstallStacks {
     if (vite || (any("vite") && !next)) found.push("vite")
     if (folders.some((folder) => existsSync(join(folder, "components.json")))) found.push("shadcn")
     const rootPackage = packages[0]
+    const pnpmWorkspace = join(root, "pnpm-workspace.yaml")
     const workspace =
-      existsSync(join(root, "pnpm-workspace.yaml")) ||
-      (rootPackage !== null && rootPackage.workspaces !== undefined) ||
+      (existsSync(pnpmWorkspace) &&
+        InstallStacks.listsPackages(readFileSync(pnpmWorkspace, "utf8"))) ||
+      InstallStacks.declaresWorkspaces(rootPackage) ||
       InstallStacks.childFolders(root, "packages").some((folder) =>
         existsSync(join(folder, "package.json")),
       )

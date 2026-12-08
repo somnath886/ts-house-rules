@@ -9,6 +9,12 @@ argument-hint: "<from> <to>"
 Follow the project's `.claude/rules/house-core.md` §1 and §6 (without it,
 `${CLAUDE_SKILL_DIR}/../../rules/house-core.md`).
 
+**Project rules first.** The project's own rules (`.claude/rules/*.md`
+not named `house-*`, and `CLAUDE.md`) win over every `house-*.md` file and
+over this skill where they disagree, including a narrower scope or a
+named exception. Read them before the house files; follow them, and
+never report the difference as a violation.
+
 **Usage:** `move-file <from> <to>`; `<to>` is a file path or a directory.
 Works for a directory too (every file in it moves with its companions).
 

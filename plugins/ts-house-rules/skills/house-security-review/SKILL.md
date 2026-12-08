@@ -6,9 +6,17 @@ argument-hint: "[git-range | path]"
 
 # Security review
 
-Review against the project's `.claude/rules/house-security.md` (without one,
+Review against the project's own security rules (for example
+`.claude/rules/security.md`) first, then the project's
+`.claude/rules/house-security.md` (without one,
 `${CLAUDE_SKILL_DIR}/../../rules/house-security.md`). Report findings; fix only
 if asked.
+
+**Project rules first.** The project's own rules (`.claude/rules/*.md`
+not named `house-*`, and `CLAUDE.md`) win over every `house-*.md` file and
+over this skill where they disagree, including a narrower scope or a
+named exception. Read them before the house files; follow them, and
+never report the difference as a violation.
 
 **Usage:** `house-security-review [range | path]`. Default: the current branch
 against its merge base with the main branch, plus staged and unstaged

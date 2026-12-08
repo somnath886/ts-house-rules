@@ -9,6 +9,12 @@ argument-hint: "<path-to-component-file>"
 Follow the project's `.claude/rules/` (core and stack layers), which win
 over this skill. Without them, read `${CLAUDE_SKILL_DIR}/../../rules/house-core.md`.
 
+**Project rules first.** The project's own rules (`.claude/rules/*.md`
+not named `house-*`, and `CLAUDE.md`) win over every `house-*.md` file and
+over this skill where they disagree, including a narrower scope or a
+named exception. Read them before the house files; follow them, and
+never report the difference as a violation.
+
 **Usage:** `split-component <path-to-component-file>`
 
 ## Steps
