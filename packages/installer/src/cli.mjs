@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { createInterface } from "node:readline/promises"
 import { fileURLToPath } from "node:url"
+import { InstallGitignore } from "./install-gitignore.mjs"
 import { InstallManifest } from "./install-manifest.mjs"
 import { InstallPlan } from "./install-plan.mjs"
 import { InstallPrompt } from "./install-prompt.mjs"
@@ -123,6 +124,25 @@ export class InstallCli {
     }
   }
 
+  static gitignored(root, entries) {
+    const paths = entries
+      .filter((entry) => !["remove", "orphan", "blocked"].includes(entry.action))
+      .map((entry) => `.claude/${entry.path}`)
+    paths.push(`.claude/${InstallSettings.FILE}`, `.claude/${InstallManifest.FILE}`)
+    return InstallGitignore.check(root, paths) ?? []
+  }
+
+  static reportIgnored(ignored, log) {
+    if (ignored.length === 0) return
+    log("git ignores these files, so teammates and CI would not get them:")
+    for (const entry of ignored) {
+      log(
+        `  ${"gitignored".padEnd(14)} ${entry.path} (${entry.source}:${entry.line}: ${entry.pattern})`,
+      )
+    }
+    for (const line of InstallGitignore.advice(ignored)) log(line)
+  }
+
   static async install(options, io) {
     const root = resolve(io.cwd, options.dir ?? ".")
     if (!existsSync(root)) throw new Error(`no such folder: ${root}`)
@@ -140,6 +160,8 @@ export class InstallCli {
     }
     io.log(`stacks: ${["core", "security", ...stacks].join(", ")}`)
     InstallCli.report(entries, settings, io.log)
+    const ignored = InstallCli.gitignored(root, entries)
+    InstallCli.reportIgnored(ignored, io.log)
     if (options.dryRun) {
       io.log("dry run: nothing written")
       return 0
@@ -180,8 +202,12 @@ export class InstallCli {
           JSON.stringify({ hooks: { PreToolUse: [InstallSettings.entry()] } }),
       )
     }
+    const commit =
+      ignored.length > 0
+        ? "Next: fix .gitignore as shown above, then commit .claude/"
+        : "Next: commit .claude/"
     io.log(
-      "Next: commit .claude/ (including ts-house-rules.json), start a new Claude Code " +
+      `${commit} (including ts-house-rules.json), start a new Claude Code ` +
         "session, and run the setup skill for the ESLint presets, house.config.mjs and checks.",
     )
     return 0

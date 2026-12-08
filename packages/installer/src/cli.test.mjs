@@ -53,6 +53,40 @@ afterEach(() => {
   rmSync(project, { recursive: true, force: true })
 })
 
+describe("InstallCli gitignore check", () => {
+  it("names the ignored files and the lines to add, in a dry run and an install", async () => {
+    execFileSync("git", ["init", "-q"], { cwd: project })
+    put(project, ".gitignore", "/.claude/*\n!/.claude/rules/\n!/.claude/skills/\n")
+    expect(await run(["install", "--stacks", "", "--dry-run"])).toBe(0)
+    expect(lines).toContain("  !/.claude/hooks/")
+    expect(await run(["install", "--stacks", ""])).toBe(0)
+    expect(
+      lines
+        .filter((line) => line.includes("gitignored"))
+        .map((line) => line.trim().split(/\s+/)[1]),
+    ).toEqual([
+      ".claude/hooks/commit-hygiene.mjs",
+      ".claude/settings.json",
+      ".claude/ts-house-rules.json",
+    ])
+    expect(lines.filter((line) => line.startsWith("  !/"))).toEqual([
+      "  !/.claude/hooks/",
+      "  !/.claude/settings.json",
+      "  !/.claude/ts-house-rules.json",
+    ])
+    expect(lines.at(-1)).toMatch(/^Next: fix \.gitignore as shown above/)
+    expect(readFileSync(join(project, ".gitignore"), "utf8")).toBe(
+      "/.claude/*\n!/.claude/rules/\n!/.claude/skills/\n",
+    )
+  })
+  it("says nothing when the install is committable", async () => {
+    execFileSync("git", ["init", "-q"], { cwd: project })
+    expect(await run(["install", "--stacks", ""])).toBe(0)
+    expect(lines.some((line) => line.includes("gitignored"))).toBe(false)
+    expect(lines.at(-1)).toMatch(/^Next: commit \.claude\//)
+  })
+})
+
 describe("InstallCli manifest safety", () => {
   it("never deletes a file outside .claude named by a tampered manifest", async () => {
     const outside = mkdtempSync(join(tmpdir(), "install-cli-victim-"))

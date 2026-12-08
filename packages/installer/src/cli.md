@@ -42,6 +42,8 @@ class InstallCli {
     settings: { changed: boolean; error: string | null },
     log: (line: string) => void,
   ): void
+  static gitignored(root: string, entries: Entry[]): Ignored[]
+  static reportIgnored(ignored: Ignored[], log: (line: string) => void): void
   static install(options: Options, io: Io): Promise<0 | 1>
   static terminal(): { ask: Ask | null; close: () => void }
   static run(argv: string[], io?: Partial<Io>): Promise<0 | 1 | 2>
@@ -51,7 +53,8 @@ class InstallCli {
 `Options` is `{ overwrite, keep, dryRun, help, stacks, dir, source }`. `Io` is
 `{ cwd, log, error, ask }`, where `ask` is `null` without a terminal. `Entry` and `Action` are
 from [install-plan.md](install-plan.md), `Manifest` from
-[install-manifest.md](install-manifest.md), `Stack` from [install-stacks.md](install-stacks.md).
+[install-manifest.md](install-manifest.md), `Stack` from [install-stacks.md](install-stacks.md),
+`Ignored` from [install-gitignore.md](install-gitignore.md).
 
 - `NAME`: the bin name.
 - `USAGE`: the usage line, printed for `--help` and on bad arguments.
@@ -83,6 +86,15 @@ from [install-plan.md](install-plan.md), `Manifest` from
   - `entries`: from `InstallPlan.build`.
   - `settings`: from `settingsPlan`.
   - `log`: prints one line.
+- `gitignored(root, entries)`: the files the install leaves in `.claude/` (every entry except
+  `remove`, `orphan` and `blocked`, plus `settings.json` and the manifest) that git ignores, from
+  `InstallGitignore.check`; empty outside a git repository.
+  - `root`: the project root.
+  - `entries`: from `InstallPlan.build`.
+- `reportIgnored(ignored, log)`: prints each ignored file with the rule that ignores it, then
+  `InstallGitignore.advice`; nothing when the list is empty.
+  - `ignored`: from `gitignored`.
+  - `log`: the printer.
 - `install(options, io)`: the whole install: stacks, plan, report, the conflict choices, then
   the writes, the settings merge and the manifest. Without a terminal and without `--overwrite`
   or `--keep`, any conflict stops it before anything is written.
@@ -90,6 +102,8 @@ from [install-plan.md](install-plan.md), `Manifest` from
   - `io`: the working folder, the printers and `ask`.
   - Throws on a missing folder, an unknown stack or a broken manifest (`run` prints it).
   - Lists each manifest entry it ignored (a path the installer never ships) before the plan.
+  - Reports gitignored files after the plan, in a dry run too, and then tells the user to fix
+    `.gitignore` before committing. It never edits `.gitignore` itself.
 - `terminal()`: a readline `ask` when standard input is a terminal, else `null`.
 - `run(argv, io)`: parses, then installs. Prints the usage and returns `2` on bad arguments;
   prints an error and returns `1`.
@@ -104,4 +118,5 @@ the hook and the manifest; stacks asked, remembered and changed; a dry run; conf
 without a terminal, kept, kept silently, then overwritten after a new version; quit; a broken
 `settings.json`; a missing folder, an unknown stack and a broken manifest; a dry run from the
 real plugin folder; the bin run through a symlink; a tampered manifest naming files outside
-`.claude/` deletes nothing.
+`.claude/` deletes nothing; gitignored files named with the lines to add (front-v2's
+`/.claude/*` layout), and no warning for a committable install.

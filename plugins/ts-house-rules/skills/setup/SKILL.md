@@ -126,7 +126,14 @@ exact export and option names; they win over this skill.
    `"docs:check": "house-docs-check"`. Keep existing scripts; if a name is
    taken, ask.
 5. `.gitignore`: make sure `.env*` (with `!.env.example`) and the
-   `commitHygiene.blocked` folders are ignored.
+   `commitHygiene.blocked` folders are ignored, and that the installed
+   files are not. When the installer reported `gitignored` files (rerun
+   it with `--dry-run` to see), show the user the rule that ignores them
+   and the lines it printed (for example `!/.claude/hooks/`,
+   `!/.claude/settings.json`, `!/.claude/ts-house-rules.json`, or
+   replacing a `.claude/` rule with `/.claude/*`), and ask before editing
+   `.gitignore`. Otherwise the hook, `settings.json` and the manifest stay
+   on one machine.
 
 ## 4. First run
 
