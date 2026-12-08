@@ -1,7 +1,15 @@
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { dirname, join, resolve } from "node:path"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
+import { homedir, tmpdir } from "node:os"
+import { dirname, join, parse, resolve } from "node:path"
 import { createInterface } from "node:readline/promises"
 import { fileURLToPath } from "node:url"
 import { InstallGitignore } from "./install-gitignore.mjs"
@@ -173,9 +181,30 @@ export class InstallCli {
     for (const line of advice) log(`  ${line}`)
   }
 
+  static projectProblem(root) {
+    const real = realpathSync(root)
+    const hint = "run it in a project's root folder, or pass --dir <project>"
+    let home = null
+    try {
+      home = realpathSync(homedir())
+    } catch {
+      home = null
+    }
+    if (real === home) {
+      return `refusing to install into your home folder (its .claude holds your user settings); ${hint}`
+    }
+    if (real === parse(real).root) return `refusing to install into the filesystem root; ${hint}`
+    if (!existsSync(join(root, "package.json")) && !existsSync(join(root, ".git"))) {
+      return `${root} has no package.json and no .git, so it is not a project root; ${hint}`
+    }
+    return null
+  }
+
   static async install(options, io) {
     const root = resolve(io.cwd, options.dir ?? ".")
     if (!existsSync(root)) throw new Error(`no such folder: ${root}`)
+    const problem = InstallCli.projectProblem(root)
+    if (problem !== null) throw new Error(problem)
     const source = options.source === null ? InstallCli.SOURCE : resolve(io.cwd, options.source)
     const claudeDir = join(root, ".claude")
     const previous = InstallManifest.read(claudeDir)
@@ -290,4 +319,17 @@ export class InstallCli {
       term.close()
     }
   }
+
+  static isMain(url, entry) {
+    if (!entry) return false
+    try {
+      return realpathSync(fileURLToPath(url)) === realpathSync(entry)
+    } catch {
+      return false
+    }
+  }
+}
+
+if (InstallCli.isMain(import.meta.url, process.argv[1])) {
+  process.exitCode = await InstallCli.run(process.argv.slice(2))
 }

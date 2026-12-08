@@ -72,15 +72,15 @@ defers to a project skill for the same task (a project `new-lib-file` over
 `new-module`, a project `verify` over `verify-in-browser`), so keeping your
 own skills is safe.
 
-| Flag              | Effect                                                           |
-| ----------------- | ---------------------------------------------------------------- |
-| `--dry-run`       | list what would change and write nothing                         |
-| `--stacks <list>` | `next`, `vite`, `shadcn`, `library`, comma-separated; remembered |
-| `--keep`          | skip every conflict without asking                               |
-| `--overwrite`     | overwrite every conflict without asking, after a backup copy     |
-| `--no-hook`       | do not register the commit-hygiene hook (removes it if present)  |
-| `--hook`          | register the hook again after `--no-hook` or a removal by hand   |
-| `--dir <project>` | install into another folder                                      |
+| Flag              | Effect                                                                 |
+| ----------------- | ---------------------------------------------------------------------- |
+| `--dry-run`       | list what would change and write nothing                               |
+| `--stacks <list>` | `next`, `vite`, `shadcn`, `library`, comma-separated; remembered       |
+| `--keep`          | skip every conflict without asking                                     |
+| `--overwrite`     | overwrite every conflict without asking, after a backup copy           |
+| `--no-hook`       | do not register the commit-hygiene hook (removes it if present)        |
+| `--hook`          | register the hook again after `--no-hook` or a removal by hand         |
+| `--dir <project>` | install into another folder (a project root: `package.json` or `.git`) |
 
 Without a terminal (CI, or Claude running it), a conflict stops the install
 unless `--keep` or `--overwrite` is given. Pin a version with

@@ -17,6 +17,8 @@ npx github:somnath886/ts-house-rules install [--stacks next,shadcn] [--dry-run] 
   unless `--keep` or `--overwrite` is given. Nothing is written until every conflict has an
   answer. An overwritten file is first copied to `.claude/ts-house-rules-backup/<path>`.
 - A skipped file is remembered and not asked about again until the shipped version changes.
+- It installs only into a project root, a folder with a `package.json` or a `.git`; it refuses
+  the home folder and the filesystem root.
 - The commit-hygiene hook is opt-out: `--no-hook` removes it from `.claude/settings.json`, and a
   hook removed by hand stays removed; `--hook` adds it back. A changed `timeout` is kept, and it
   is not added to `settings.json` when `settings.local.json` already registers it.

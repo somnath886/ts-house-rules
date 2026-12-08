@@ -6,7 +6,7 @@ can tell a file the project changed from one it never touched.
 
 ```json
 {
-  "version": "0.3.7",
+  "version": "0.3.8",
   "stacks": ["next", "shadcn"],
   "hook": true,
   "files": { "rules/house-core.md": "<sha256 of what was written>" },

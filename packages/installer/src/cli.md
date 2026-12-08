@@ -1,8 +1,9 @@
 # cli.mjs
 
-Layer: `@ts-house-rules/installer` `src/` (Node only; `bin/ts-house-rules.mjs` runs it). Installs
-the rules, skills and commit-hygiene hook into a project's own `.claude/` folder, so they live
-in the repository and load for everyone who clones it.
+Layer: `@ts-house-rules/installer` `src/` (Node only; `bin/ts-house-rules.mjs` runs it, and so
+does running this file directly, `isMain`). Installs the rules, skills and commit-hygiene hook
+into a project's own `.claude/` folder, so they live in the repository and load for everyone who
+clones it. It refuses a folder that is not a project root (`projectProblem`).
 
 ```sh
 npx github:somnath886/ts-house-rules install            # detect stacks, ask on conflicts
@@ -10,7 +11,7 @@ npx github:somnath886/ts-house-rules install --dry-run  # list what would change
 npx github:somnath886/ts-house-rules install --stacks next,shadcn
 npx github:somnath886/ts-house-rules install --keep     # keep every file changed here
 npx github:somnath886/ts-house-rules install --overwrite
-node ../ts-house-rules/packages/installer/src/cli.mjs install --dir ../my-app
+node ../ts-house-rules/packages/installer/bin/ts-house-rules.mjs install --dir ../my-app
 ```
 
 ## `InstallCli`
@@ -55,6 +56,8 @@ class InstallCli {
   static install(options: Options, io: Io): Promise<0 | 1>
   static terminal(): { ask: Ask | null; close: () => void }
   static run(argv: string[], io?: Partial<Io>): Promise<0 | 1 | 2>
+  static projectProblem(root: string): string | null
+  static isMain(url: string, entry: string | undefined): boolean
 }
 ```
 
@@ -132,6 +135,17 @@ from [install-plan.md](install-plan.md), `Manifest` from
   - `argv`: the arguments after the script.
   - `io`: `cwd` defaults to `process.cwd()`, `log` and `error` to the console, `ask` to
     `terminal()`.
+- `projectProblem(root)`: why `root` is not a folder to install into, or `null`. Refused: the
+  home folder (its `.claude` holds the user's own settings, and a hook registered there would
+  point at a script other projects lack), the filesystem root, and a folder with neither a
+  `package.json` nor a `.git` (for example a project's `src/`). `install` checks it first, so
+  even a dry run writes nothing.
+  - `root`: the resolved target folder, which exists.
+- `isMain(url, entry)`: whether this file is the script Node was started with, comparing real
+  paths, so `node .../src/cli.mjs` and a symlinked copy run the installer and an import does
+  not.
+  - `url`: `import.meta.url`.
+  - `entry`: `process.argv[1]`.
 
 ## Tests
 
@@ -145,4 +159,6 @@ real plugin folder; the bin run through a symlink; a tampered manifest naming fi
 asked for when missing, files untouched, and nothing said once both are there; `--overwrite`
 keeping a backup copy and saying where; the hook registered and recorded on a first install,
 removed by `--no-hook` with other settings kept, left out after that and after a hand removal
-until `--hook`, a changed timeout kept, and not added when `settings.local.json` has it.
+until `--hook`, a changed timeout kept, and not added when `settings.local.json` has it; the
+home folder, the filesystem root and a folder that is not a project refused with nothing
+written; `isMain`, and `src/cli.mjs` run directly.

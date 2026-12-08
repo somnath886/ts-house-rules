@@ -119,6 +119,59 @@ describe("InstallCli lint and format ignores", () => {
   })
 })
 
+describe("InstallCli project root check", () => {
+  it("refuses the home folder, the filesystem root and a folder that is not a project", async () => {
+    const home = mkdtempSync(join(tmpdir(), "install-cli-home-"))
+    const saved = process.env.HOME
+    try {
+      process.env.HOME = home
+      put(home, "package.json", "{}")
+      expect(InstallCli.projectProblem(home)).toMatch(/home folder/)
+      expect(await run(["install", "--dir", home, "--stacks", ""])).toBe(1)
+      expect(lines.at(-1)).toMatch(/^error: refusing to install into your home folder/)
+      expect(existsSync(join(home, ".claude"))).toBe(false)
+    } finally {
+      process.env.HOME = saved
+      rmSync(home, { recursive: true, force: true })
+    }
+    expect(InstallCli.projectProblem("/")).toMatch(/filesystem root/)
+    const loose = join(project, "src")
+    mkdirSync(loose)
+    expect(await run(["install", "--dir", "src", "--stacks", "", "--dry-run"])).toBe(1)
+    expect(lines.at(-1)).toMatch(/no package\.json and no \.git/)
+    expect(existsSync(join(loose, ".claude"))).toBe(false)
+  })
+  it("accepts a folder with a package.json or a .git", () => {
+    expect(InstallCli.projectProblem(project)).toBeNull()
+    const repo = join(project, "repo")
+    mkdirSync(join(repo, ".git"), { recursive: true })
+    expect(InstallCli.projectProblem(repo)).toBeNull()
+  })
+})
+
+describe("InstallCli.isMain", () => {
+  it("is true for the entry script, through a symlink too, and false otherwise", () => {
+    const self = fileURLToPath(new URL("./cli.mjs", import.meta.url))
+    const url = new URL("./cli.mjs", import.meta.url).href
+    const link = join(project, "link.mjs")
+    symlinkSync(self, link)
+    expect(InstallCli.isMain(url, self)).toBe(true)
+    expect(InstallCli.isMain(url, link)).toBe(true)
+    expect(InstallCli.isMain(url, join(project, "missing.mjs"))).toBe(false)
+    expect(InstallCli.isMain(url, undefined)).toBe(false)
+  })
+  it("installs when src/cli.mjs is run directly, as the docs show", () => {
+    const cli = fileURLToPath(new URL("./cli.mjs", import.meta.url))
+    const output = execFileSync(
+      process.execPath,
+      [cli, "install", "--dir", project, "--stacks", "", "--source", source],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+    )
+    expect(output).toMatch(/^done: /m)
+    expect(existsSync(join(project, ".claude/rules/house-core.md"))).toBe(true)
+  })
+})
+
 describe("InstallCli hook opt-out", () => {
   const settingsFile = () => join(project, ".claude/settings.json")
   const registered = () =>
