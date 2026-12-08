@@ -19,8 +19,12 @@ repository is built in.
 ## Install
 
 ```sh
-pnpm add -D eslint-plugin-ts-house-rules eslint typescript-eslint
+pnpm add -D "github:somnath886/ts-house-rules#<tag-or-sha>&path:/packages/eslint-plugin-ts-house-rules" eslint typescript-eslint
 ```
+
+Install it from this repository, pinned to a tag or a commit, never by the bare name: the
+package is not published on npm, so `eslint-plugin-ts-house-rules` there would be someone else's
+code. The `&path:` form needs pnpm.
 
 `eslint` (^10) is a peer dependency. `typescript-eslint` is an optional
 peer: you need it to lint `.ts`/`.tsx` files and for `house-repo-check` to
@@ -181,8 +185,8 @@ a test that pins the baseline.
 - Checked for parity against a monorepo's own conventions plugin (file naming with
   `.harness`/`.parity`/`.vitest` qualifiers, private `_components` under `app`, route file names,
   `@/` alias, colocated tests, no comments, and `scripts/` checked only by `house-repo-check`):
-  the same findings on its tree, and nothing it checks is checked less strictly. Its `house.config.mjs` is
-  `docs/examples/oi-frontend-toolkit.house.config.mjs` in the repository, a worked example of a
+  the same findings on its tree, and nothing it checks is checked less strictly.
+  `docs/examples/vite-monorepo.house.config.mjs` in the repository is a worked example of a
   `library` + `vite` workspace with several roots.
 - Installable as a pnpm git dependency:
   `pnpm add -D "github:somnath886/ts-house-rules#<commit>&path:/packages/eslint-plugin-ts-house-rules"`.

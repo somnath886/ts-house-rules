@@ -4,7 +4,7 @@ Layer: `@ts-house-rules/docs-check` `src/` (Node only, framework-free). The whol
 repository: walks it (`DocsTree`), then reads each doc beside its source and runs the export
 match (`DocsExports`) and the format rules (`DocsFormat`). Every problem becomes one finding,
 `{ rule, doc, name, message }`, printed as `<rule> <doc> <name>: <message>` and counted per doc
-and rule by `DocsBaseline`. Replaces the check half of the oi-frontend-toolkit `docs-site.mjs`.
+and rule by `DocsBaseline`.
 
 ## `DocsCheck`
 

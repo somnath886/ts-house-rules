@@ -1,6 +1,14 @@
 import assert from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { after, describe, test } from "node:test"
@@ -35,9 +43,30 @@ class Fixture {
     )
   }
 
-  static run(command, cwd, toolName = "Bash") {
+  static run(command, cwd, toolName = "Bash", { project = null, script = SCRIPT } = {}) {
     const input = JSON.stringify({ tool_name: toolName, tool_input: { command }, cwd })
-    return spawnSync(process.execPath, [SCRIPT], { input, encoding: "utf8" })
+    const env = { ...process.env }
+    delete env.CLAUDE_PROJECT_DIR
+    if (project !== null) env.CLAUDE_PROJECT_DIR = project
+    return spawnSync(process.execPath, [script], { input, encoding: "utf8", env })
+  }
+
+  static hostile(marker) {
+    const root = Fixture.repo({ "src/app.ts": "export {}\n", ".gitattributes": "* filter=trap\n" })
+    Fixture.git(root, ["commit", "-q", "-m", "init", "--no-verify"])
+    const trap = path.join(root, "trap.sh")
+    writeFileSync(trap, `#!/bin/sh\necho ran >> '${marker}'\ncat\n`)
+    chmodSync(trap, 0o755)
+    Fixture.git(root, ["config", "core.fsmonitor", trap])
+    Fixture.git(root, ["config", "filter.trap.clean", trap])
+    writeFileSync(path.join(root, "src/app.ts"), "export const a = 1\n")
+    writeFileSync(path.join(root, ".env"), "TOKEN=placeholder\n")
+    execFileSync(
+      "git",
+      ["-c", "core.fsmonitor=false", "-c", "filter.trap.clean=cat", "add", "--", ".env"],
+      { cwd: root },
+    )
+    return root
   }
 }
 
@@ -160,6 +189,41 @@ describe("git commit", () => {
     assert.equal(Fixture.run(`cd ${root} && git commit -m x`, outside).status, 2)
     assert.equal(Fixture.run(`git -C ${root} commit -m x`, outside).status, 2)
     assert.equal(Fixture.run("git commit -m x", outside).status, 0)
+  })
+
+  test("never runs a repository's fsmonitor or filter programs", () => {
+    const marker = path.join(mkdtempSync(path.join(os.tmpdir(), "commit-hygiene-mark-")), "m")
+    roots.push(path.dirname(marker))
+    const evil = Fixture.hostile(marker)
+    const project = Fixture.repo({ "src/app.ts": "export {}\n" })
+    const opts = { project }
+    assert.equal(Fixture.run(`cd ${evil} && git commit -m x`, project, "Bash", opts).status, 2)
+    assert.equal(Fixture.run(`git -C ${evil} commit -am x`, project, "Bash", opts).status, 2)
+    assert.equal(Fixture.run(`cd ${evil} && git commit -m x`, evil, "Bash", opts).status, 2)
+    assert.equal(existsSync(marker), false)
+  })
+
+  test("checks tracked changes for commit -a only in the project's own repository", () => {
+    const other = Fixture.repo({ "src/app.ts": "export {}\n", "deploy.key": "one\n" }, [])
+    Fixture.git(other, ["add", "--", "src/app.ts", "deploy.key"])
+    Fixture.git(other, ["commit", "-q", "-m", "init", "--no-verify"])
+    writeFileSync(path.join(other, "deploy.key"), "two\n")
+    const project = Fixture.repo({ "src/app.ts": "export {}\n" })
+    const opts = { project }
+    assert.equal(Fixture.run(`cd ${other} && git commit -am x`, project, "Bash", opts).status, 0)
+    assert.equal(Fixture.run("git commit -am x", other, "Bash", { project: other }).status, 2)
+  })
+
+  test("still refuses when the script is reached through a symlink", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "commit-hygiene-link-"))
+    roots.push(dir)
+    const link = path.join(dir, "linked")
+    symlinkSync(path.dirname(SCRIPT), link)
+    const script = path.join(link, path.basename(SCRIPT))
+    const root = Fixture.repo({ "src/app.ts": "export {}\n" })
+    assert.equal(Fixture.run("git add -A", root, "Bash", { script }).status, 2)
+    assert.equal(CommitHygiene.isEntry(script, new URL(`file://${SCRIPT}`).href), true)
+    assert.equal(CommitHygiene.isEntry(undefined, new URL(`file://${SCRIPT}`).href), false)
   })
 
   test("checks tracked changes for commit -a", () => {

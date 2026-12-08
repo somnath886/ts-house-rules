@@ -124,8 +124,10 @@ Never throws.
 2. List the exports (values, types, classes and their public methods).
    Write the doc in the order above.
 3. Copy signatures from the source exactly (names, optional marks, types).
-4. Run `house-docs-check` (the project's `docs:check` script) and
-   `npx prettier --write <doc>`.
+4. Run `house-docs-check` (the project's `docs:check` script) and the
+   project's own Prettier on the doc (`pnpm exec prettier --write <doc>`
+   or `npm exec --no -- prettier --write <doc>`; never a bare `npx`,
+   which downloads a missing tool).
 
 ## Audit
 

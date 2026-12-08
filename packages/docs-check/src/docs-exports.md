@@ -8,9 +8,8 @@ of each section is `docs-format.mjs`'s job.
 
 It reuses `ModuleExports` (`module-exports.mjs`) and the typescript-eslint
 parser (the `typescript-eslint` peer dependency), so "export" means exactly
-what the house lint rules mean by it. Ported from the oi-frontend-toolkit
-docs check; `uncovered` takes the accepted code-block languages, and `.js`
-files parse with JSX on.
+what the house lint rules mean by it. `uncovered` takes the accepted
+code-block languages, and `.js` files parse with JSX on.
 
 ## `DocsExports`
 

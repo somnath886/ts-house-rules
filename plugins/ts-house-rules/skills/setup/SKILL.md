@@ -76,9 +76,22 @@ Two dev dependencies carry the checks:
 After installing, read both packages' `README.md` in `node_modules` for the
 exact export and option names; they win over this skill.
 
-1. Ask before installing, then add both as dev dependencies with the
-   project's package manager (the lockfile tells: `pnpm-lock.yaml`,
-   `package-lock.json`, `yarn.lock`, `bun.lock`).
+1. Ask before installing, then add both as dev dependencies from this
+   GitHub repository, pinned to a release tag or a full commit SHA the
+   user confirms:
+
+   ```sh
+   pnpm add -D "github:somnath886/ts-house-rules#<tag-or-sha>&path:/packages/eslint-plugin-ts-house-rules" \
+     "github:somnath886/ts-house-rules#<tag-or-sha>&path:/packages/docs-check"
+   ```
+
+   Never install them by bare name (`pnpm add eslint-plugin-ts-house-rules`,
+   `npm i @ts-house-rules/docs-check`): the names are not published on npm,
+   so a bare name installs whatever someone else publishes under it. The
+   `&path:` form needs pnpm; with npm, yarn or bun (the lockfile tells:
+   `package-lock.json`, `yarn.lock`, `bun.lock`), stop and tell the user
+   there is no safe install form for them yet.
+
 2. `eslint.config.mjs`: add the presets for the confirmed stacks (`base`
    always, then the others) after the project's existing config, for
    example `...house.configs.base, ...house.configs.next` with

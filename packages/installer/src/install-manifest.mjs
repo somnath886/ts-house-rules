@@ -5,12 +5,27 @@ import { join } from "node:path"
 export class InstallManifest {
   static FILE = "ts-house-rules.json"
 
+  static SHIPPED = [
+    /^rules\/house-[a-z0-9-]+\.md$/,
+    /^hooks\/commit-hygiene\.mjs$/,
+    /^skills\/[a-z0-9-]+(?:\/[A-Za-z0-9_.-]+)+$/,
+  ]
+
+  static isShippedPath(path) {
+    if (typeof path !== "string" || path.includes("\\")) return false
+    const segments = path.split("/")
+    if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) {
+      return false
+    }
+    return InstallManifest.SHIPPED.some((pattern) => pattern.test(path))
+  }
+
   static hash(text) {
     return createHash("sha256").update(text).digest("hex")
   }
 
   static empty() {
-    return { version: null, stacks: null, files: {}, kept: {} }
+    return { version: null, stacks: null, files: {}, kept: {}, ignored: [] }
   }
 
   static read(claudeDir) {
@@ -25,13 +40,22 @@ export class InstallManifest {
     if (data === null || typeof data !== "object" || Array.isArray(data)) {
       throw new Error(`${InstallManifest.FILE} is not an object; fix or delete it and rerun`)
     }
-    const map = (value) =>
-      value !== null && typeof value === "object" && !Array.isArray(value) ? value : {}
+    const ignored = []
+    const map = (value) => {
+      if (value === null || typeof value !== "object" || Array.isArray(value)) return {}
+      const kept = {}
+      for (const [path, hash] of Object.entries(value)) {
+        if (InstallManifest.isShippedPath(path) && typeof hash === "string") kept[path] = hash
+        else ignored.push(path)
+      }
+      return kept
+    }
     return {
       version: typeof data.version === "string" ? data.version : null,
       stacks: Array.isArray(data.stacks) ? data.stacks.filter((s) => typeof s === "string") : null,
       files: map(data.files),
       kept: map(data.kept),
+      ignored,
     }
   }
 

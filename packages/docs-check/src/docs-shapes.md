@@ -1,8 +1,7 @@
 # docs-shapes.mjs
 
-Layer: `@ts-house-rules/docs-check` `src/` (Node only, framework-free). Ported from the
-oi-frontend-toolkit docs check; since 0.2.0 it follows `memo` and `forwardRef` wrappers and
-reads intersections, `Pick` and `Omit`. The shape of each export, read from an ESTree
+Layer: `@ts-house-rules/docs-check` `src/` (Node only, framework-free). Since 0.2.0 it follows
+`memo` and `forwardRef` wrappers and reads intersections, `Pick` and `Omit`. The shape of each export, read from an ESTree
 program (the typescript-eslint parser, through `DocsExports.parse`): what kind of export it is,
 and the names the format rules compare: a class's public members and method parameters, a
 function's or component's parameters, a component's props, the top-level property names of a

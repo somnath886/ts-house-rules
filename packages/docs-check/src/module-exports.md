@@ -2,9 +2,8 @@
 
 Layer: `@ts-house-rules/docs-check` `src/` (Node only, framework-free). Reads an ESTree
 `Program` (espree, Babel or typescript-eslint) and lists what the module exports, which exports
-are type-only, and the public methods of exported classes. Ported from the oi-frontend-toolkit
-`eslint-rules/conventions/exports.mjs` (`ConventionsExports`), so "export" means the same thing
-to the docs check as to the lint rules that share it.
+are type-only, and the public methods of exported classes, so "export" means the same thing to
+the docs check as to the house lint rules.
 
 ## `ModuleExports`
 

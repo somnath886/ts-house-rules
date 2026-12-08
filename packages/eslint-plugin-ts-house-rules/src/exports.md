@@ -1,9 +1,8 @@
 # exports.mjs
 
 Layer: `eslint-plugin-ts-house-rules`, Node only. Lists what an ESTree
-program exports and whether each export is type-only. Ported from
-oi-frontend-toolkit `eslint-rules/conventions/exports.mjs` (the class member
-helpers stayed behind; they belong to the docs check).
+program exports and whether each export is type-only. Class member helpers
+are not here; they belong to the docs check.
 
 ## `HouseExports`
 

@@ -3,8 +3,7 @@
 Layer: `@ts-house-rules/docs-check` `src/` (Node entry point, the `house-docs-check` bin). Parses
 the arguments, loads the house config, runs `DocsCheck`, applies the baseline and prints one
 line per problem. Runs `DocsCli.run` when executed directly (`isMain`, symlinked bins
-included), and does nothing when imported. The check mode of the oi-frontend-toolkit
-`scripts/dev/docs/cli.mjs`; the site build is not ported.
+included), and does nothing when imported. It checks only; it builds no docs site.
 
 ```sh
 house-docs-check                              # every new problem; exit 1 on any

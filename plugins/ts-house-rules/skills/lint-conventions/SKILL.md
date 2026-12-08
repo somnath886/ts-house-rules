@@ -17,15 +17,25 @@ whole repo (default).
 
 ## 1. Run the tools first
 
-- `npx eslint <scope>` (the `house/*` rules and the stack presets).
-- `npx house-repo-check` (names, directories, `.md` names, orphan and
-  missing tests, comments; against the naming baseline).
-- `npx house-docs-check` (missing, orphan and malformed docs).
-- `npx tsc --noEmit`.
+Run each tool from the project's own install only, through its package
+manager's exec (`pnpm exec <tool>`, `npm exec --no -- <tool>`,
+`yarn <tool>`, `bunx --no-install <tool>`), or through the project's
+script (`repo:check`, `docs:check`). Never `npx <tool>` or `npm exec`
+without `--no`: when the tool is missing they download a package of that
+name from the registry and run it. `house-repo-check`,
+`house-docs-check` and the ts-house-rules package names are not on npm,
+so whatever answers to them there is not ours.
 
-Record each tool's findings with its rule id. If a tool is not installed,
-say so and suggest the `setup` skill; do not hand-check what it would
-have checked unless the user asks.
+- `eslint <scope>` (the `house/*` rules and the stack presets).
+- `house-repo-check` (names, directories, `.md` names, orphan and
+  missing tests, comments; against the naming baseline).
+- `house-docs-check` (missing, orphan and malformed docs).
+- `tsc --noEmit`.
+
+Record each tool's findings with its rule id. If a tool is not in
+`node_modules/.bin`, say so and suggest the `setup` skill; do not install
+it, and do not hand-check what it would have checked unless the user
+asks.
 
 ## 2. Then read for what tools miss
 

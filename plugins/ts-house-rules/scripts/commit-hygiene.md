@@ -21,6 +21,7 @@ class CommitHygiene {
   static ENV_EXAMPLES: Set<string>
   static VALUE_FLAGS: Set<string>
   static ATTACHED_FLAGS: Set<string>
+  static GIT_SAFETY: string[]
   static stripHeredocs(command: string): string
   static splitSegments(command: string): string[]
   static tokenize(segment: string): string[]
@@ -33,15 +34,24 @@ class CommitHygiene {
   static globToRegExp(glob: string): RegExp
   static escapeRegExp(text: string): string
   static blockedGlobs(root: string): string[]
+  static realpath(dir: string): string | null
+  static toplevel(cwd: string): string | null
+  static stagedNames(top: string): string[]
   static stagedFindings(
     cwd: string,
     includeTracked: boolean,
+    projectTop?: string | null,
   ): { secrets: string[]; data: string[] } | null
   static addMessage(): string
   static commitMessage(findings: { secrets: string[]; data: string[] }): string
-  static check(command: string, startCwd: string): { deny: boolean; reason?: string }
+  static check(
+    command: string,
+    startCwd: string,
+    projectDir?: string,
+  ): { deny: boolean; reason?: string }
   static decide(raw: string, fallbackCwd: string): { deny: boolean; reason?: string }
   static main(): Promise<void>
+  static isEntry(argv1: string | undefined, moduleUrl: string): boolean
 }
 ```
 
@@ -54,6 +64,9 @@ class CommitHygiene {
 - `VALUE_FLAGS`, `ATTACHED_FLAGS`: `git commit` short flags whose value
   follows (`-m`, `-F`, `-C`, `-c`, `-t`) or is attached (`-u`, `-S`), so a
   letter inside a value is never read as `-a`.
+- `GIT_SAFETY`: the options put before every git call: `--no-pager` and
+  `-c core.fsmonitor=false`, so a repository's own config cannot make the
+  hook run a program.
 - `stripHeredocs(command)`: the command without heredoc bodies.
   - `command`: the full Bash command.
 - `splitSegments(command)`: the simple commands, trimmed, empty ones
@@ -72,7 +85,8 @@ class CommitHygiene {
   `a` before any value flag.
   - `args`: the arguments after `commit`.
 - `runGit(args, cwd)`: git's stdout, or `null` when git fails or times out
-  (10 s). Never throws.
+  (10 s). Never throws. Runs `git` with `GIT_SAFETY` first, with
+  `GIT_OPTIONAL_LOCKS=0` and `GIT_TERMINAL_PROMPT=0`.
   - `args`: git arguments.
   - `cwd`: the working directory.
 - `nameList(output)`: the paths of a `-z` name list; empty for `null`.
@@ -93,29 +107,59 @@ class CommitHygiene {
   the config file, read as text and never executed; `DEFAULT_BLOCKED` when
   the file, the key or the array is missing.
   - `root`: the repository root.
-- `stagedFindings(cwd, includeTracked)`: the staged added, copied, modified
-  or renamed files that look like secrets or match a blocked glob; `null`
+- `realpath(dir)`: the real path of `dir`, symlinks resolved; `null` when it
+  does not exist.
+  - `dir`: a path.
+- `toplevel(cwd)`: the real path of the repository's top level; `null`
   outside a git repository.
   - `cwd`: a directory inside the repository.
+- `stagedNames(top)`: the staged added, copied, modified or renamed paths,
+  from `diff-index --cached` against `HEAD` (every index entry before the
+  first commit). It compares the index with `HEAD` only and never reads the
+  working tree, so no filter or diff driver runs.
+  - `top`: the repository's top level.
+- `stagedFindings(cwd, includeTracked, projectTop)`: the staged files (and,
+  for `commit -a`, the unstaged tracked changes) that look like secrets or
+  match a blocked glob; `null` outside a git repository. Staged content is
+  read with `cat-file blob`, which applies no filter.
+  - `cwd`: a directory inside the repository.
   - `includeTracked`: also check unstaged tracked changes (`commit -a`).
+  - `projectTop`: the session project's own repository top level. The
+    unstaged check reads the working tree, where the repository's filters
+    run, so it runs only when the repository is that one; in any other
+    repository `commit -a` is checked for staged files only.
 - `addMessage()`: the refusal for blanket staging.
 - `commitMessage(findings)`: the refusal listing every offending file and
   how to unstage it.
   - `findings`: the result of `stagedFindings`.
-- `check(command, startCwd)`: the first refusal among the simple commands,
-  or `{ deny: false }`.
+- `check(command, startCwd, projectDir)`: the first refusal among the
+  simple commands, or `{ deny: false }`.
   - `command`: the full Bash command.
   - `startCwd`: the session's working directory.
-- `decide(raw, fallbackCwd)`: `check` for a Bash hook payload;
+  - `projectDir`: the session's project directory (default `startCwd`).
+- `decide(raw, fallbackCwd)`: `check` for a Bash hook payload, with
+  `CLAUDE_PROJECT_DIR` as the project directory when set;
   `{ deny: false }` for anything else.
   - `raw`: the stdin text.
   - `fallbackCwd`: used when the payload has no `cwd`.
 - `main()`: reads stdin, decides, exits 2 with the reason or 0.
+- `isEntry(argv1, moduleUrl)`: whether this file is the script Node was
+  started with, comparing real paths, so the hook still runs when the
+  project or `.claude` is reached through a symlink.
+  - `argv1`: `process.argv[1]`.
+  - `moduleUrl`: `import.meta.url`.
 
 ## Security
 
-Never executes project code: `house.config.mjs` is read as text. Reads
-staged content only for `.npmrc`. Prints file paths, never file content.
+Never executes project code: `house.config.mjs` is read as text. The hook
+runs before the user approves a command, and a command may point it at any
+directory (`cd`, `git -C`), including a downloaded repository whose
+`.git/config` is hostile. So every git call turns `core.fsmonitor` off, uses
+plumbing that never reads the working tree (`diff-index --cached`,
+`ls-files`, `cat-file blob`), and the one check that must read the working
+tree (`commit -a`) runs only in the session project's own repository.
+Reads staged content only for `.npmrc`. Prints file paths, never file
+content.
 
 ## Tests
 
@@ -125,4 +169,6 @@ forms refused and named adds allowed, secrets and default and configured
 data globs refused with every file named, `.env.example`, public keys and
 token-free `.npmrc` allowed, `cd` and `-C` followed, `commit -a` checking
 tracked changes, heredoc messages, other tools and malformed input
-ignored.
+ignored, a hostile repository whose fsmonitor and clean-filter programs
+never run, `commit -a` checked in the project's own repository only, and
+the script reached through a symlinked directory.

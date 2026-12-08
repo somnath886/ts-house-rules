@@ -1,5 +1,6 @@
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -44,6 +45,25 @@ export class InstallPlan {
     return sources
   }
 
+  static linkFree(claudeDir, path) {
+    let current = claudeDir
+    for (const segment of path.split("/")) {
+      current = join(current, segment)
+      let stat
+      try {
+        stat = lstatSync(current)
+      } catch {
+        return true
+      }
+      if (stat.isSymbolicLink()) return false
+    }
+    return true
+  }
+
+  static safe(claudeDir, path) {
+    return InstallManifest.isShippedPath(path) && InstallPlan.linkFree(claudeDir, path)
+  }
+
   static read(claudeDir, path) {
     const file = join(claudeDir, path)
     return existsSync(file) ? readFileSync(file, "utf8") : null
@@ -53,6 +73,10 @@ export class InstallPlan {
     const entries = []
     for (const [path, text] of sources) {
       const upstream = InstallManifest.hash(text)
+      if (!InstallPlan.safe(claudeDir, path)) {
+        entries.push({ path, action: "blocked", text, upstream })
+        continue
+      }
       const current = InstallPlan.read(claudeDir, path)
       let action
       if (current === null) action = "create"
@@ -64,6 +88,10 @@ export class InstallPlan {
     }
     for (const path of Object.keys(manifest.files)) {
       if (sources.has(path)) continue
+      if (!InstallPlan.safe(claudeDir, path)) {
+        entries.push({ path, action: "blocked", text: null, upstream: null })
+        continue
+      }
       const current = InstallPlan.read(claudeDir, path)
       if (current === null) continue
       const action = manifest.files[path] === InstallManifest.hash(current) ? "remove" : "orphan"
@@ -88,11 +116,14 @@ export class InstallPlan {
 
   static apply(claudeDir, entries, choices, base) {
     const manifest = { ...base, files: {}, kept: {} }
-    const done = { written: [], removed: [], skipped: [], orphaned: [] }
+    const done = { written: [], removed: [], skipped: [], orphaned: [], blocked: [] }
     for (const entry of entries) {
       const file = join(claudeDir, entry.path)
       const overwrite = entry.action === "conflict" && choices.get(entry.path) === "overwrite"
-      if (["create", "update"].includes(entry.action) || overwrite) {
+      const touches = ["create", "update", "remove"].includes(entry.action) || overwrite
+      if (entry.action === "blocked" || (touches && !InstallPlan.safe(claudeDir, entry.path))) {
+        done.blocked.push(entry.path)
+      } else if (["create", "update"].includes(entry.action) || overwrite) {
         mkdirSync(dirname(file), { recursive: true })
         writeFileSync(file, entry.text)
         manifest.files[entry.path] = entry.upstream

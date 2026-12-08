@@ -24,18 +24,51 @@ describe("InstallManifest", () => {
     const manifest = {
       version: "1.0.0",
       stacks: ["next"],
-      files: { "skills/b/SKILL.md": "2", "rules/a.md": "1" },
+      files: { "skills/b/SKILL.md": "2", "rules/house-a.md": "1" },
       kept: { "skills/c/SKILL.md": "3" },
     }
     InstallManifest.write(dir, manifest)
     const text = readFileSync(join(dir, InstallManifest.FILE), "utf8")
-    expect(text.indexOf("rules/a.md")).toBeLessThan(text.indexOf("skills/b/SKILL.md"))
+    expect(text.indexOf("rules/house-a.md")).toBeLessThan(text.indexOf("skills/b/SKILL.md"))
     expect(text.endsWith("}\n")).toBe(true)
-    expect(InstallManifest.read(dir)).toEqual(manifest)
+    expect(InstallManifest.read(dir)).toEqual({ ...manifest, ignored: [] })
   })
   it("drops malformed fields", () => {
     writeFileSync(join(dir, InstallManifest.FILE), JSON.stringify({ version: 1, files: [] }))
     expect(InstallManifest.read(dir)).toEqual(InstallManifest.empty())
+  })
+  it("ignores paths the installer never ships, so they are never touched", () => {
+    const bad = [
+      "../../outside/victim.txt",
+      "../CLAUDE.md",
+      "/etc/hosts",
+      "rules/../../CLAUDE.md",
+      "skills/x/../../../a",
+      "skills\\x\\SKILL.md",
+      "settings.json",
+      "rules/security.md",
+      "skills//SKILL.md",
+    ]
+    const files = Object.fromEntries(bad.map((path) => [path, "h"]))
+    files["rules/house-core.md"] = "ok"
+    files["skills/new-component/SKILL.md"] = 5
+    writeFileSync(
+      join(dir, InstallManifest.FILE),
+      JSON.stringify({ files, kept: { "../x": "h", "hooks/commit-hygiene.mjs": "k" } }),
+    )
+    const read = InstallManifest.read(dir)
+    expect(read.files).toEqual({ "rules/house-core.md": "ok" })
+    expect(read.kept).toEqual({ "hooks/commit-hygiene.mjs": "k" })
+    expect(read.ignored).toEqual([...bad, "skills/new-component/SKILL.md", "../x"])
+  })
+  it("isShippedPath accepts only the shapes the installer writes", () => {
+    expect(InstallManifest.isShippedPath("rules/house-next.md")).toBe(true)
+    expect(InstallManifest.isShippedPath("skills/a11y-audit/SKILL.md")).toBe(true)
+    expect(InstallManifest.isShippedPath("skills/a/ref/notes.md")).toBe(true)
+    expect(InstallManifest.isShippedPath("hooks/commit-hygiene.mjs")).toBe(true)
+    expect(InstallManifest.isShippedPath("skills/a/..")).toBe(false)
+    expect(InstallManifest.isShippedPath("hooks/other.mjs")).toBe(false)
+    expect(InstallManifest.isShippedPath(7)).toBe(false)
   })
   it("throws on invalid JSON and on a non-object", () => {
     writeFileSync(join(dir, InstallManifest.FILE), "{")

@@ -43,6 +43,7 @@ export class InstallCli {
     kept: "kept (yours)",
     remove: "remove",
     orphan: "left (yours, no longer shipped)",
+    blocked: "refused (symlink)",
   }
 
   static parse(argv) {
@@ -134,6 +135,9 @@ export class InstallCli {
     const settings = InstallCli.settingsPlan(claudeDir)
     const fromVersion = previous.version === null ? "" : ` (installed: ${previous.version})`
     io.log(`ts-house-rules ${version} into ${claudeDir}${fromVersion}`)
+    for (const path of previous.ignored) {
+      io.log(`  ${"ignored".padEnd(14)} ${InstallManifest.FILE} entry ${JSON.stringify(path)}`)
+    }
     io.log(`stacks: ${["core", "security", ...stacks].join(", ")}`)
     InstallCli.report(entries, settings, io.log)
     if (options.dryRun) {
@@ -167,7 +171,8 @@ export class InstallCli {
     InstallManifest.write(claudeDir, manifest)
     io.log(
       `done: ${done.written.length} written, ${done.removed.length} removed, ` +
-        `${done.skipped.length} kept as yours, ${done.orphaned.length} left`,
+        `${done.skipped.length} kept as yours, ${done.orphaned.length} left` +
+        (done.blocked.length > 0 ? `, ${done.blocked.length} refused (symlink)` : ""),
     )
     if (settings.error !== null) {
       io.log(

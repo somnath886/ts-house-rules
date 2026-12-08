@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
@@ -90,6 +98,7 @@ describe("InstallPlan.build and apply", () => {
       removed: ["rules/house-next.md"],
       skipped: ["skills/one/SKILL.md"],
       orphaned: ["skills/one/ref/notes.md"],
+      blocked: [],
     })
     expect(existsSync(join(claude, "rules/house-next.md"))).toBe(false)
     expect(next.kept).toEqual({ "skills/one/SKILL.md": InstallManifest.hash("one v2") })
@@ -137,6 +146,44 @@ describe("InstallPlan.build and apply", () => {
     InstallPlan.apply(claude, entries, new Map(), { version: "2", stacks: [] })
     expect(existsSync(join(claude, "skills"))).toBe(false)
     expect(existsSync(join(claude, "rules"))).toBe(true)
+  })
+
+  it("never writes or removes through a symlink inside .claude", () => {
+    const outside = mkdtempSync(join(tmpdir(), "install-plan-outside-"))
+    try {
+      mkdirSync(claude, { recursive: true })
+      symlinkSync(outside, join(claude, "skills"))
+      put(outside, "one/ref/notes.md", "theirs")
+      const manifest = {
+        ...InstallManifest.empty(),
+        files: { "skills/old/SKILL.md": InstallManifest.hash("old") },
+      }
+      put(outside, "old/SKILL.md", "old")
+      const entries = InstallPlan.build(claude, InstallPlan.sources(source, []), manifest)
+      const blocked = entries.filter((e) => e.action === "blocked").map((e) => e.path)
+      expect(blocked.sort()).toEqual([
+        "skills/old/SKILL.md",
+        "skills/one/SKILL.md",
+        "skills/one/ref/notes.md",
+      ])
+      const { done } = InstallPlan.apply(claude, entries, new Map(), { version: "1", stacks: [] })
+      expect(done.blocked).toHaveLength(3)
+      expect(readFileSync(join(outside, "one/ref/notes.md"), "utf8")).toBe("theirs")
+      expect(existsSync(join(outside, "old/SKILL.md"))).toBe(true)
+      expect(existsSync(join(outside, "one/SKILL.md"))).toBe(false)
+      expect(readFileSync(join(claude, "rules/house-core.md"), "utf8")).toBe("core")
+    } finally {
+      rmSync(outside, { recursive: true, force: true })
+    }
+  })
+
+  it("apply refuses an entry whose path is not a shipped path", () => {
+    const victim = join(dirname(claude), "CLAUDE.md")
+    writeFileSync(victim, "mine")
+    const entries = [{ path: "../CLAUDE.md", action: "remove", text: null, upstream: null }]
+    const { done } = InstallPlan.apply(claude, entries, new Map(), { version: "1", stacks: [] })
+    expect(done.blocked).toEqual(["../CLAUDE.md"])
+    expect(readFileSync(victim, "utf8")).toBe("mine")
   })
 
   it("counts actions", () => {

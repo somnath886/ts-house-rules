@@ -2,8 +2,7 @@
 
 Layer: `@ts-house-rules/docs-check` `src/` (Node only, framework-free). Walks the configured
 roots and pairs each source with its sibling doc: the sources without one, the docs without a
-source and the sources that would share one doc. The collection half of the oi-frontend-toolkit
-`docs-tree.mjs`; its site parts (pages, titles, packages, coverage) are not ported.
+source and the sources that would share one doc. It only collects; it builds no docs site.
 
 ## `DocsTree`
 

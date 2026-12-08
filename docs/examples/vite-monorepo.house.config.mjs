@@ -28,9 +28,9 @@ export default {
   roots: ROOTS,
   testedRoots: ["packages", "scripts"],
   privateDirs: ["scripts/local"],
-  skipDirs: ["docs-site", ".verify"],
+  skipDirs: ["storybook-static", ".cache"],
   testExtensions: [".test.ts", ".test.tsx", ".test.mjs"],
-  aliases: { "@/": "apps/playground/src" },
+  aliases: { "@/": "apps/web/src" },
   naming: {
     qualifiers: ["harness", "parity", "vitest"],
     reserved: [{ under: "**/app", stems: ROUTE_STEMS }],
@@ -45,7 +45,7 @@ export default {
   docs: {
     roots: ROOTS,
     guides: ["docs"],
-    skipDirs: ["node_modules", "__snapshots__", "dist", "docs-site", ".verify"],
+    skipDirs: ["node_modules", "__snapshots__", "dist", "storybook-static", ".cache"],
     privateDirs: ["scripts/local"],
     ignore: [],
     testInfixes: [".test"],

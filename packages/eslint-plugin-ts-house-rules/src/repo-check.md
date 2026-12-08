@@ -4,9 +4,8 @@ Layer: `eslint-plugin-ts-house-rules`, Node only. One walk over the
 repository that repeats the file-level rules where ESLint does not look or
 was silenced: directory names, `.md` names, files ESLint ignores, comments
 behind an `eslint-disable`, orphan and missing tests, and the lib layout.
-Its result is compared with the baseline (`baseline.mjs`). Ported from
-oi-frontend-toolkit `eslint-rules/conventions/repo-check.mjs`, with every
-path and list taken from the settings.
+Its result is compared with the baseline (`baseline.mjs`). Every path and
+list comes from the settings.
 
 ## `HouseRepoCheck`
 

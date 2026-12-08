@@ -58,7 +58,8 @@ from [install-plan.md](install-plan.md), `Manifest` from
 - `SOURCE`: the plugin folder in this repository, `plugins/ts-house-rules`.
 - `VALUES`: `--stacks`, `--dir` and `--source`, the flags that take a value.
 - `SWITCHES`: `--overwrite`, `--keep`, `--dry-run`, `--help` and `-h`.
-- `LABELS`: the word printed before each path in the report.
+- `LABELS`: the word printed before each path in the report (`refused (symlink)` for a blocked
+  entry).
 - `parse(argv)`: the options; a leading `install` is optional.
   - `argv`: the arguments after the script.
   - Throws `USAGE` on an unknown flag, a flag without its value, or `--overwrite` with `--keep`.
@@ -88,6 +89,7 @@ from [install-plan.md](install-plan.md), `Manifest` from
   - `options`: from `parse`.
   - `io`: the working folder, the printers and `ask`.
   - Throws on a missing folder, an unknown stack or a broken manifest (`run` prints it).
+  - Lists each manifest entry it ignored (a path the installer never ships) before the plan.
 - `terminal()`: a readline `ask` when standard input is a terminal, else `null`.
 - `run(argv, io)`: parses, then installs. Prints the usage and returns `2` on bad arguments;
   prints an error and returns `1`.
@@ -101,4 +103,5 @@ from [install-plan.md](install-plan.md), `Manifest` from
 the hook and the manifest; stacks asked, remembered and changed; a dry run; conflicts refused
 without a terminal, kept, kept silently, then overwritten after a new version; quit; a broken
 `settings.json`; a missing folder, an unknown stack and a broken manifest; a dry run from the
-real plugin folder; the bin run through a symlink.
+real plugin folder; the bin run through a symlink; a tampered manifest naming files outside
+`.claude/` deletes nothing.

@@ -3,8 +3,7 @@
 Layer: `@ts-house-rules/docs-check` `src/` (Node only, framework-free). Answers what a path is
 under the house config (`DocsConfig`): a source, a test, ignored, private, a guide, a path that
 needs a doc, or a standalone doc, and which base name a source, its test and its doc share.
-Paths are posix and relative to the root. Replaces the oi-frontend-toolkit's
-`ConventionsScope`, whose fixed roots and extensions became options.
+Paths are posix and relative to the root; the roots and extensions are options.
 
 ## `DocsScope`
 

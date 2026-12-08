@@ -5,9 +5,8 @@ doc rule: the baseline file (`docs.baseline`, `house-docs-baseline.json` by defa
 doc, how many findings of each rule it is allowed today. `house-docs-check` fails on a doc that
 gets worse (a count above its allowance, or a rule or doc not listed) and on a doc that got
 better while the baseline still allows the old count, so the baseline only ever shrinks.
-Ported from the oi-frontend-toolkit docs check, where only the format rules had a baseline;
-here every rule does (`nodoc` is keyed by the doc that should exist), so a repo can adopt the
-check before its docs are complete.
+Every rule has a baseline (`nodoc` is keyed by the doc that should exist), so a repo can adopt
+the check before its docs are complete.
 
 Growing it needs sign-off: `--update-baseline` refuses to raise any count without
 `--allow-grow`. Fix the doc instead.

@@ -12,6 +12,7 @@ project's `.claude/` folder, and does it.
 | `conflict` | anything else: the project changed it, or it was there before any install      | written or left, as chosen                 |
 | `remove`   | the last install wrote it, it is no longer shipped, and it is unchanged        | deleted, with any folder that leaves empty |
 | `orphan`   | the last install wrote it, it is no longer shipped, and the project changed it | left, and dropped from the manifest        |
+| `blocked`  | the path is not a shipped path, or a folder or file on it is a symlink         | left untouched, reported                   |
 
 ## `InstallPlan`
 
@@ -24,6 +25,8 @@ class InstallPlan {
   static walk(dir: string): string[]
   static posix(file: string): string
   static sources(sourceDir: string, stacks: string[]): Map<string, string>
+  static linkFree(claudeDir: string, path: string): boolean
+  static safe(claudeDir: string, path: string): boolean
   static read(claudeDir: string, path: string): string | null
   static build(claudeDir: string, sources: Map<string, string>, manifest: Manifest): Entry[]
   static count(entries: { action: Action }[]): Partial<Record<Action, number>>
@@ -39,7 +42,7 @@ class InstallPlan {
 
 `Entry` is `{ path, action, text, upstream }`: `text` is the shipped contents and `upstream`
 their hash (both `null` for `remove` and `orphan`). `Action` is one of the table's actions.
-`Done` is `{ written, removed, skipped, orphaned }`, each a list of paths. `Manifest` is from
+`Done` is `{ written, removed, skipped, orphaned, blocked }`, each a list of paths. `Manifest` is from
 [install-manifest.md](install-manifest.md).
 
 - `ALWAYS`: the rule files every project gets.
@@ -53,11 +56,18 @@ their hash (both `null` for `remove` and `orphan`). `Action` is one of the table
   script.
   - `sourceDir`: the plugin folder (`plugins/ts-house-rules`).
   - `stacks`: from `InstallStacks`.
+- `linkFree(claudeDir, path)`: whether no existing folder or file from `claudeDir` down to
+  `path` is a symlink, so a write or a removal cannot land outside `.claude/`.
+  - `claudeDir`: the project's `.claude` folder.
+  - `path`: relative to it.
+- `safe(claudeDir, path)`: `InstallManifest.isShippedPath(path)` and `linkFree`.
+  - `claudeDir`: the project's `.claude` folder.
+  - `path`: relative to it.
 - `read(claudeDir, path)`: the project's file, or `null` when it is missing.
   - `claudeDir`: the project's `.claude` folder.
   - `path`: relative to it.
 - `build(claudeDir, sources, manifest)`: one entry per shipped file, then one per manifest
-  file no longer shipped that still exists.
+  file no longer shipped that still exists; any path that is not `safe` is `blocked`.
   - `claudeDir`: the project's `.claude` folder.
   - `sources`: from `sources`.
   - `manifest`: the previous install's manifest.
@@ -68,14 +78,20 @@ their hash (both `null` for `remove` and `orphan`). `Action` is one of the table
   - `claudeDir`: the project's `.claude` folder, never removed.
   - `path`: a file just deleted.
 - `apply(claudeDir, entries, choices, base)`: writes, deletes and records as the table says,
-  and returns the new manifest and what was done.
+  and returns the new manifest and what was done. It checks `safe` again before every write and
+  removal and leaves a failing entry in `blocked`.
   - `claudeDir`: the project's `.claude` folder.
   - `entries`: from `build`.
   - `choices`: from `InstallPrompt.resolve`; a conflict with no choice is left.
   - `base`: the version and stacks to record.
 
+## Security
+
+Never writes or deletes outside `.claude/`: every path must be a shipped path and reach its file
+without passing a symlink, checked when the plan is built and again when it is applied.
+
 ## Tests
 
 `install-plan.test.mjs`: the source list; a first install; update, keep, remove and orphan on a
 reinstall; a declined file kept until the shipped version changes; an overwrite; empty folders
-pruned; counts.
+pruned; a symlinked `skills/` folder left untouched; a `../` removal refused; counts.

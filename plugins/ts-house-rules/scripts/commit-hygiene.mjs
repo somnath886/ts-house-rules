@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process"
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, readFileSync, realpathSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -20,6 +20,8 @@ export class CommitHygiene {
   static VALUE_FLAGS = new Set(["m", "F", "C", "c", "t"])
 
   static ATTACHED_FLAGS = new Set(["u", "S"])
+
+  static GIT_SAFETY = ["--no-pager", "-c", "core.fsmonitor=false"]
 
   static stripHeredocs(command) {
     const lines = command.split("\n")
@@ -178,9 +180,10 @@ export class CommitHygiene {
 
   static runGit(args, cwd) {
     try {
-      return execFileSync("git", args, {
+      return execFileSync("git", [...CommitHygiene.GIT_SAFETY, ...args], {
         cwd,
         encoding: "utf8",
+        env: { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" },
         stdio: ["ignore", "pipe", "ignore"],
         timeout: 10000,
         maxBuffer: 32 * 1024 * 1024,
@@ -269,20 +272,40 @@ export class CommitHygiene {
     return globs
   }
 
-  static stagedFindings(cwd, includeTracked) {
+  static realpath(dir) {
+    try {
+      return realpathSync(dir)
+    } catch {
+      return null
+    }
+  }
+
+  static toplevel(cwd) {
     const root = CommitHygiene.runGit(["rev-parse", "--show-toplevel"], cwd)
-    if (root === null) return null
-    const top = root.trim()
-    const staged = CommitHygiene.nameList(
-      CommitHygiene.runGit(["diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR"], top),
-    )
-    const tracked = includeTracked
-      ? CommitHygiene.nameList(
-          CommitHygiene.runGit(["diff", "--name-only", "-z", "--diff-filter=ACMR"], top),
-        )
-      : []
+    return root === null ? null : CommitHygiene.realpath(root.trim())
+  }
+
+  static stagedNames(top) {
+    const head = CommitHygiene.runGit(["rev-parse", "--verify", "-q", "HEAD"], top)
+    const args =
+      head === null
+        ? ["ls-files", "-z"]
+        : ["diff-index", "--cached", "--name-only", "-z", "--diff-filter=ACMR", "HEAD"]
+    return CommitHygiene.nameList(CommitHygiene.runGit(args, top))
+  }
+
+  static stagedFindings(cwd, includeTracked, projectTop = null) {
+    const top = CommitHygiene.toplevel(cwd)
+    if (top === null) return null
+    const staged = CommitHygiene.stagedNames(top)
+    const tracked =
+      includeTracked && projectTop !== null && top === projectTop
+        ? CommitHygiene.nameList(
+            CommitHygiene.runGit(["diff", "--name-only", "-z", "--diff-filter=ACMR"], top),
+          )
+        : []
     const files = [...new Set([...staged, ...tracked])]
-    const readStaged = (file) => CommitHygiene.runGit(["show", `:${file}`], top)
+    const readStaged = (file) => CommitHygiene.runGit(["cat-file", "blob", `:${file}`], top)
     const secrets = []
     const data = []
     const globs = CommitHygiene.blockedGlobs(top).map((glob) => ({
@@ -326,8 +349,13 @@ export class CommitHygiene {
     return lines.join("\n")
   }
 
-  static check(command, startCwd) {
+  static check(command, startCwd, projectDir = startCwd) {
     let cwd = startCwd
+    let projectTop
+    const ownTop = () => {
+      if (projectTop === undefined) projectTop = CommitHygiene.toplevel(projectDir)
+      return projectTop
+    }
     for (const segment of CommitHygiene.splitSegments(command)) {
       const tokens = CommitHygiene.tokenize(segment)
       if (tokens[0] === "cd" || tokens[0] === "pushd") {
@@ -343,7 +371,8 @@ export class CommitHygiene {
         return { deny: true, reason: CommitHygiene.addMessage() }
       }
       if (git.sub === "commit") {
-        const findings = CommitHygiene.stagedFindings(dir, CommitHygiene.commitsAll(git.args))
+        const all = CommitHygiene.commitsAll(git.args)
+        const findings = CommitHygiene.stagedFindings(dir, all, all ? ownTop() : null)
         if (findings !== null && (findings.secrets.length > 0 || findings.data.length > 0)) {
           return { deny: true, reason: CommitHygiene.commitMessage(findings) }
         }
@@ -365,7 +394,8 @@ export class CommitHygiene {
     const command = input.tool_input?.command
     if (typeof command !== "string" || !/\bgit\b/.test(command)) return { deny: false }
     const cwd = typeof input.cwd === "string" && input.cwd.length > 0 ? input.cwd : fallbackCwd
-    return CommitHygiene.check(command, cwd)
+    const project = process.env.CLAUDE_PROJECT_DIR
+    return CommitHygiene.check(command, cwd, project && project.length > 0 ? project : cwd)
   }
 
   static async main() {
@@ -383,8 +413,14 @@ export class CommitHygiene {
     }
     process.exit(0)
   }
+
+  static isEntry(argv1, moduleUrl) {
+    if (!argv1) return false
+    const script = CommitHygiene.realpath(path.resolve(argv1))
+    return script !== null && script === CommitHygiene.realpath(fileURLToPath(moduleUrl))
+  }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (CommitHygiene.isEntry(process.argv[1], import.meta.url)) {
   await CommitHygiene.main()
 }

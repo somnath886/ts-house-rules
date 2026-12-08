@@ -53,6 +53,39 @@ afterEach(() => {
   rmSync(project, { recursive: true, force: true })
 })
 
+describe("InstallCli manifest safety", () => {
+  it("never deletes a file outside .claude named by a tampered manifest", async () => {
+    const outside = mkdtempSync(join(tmpdir(), "install-cli-victim-"))
+    try {
+      const victim = join(outside, "victim.txt")
+      writeFileSync(victim, "precious")
+      put(project, "CLAUDE.md", "mine")
+      const rel = join("..", "..", outside.slice(1), "victim.txt").split("\\").join("/")
+      put(
+        project,
+        `.claude/${InstallManifest.FILE}`,
+        JSON.stringify({
+          version: "0.2.0",
+          stacks: [],
+          files: {
+            [rel]: InstallManifest.hash("precious"),
+            "../CLAUDE.md": InstallManifest.hash("mine"),
+          },
+          kept: {},
+        }),
+      )
+      expect(await run(["install", "--stacks", ""])).toBe(0)
+      expect(readFileSync(victim, "utf8")).toBe("precious")
+      expect(readFileSync(join(project, "CLAUDE.md"), "utf8")).toBe("mine")
+      expect(lines.filter((line) => line.includes("ignored"))).toHaveLength(2)
+      const written = InstallManifest.read(join(project, ".claude"))
+      expect(Object.keys(written.files).some((path) => path.includes(".."))).toBe(false)
+    } finally {
+      rmSync(outside, { recursive: true, force: true })
+    }
+  })
+})
+
 describe("InstallCli.parse", () => {
   it("reads the optional install command, switches and values", () => {
     expect(InstallCli.parse(["install", "--stacks", "next", "--keep", "--dry-run"])).toEqual({

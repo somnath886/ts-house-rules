@@ -3,9 +3,8 @@
 Layer: `@ts-house-rules/docs-check` `src/` (Node only, framework-free). Reads a doc's Markdown
 the way the format rules (`docs-format.mjs`) need it: level-two sections outside fenced code,
 each section's code blocks, prose and backtick spans, the region of a class member's bullet,
-and the consts a `## Constants` block declares. Line based, no Markdown library. Ported from the
-oi-frontend-toolkit docs check; the accepted code-block languages became a parameter
-(`docs.languages` in the house config).
+and the consts a `## Constants` block declares. Line based, no Markdown library. The accepted
+code-block languages are a parameter (`docs.languages` in the house config).
 
 ## `DocsSections`
 

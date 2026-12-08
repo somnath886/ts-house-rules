@@ -3,9 +3,8 @@
 Layer: `eslint-plugin-ts-house-rules`, Node only. The only comments allowed
 in the code roots are two suppression directives, and only when the sibling
 `.md` lists them under `## Suppressions`. This class parses both sides; the
-`no-comments` rule and the repo check share it. Ported from
-oi-frontend-toolkit `eslint-rules/conventions/suppressions.mjs`, with the
-locked prefix made an option.
+`no-comments` rule and the repo check share it. The locked prefix is an
+option.
 
 ## `HouseSuppressions`
 

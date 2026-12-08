@@ -5,8 +5,8 @@ the house doc format (H1 file name, `Layer:` paragraph, one `## Constants` block
 section per export with a description, a declaration code block and its parameters) that
 `house-docs-check` enforces on every doc with a source. Barrels (`docs.barrels`, `index` by
 default) only list modules and are skipped. An export with no section at all is left to
-`DocsExports.uncovered`; a re-export is never judged here. Ported from the oi-frontend-toolkit
-docs check; the barrel names and code-block languages became options.
+`DocsExports.uncovered`; a re-export is never judged here. The barrel names and code-block
+languages are options.
 
 ## `DocsFormat`
 
