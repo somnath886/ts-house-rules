@@ -10,6 +10,7 @@ import { InstallPlan } from "./install-plan.mjs"
 import { InstallPrompt } from "./install-prompt.mjs"
 import { InstallSettings } from "./install-settings.mjs"
 import { InstallStacks } from "./install-stacks.mjs"
+import { InstallToolIgnores } from "./install-tool-ignores.mjs"
 
 export class InstallCli {
   static NAME = "ts-house-rules"
@@ -143,6 +144,12 @@ export class InstallCli {
     for (const line of InstallGitignore.advice(ignored)) log(line)
   }
 
+  static reportTools(advice, log) {
+    if (advice.length === 0) return
+    log("ESLint or Prettier would check the installed hook and skills; add these ignores:")
+    for (const line of advice) log(`  ${line}`)
+  }
+
   static async install(options, io) {
     const root = resolve(io.cwd, options.dir ?? ".")
     if (!existsSync(root)) throw new Error(`no such folder: ${root}`)
@@ -162,6 +169,8 @@ export class InstallCli {
     InstallCli.report(entries, settings, io.log)
     const ignored = InstallCli.gitignored(root, entries)
     InstallCli.reportIgnored(ignored, io.log)
+    const tools = InstallToolIgnores.advice(root)
+    InstallCli.reportTools(tools, io.log)
     if (options.dryRun) {
       io.log("dry run: nothing written")
       return 0
@@ -202,9 +211,13 @@ export class InstallCli {
           JSON.stringify({ hooks: { PreToolUse: [InstallSettings.entry()] } }),
       )
     }
+    const fixes = [
+      ...(ignored.length > 0 ? [".gitignore"] : []),
+      ...(tools.length > 0 ? ["the lint and format ignores"] : []),
+    ]
     const commit =
-      ignored.length > 0
-        ? "Next: fix .gitignore as shown above, then commit .claude/"
+      fixes.length > 0
+        ? `Next: fix ${fixes.join(" and ")} as shown above, then commit .claude/`
         : "Next: commit .claude/"
     io.log(
       `${commit} (including ts-house-rules.json), start a new Claude Code ` +

@@ -87,6 +87,38 @@ describe("InstallCli gitignore check", () => {
   })
 })
 
+describe("InstallCli lint and format ignores", () => {
+  it("asks for ESLint and Prettier ignores of .claude when they are missing", async () => {
+    put(
+      project,
+      "package.json",
+      JSON.stringify({ devDependencies: { next: "16.0.0", prettier: "3" } }),
+    )
+    put(project, "eslint.config.mjs", "export default []\n")
+    expect(await run(["install", "--stacks", "", "--dry-run"])).toBe(0)
+    expect(lines).toContain(
+      '  eslint.config.mjs: add ".claude/**" to its ignores, for example globalIgnores([".claude/**"])',
+    )
+    expect(lines).toContain("  .prettierignore: add the line .claude/")
+    expect(await run(["install", "--stacks", ""])).toBe(0)
+    expect(lines.at(-1)).toMatch(/^Next: fix the lint and format ignores as shown above/)
+    expect(readFileSync(join(project, "eslint.config.mjs"), "utf8")).toBe("export default []\n")
+    expect(existsSync(join(project, ".prettierignore"))).toBe(false)
+  })
+  it("says nothing once both ignore .claude", async () => {
+    put(
+      project,
+      "package.json",
+      JSON.stringify({ devDependencies: { next: "16.0.0", prettier: "3" } }),
+    )
+    put(project, "eslint.config.mjs", 'export default [{ ignores: [".claude/**"] }]\n')
+    put(project, ".prettierignore", ".claude/\n")
+    expect(await run(["install", "--stacks", ""])).toBe(0)
+    expect(lines.some((line) => line.includes("add these ignores"))).toBe(false)
+    expect(lines.at(-1)).toMatch(/^Next: commit \.claude\//)
+  })
+})
+
 describe("InstallCli manifest safety", () => {
   it("never deletes a file outside .claude named by a tampered manifest", async () => {
     const outside = mkdtempSync(join(tmpdir(), "install-cli-victim-"))

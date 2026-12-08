@@ -6,7 +6,7 @@ can tell a file the project changed from one it never touched.
 
 ```json
 {
-  "version": "0.3.4",
+  "version": "0.3.5",
   "stacks": ["next", "shadcn"],
   "files": { "rules/house-core.md": "<sha256 of what was written>" },
   "kept": { "skills/new-component/SKILL.md": "<sha256 of the shipped file the user declined>" }

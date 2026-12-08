@@ -98,6 +98,14 @@ exact export and option names; they win over this skill.
    `import house from "eslint-plugin-ts-house-rules"`. If the file exists,
    show the change and ask. If the project still uses `.eslintrc*`, stop
    and ask; migrating to flat config is its own change.
+   Also make ESLint and Prettier skip `.claude/` when the installer
+   reported them missing (`globalIgnores([".claude/**"])` in the flat
+   config, `.claude/` in `.prettierignore`); show each change and ask.
+   Without them, the project's naming rules fail on the installed hook,
+   a lint-staged `eslint --fix` aborts the commit, and Prettier rewrites
+   installed files so the next install reports them as conflicts. ESLint
+   only warns about an ignored file passed by name, so if lint-staged runs
+   it with `--max-warnings 0`, add `--no-warn-ignored` there too.
 3. `house.config.mjs` at the root:
 
    ```js
