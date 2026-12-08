@@ -225,6 +225,40 @@ describe("InstallPlan.build and apply", () => {
     expect(readFileSync(victim, "utf8")).toBe("mine")
   })
 
+  it("compares through normalize and backs up updates when asked", () => {
+    const options = { normalize: (text) => text.replace(/\s+/g, ""), backupUpdates: true }
+    const first = InstallPlan.build(
+      claude,
+      InstallPlan.sources(source, []),
+      InstallManifest.empty(),
+      options,
+    )
+    const { manifest } = InstallPlan.apply(
+      claude,
+      first,
+      new Map(),
+      { version: "1", stacks: [] },
+      options,
+    )
+    put(claude, "rules/house-core.md", " core \n")
+    const again = InstallPlan.build(claude, InstallPlan.sources(source, []), manifest, options)
+    expect(actions(again)["rules/house-core.md"]).toBe("same")
+    put(source, "rules/house-core.md", "core v2")
+    const next = InstallPlan.build(claude, InstallPlan.sources(source, []), manifest, options)
+    expect(actions(next)["rules/house-core.md"]).toBe("update")
+    const { done } = InstallPlan.apply(
+      claude,
+      next,
+      new Map(),
+      { version: "2", stacks: [] },
+      options,
+    )
+    expect(done.backedUp).toEqual(["rules/house-core.md"])
+    expect(readFileSync(join(claude, InstallPlan.backupPath("rules/house-core.md")), "utf8")).toBe(
+      " core \n",
+    )
+  })
+
   it("counts actions", () => {
     expect(
       InstallPlan.count([{ action: "create" }, { action: "create" }, { action: "same" }]),

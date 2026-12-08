@@ -23,7 +23,11 @@ in `.claude/ts-house-rules.json`. The rule files are `house-core.md`,
 `house-vite.md`, `house-shadcn.md`, `house-library.md`. The hook is
 opt-out: ask whether the user wants it, and pass `--no-hook` if not (a
 hook removed from `settings.json` later stays removed; `--hook` adds it
-back).
+back). Offer the optional source kits too: `--with result` (the
+`Result` type) or `--with api-client` (the browser API client, which
+includes `result`); in a workspace they need `--kits-dir <app or
+package>`. Copy them only with the user's yes, and only when the project
+has no `Result` or base API service of its own.
 
 ## 1. Detect the stacks
 

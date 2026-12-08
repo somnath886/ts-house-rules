@@ -38,12 +38,15 @@ matters is done by the API it calls.
 
 ## 2. API clients
 
-- `<Area>ApiService` in `src/client/api/<area>.ts` extends the base service
-  (`src/client/api/base.ts`) and has one method per endpoint. Each method
-  sends the request and parses the response with the contract's success and
-  error schemas, returning a `SchemaResult` (the parsed value, the parsed
-  error, or a fixed default error). It never throws on HTTP or parse
-  failure, and never surfaces the server's raw text.
+- `<Area>ApiService` in `src/client/api/<area>.ts` extends `BaseApiService`
+  (`src/client/api/base.ts`, the `api-client` kit) and has one method per
+  endpoint. Each method describes the call and how to read the answer
+  (`this.send(request, ApiReader.envelope(Data, Errors))`, or `json`,
+  `text`, `binary`), returning an `AsyncResult` of the parsed value or an
+  `ApiFailure`. It never throws or rejects on HTTP or parse failure, and
+  never surfaces the server's raw text. `Result` lives in
+  `src/shared/result.ts` (the `result` kit); install both with
+  `npx github:somnath886/ts-house-rules#<tag> install --with api-client`.
 - Requests carry user values in POST bodies, never query strings
   (security §2).
 - Dev-only proxying (`server.proxy` in `vite.config.ts`) forwards to the API

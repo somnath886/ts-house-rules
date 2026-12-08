@@ -1,6 +1,6 @@
 {
   "name": "ts-house-rules",
-  "version": "0.3.8",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.34.5",
@@ -9,13 +9,13 @@
   },
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p packages/kits/tsconfig.json",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "validate:plugin": "claude plugin validate ./plugins/ts-house-rules && claude plugin validate .",
     "test:plugin": "node --test plugins/ts-house-rules/scripts/*.test.mjs",
-    "docs:check": "node packages/docs-check/src/cli.mjs --root packages/docs-check && node packages/docs-check/src/cli.mjs --root packages/eslint-plugin-ts-house-rules && node packages/docs-check/src/cli.mjs --root plugins/ts-house-rules/scripts && node packages/docs-check/src/cli.mjs --root packages/installer",
-    "lint": "(cd packages/eslint-plugin-ts-house-rules && eslint . && node bin/house-repo-check.mjs) && (cd packages/installer && eslint . && node ../eslint-plugin-ts-house-rules/bin/house-repo-check.mjs)",
+    "docs:check": "node packages/docs-check/src/cli.mjs --root packages/docs-check && node packages/docs-check/src/cli.mjs --root packages/eslint-plugin-ts-house-rules && node packages/docs-check/src/cli.mjs --root plugins/ts-house-rules/scripts && node packages/docs-check/src/cli.mjs --root packages/installer && node packages/docs-check/src/cli.mjs --root packages/kits",
+    "lint": "(cd packages/eslint-plugin-ts-house-rules && eslint . && node bin/house-repo-check.mjs) && (cd packages/installer && eslint . && node ../eslint-plugin-ts-house-rules/bin/house-repo-check.mjs) && (cd packages/kits && eslint . && node ../eslint-plugin-ts-house-rules/bin/house-repo-check.mjs)",
     "check": "pnpm format:check && pnpm test && pnpm test:plugin && pnpm lint && pnpm docs:check && pnpm validate:plugin"
   },
   "devDependencies": {

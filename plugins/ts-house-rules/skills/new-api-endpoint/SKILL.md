@@ -1,6 +1,6 @@
 ---
 name: new-api-endpoint
-description: Add an API endpoint with a zod contract end to end. Next App Router — contract in lib/shared/api/<area>.ts, route handler in app/api/<area>/<name>/route.ts (auth first, body safeParse, fixed error codes, ApiResponse envelope), client method on <Area>ApiService in lib/client/api/<area>.ts returning a SchemaResult, and tests. Vite + React — contract in src/client/contracts/ beside the client in src/client/api/. Values in POST bodies, never query strings; upstream text never relayed. Use when the user asks to add or change an API route, endpoint, server call, API client method or request/response schema. If the project has its own skill for the same task, use that one instead.
+description: Add an API endpoint with a zod contract end to end. Next App Router — contract in lib/shared/api/<area>.ts, route handler in app/api/<area>/<name>/route.ts (auth first, body safeParse, fixed error codes, ApiResponse envelope), client method on <Area>ApiService (the api-client kit) in lib/client/api/<area>.ts returning an AsyncResult that never rejects, and tests. Vite + React — contract in src/client/contracts/ beside the client in src/client/api/. Values in POST bodies, never query strings; upstream text never relayed. Use when the user asks to add or change an API route, endpoint, server call, API client method or request/response schema. If the project has its own skill for the same task, use that one instead.
 argument-hint: "<area> <name> [GET|POST|PUT|PATCH|DELETE]"
 ---
 
@@ -40,6 +40,8 @@ userId, minRole)`"), and existing routes and server actions show it.
   and the existing `<area>` contract and service. Read one existing endpoint
   end to end and match it.
 - Only when a piece is missing, create it (see Plumbing) and tell the user.
+  `Result` and the client side come from the ts-house-rules kits; ask
+  before installing them.
 - Choose the method: anything carrying a user value is `POST` (or `PUT`,
   `PATCH`, `DELETE` with a body). `GET` only for requests with no
   user-supplied value, or opaque non-sensitive ids (security §2).
@@ -138,25 +140,45 @@ details on the server only (security §1).
 Next: `lib/client/api/<area>.ts`. Vite: `src/client/api/<area>.ts`.
 
 ```ts
+import { ApiReader } from "@/lib/client/api/api-reader"
 import { BaseApiService } from "@/lib/client/api/base"
 import { NotesContract, type CreateNoteInput } from "@/lib/shared/api/notes"
 
 export class NotesApiService extends BaseApiService {
-  async create(input: CreateNoteInput) {
-    return this.handleRequest(
-      () => this.http.post("/api/notes/create", input),
-      NotesContract.NOTE,
-      NotesContract.ERROR,
-      NotesContract.DEFAULT_ERROR,
+  create(input: CreateNoteInput) {
+    return this.send(
+      { method: "POST", url: "/api/notes/create", body: input },
+      ApiReader.envelope(NotesContract.NOTE, NotesContract.ERROR),
     )
   }
 }
 ```
 
-`handleRequest(request, successSchema, errorSchema, defaultError)` returns a
-`SchemaResult`: the parsed data, the parsed error, or `defaultError` when
-the body matches neither or the request fails. It never throws. Callers
-branch on `result.isOk()` and show `NotesContract.MESSAGES[error.code]`.
+A method describes the call (`ApiRequest`: method, url, a body for every
+user value, never a query string) and how to read the answer
+(`ApiReader.envelope`, `json`, `text` or `binary`). It returns an
+`AsyncResult<Note, ApiFailure<NotesError>>` and never throws or rejects. An
+error is an `ApiFailure`: `rejected` (with the parsed `detail`, here the
+error code), `invalid`, `timeout`, `network`, `aborted` or `unexpected`;
+the caller picks the words:
+
+```ts
+const created = await notesApi.create(input)
+created.match({
+  ok: (note) => show(note),
+  error: (failure) =>
+    toast(
+      NotesContract.MESSAGES[
+        failure.kind === "rejected" ? (failure.detail?.code ?? "unavailable") : "unavailable"
+      ],
+    ),
+})
+```
+
+`this.envelope(request, NotesContract.NOTE)` is the shortcut when the route
+answers with fixed sentences instead of codes: its error is that sentence or
+`ApiFailures.DEFAULT_MESSAGE`. The server's raw text never reaches the user
+either way: an error body is read only through the call's error schema.
 
 In Vite there is no route handler: the endpoint lives in another service,
 which must do every auth and validation check itself (client code is never
@@ -174,9 +196,11 @@ responses, and note in the contract's `.md` which service owns it.
   an upstream failure returning an HTML error page with a planted marker
   string answers the fixed code and the response body does not contain the
   marker.
-- **Client** (stub the HTTP layer): an ok envelope parses; an error envelope
-  gives its code; garbage, a network error and an HTML body give
-  `DEFAULT_ERROR`.
+- **Client** (`new NotesApiService(new FakeApiTransport(...))`, never the
+  network): an ok envelope parses; an error envelope gives its code as
+  `rejected`; garbage and an HTML error page give `invalid` or `rejected`
+  without a detail; a timeout and a network failure give their kinds; the
+  request carries the body and no query string.
 
 ## 5. Docs and checks
 
@@ -191,16 +215,20 @@ method, path, input, success shape and error codes.
 Only when the project has none of these under any name, and its rules name
 no other pattern. Never beside an existing auth or access layer.
 
-- `Result<T, E>`: `isOk()`, `isError()`, `unwrap()`, `unwrapError()`, with
-  static `ok(data)` and `error(error)`.
-- `SchemaResult`: builds a `Result` from an unknown envelope
-  `{ isOk: true, data } | { isOk: false, error }` with the two schemas and a
-  default error.
-- `ApiResponse` (server): `ok(data, status = 200)` and
-  `error(error, status)` returning the envelope as JSON.
+- **`Result`, `AsyncResult`, `SchemaResult`** and the whole client side
+  (`BaseApiService`, `ApiReader`, `ApiFailure`, `ApiTransport`,
+  `FetchApiTransport`, `FakeApiTransport` for tests) are the ts-house-rules
+  kits. Install them instead of writing them, with the user's yes:
+  `npx github:somnath886/ts-house-rules#<tag> install --with api-client`
+  (add `--kits-dir <app or package>` in a workspace). They land in
+  `lib/shared/result.ts` and `lib/client/api/` (Next), `src/shared/` and
+  `src/client/api/` (Vite), or a package's `src/` (library), each with its
+  `.md` and test, and later installs keep them up to date.
+- `ApiResponse` (server): `ok(data, status = 200)` and `error(error, status)`
+  returning the envelope as JSON; with the `result` kit it is
+  `Response.json(Result.ok(data), { status })`, since a `Result` serializes
+  to the envelope.
 - `RouteAuth` (server): `requireUser()` returns a `Result` whose error is
   the ready 401 response (503 when the auth provider is unreachable).
-- `BaseApiService` (client): holds the HTTP instance (`this.http`, same
-  origin, credentials included) and `handleRequest`.
 
-Each is a class in its layer with its `.md` and test.
+The server pieces are classes in their layer with their `.md` and test.

@@ -11,13 +11,17 @@ export class InstallManifest {
     /^skills\/[a-z0-9-]+(?:\/[A-Za-z0-9_.-]+)+$/,
   ]
 
-  static isShippedPath(path) {
-    if (typeof path !== "string" || path.includes("\\")) return false
+  static isRelativePath(path) {
+    if (typeof path !== "string" || path.length === 0 || path.includes("\\")) return false
     const segments = path.split("/")
-    if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) {
-      return false
-    }
-    return InstallManifest.SHIPPED.some((pattern) => pattern.test(path))
+    return !segments.some((segment) => segment === "" || segment === "." || segment === "..")
+  }
+
+  static isShippedPath(path) {
+    return (
+      InstallManifest.isRelativePath(path) &&
+      InstallManifest.SHIPPED.some((pattern) => pattern.test(path))
+    )
   }
 
   static hash(text) {
@@ -25,7 +29,18 @@ export class InstallManifest {
   }
 
   static empty() {
-    return { version: null, stacks: null, hook: null, files: {}, kept: {}, ignored: [] }
+    return {
+      version: null,
+      stacks: null,
+      hook: null,
+      kits: null,
+      kitsDir: null,
+      files: {},
+      kept: {},
+      kitFiles: {},
+      kitKept: {},
+      ignored: [],
+    }
   }
 
   static read(claudeDir) {
@@ -41,21 +56,26 @@ export class InstallManifest {
       throw new Error(`${InstallManifest.FILE} is not an object; fix or delete it and rerun`)
     }
     const ignored = []
-    const map = (value) => {
+    const map = (value, accept = (path) => InstallManifest.isShippedPath(path)) => {
       if (value === null || typeof value !== "object" || Array.isArray(value)) return {}
       const kept = {}
       for (const [path, hash] of Object.entries(value)) {
-        if (InstallManifest.isShippedPath(path) && typeof hash === "string") kept[path] = hash
+        if (accept(path) && typeof hash === "string") kept[path] = hash
         else ignored.push(path)
       }
       return kept
     }
+    const relative = (path) => InstallManifest.isRelativePath(path)
     return {
       version: typeof data.version === "string" ? data.version : null,
       stacks: Array.isArray(data.stacks) ? data.stacks.filter((s) => typeof s === "string") : null,
       hook: typeof data.hook === "boolean" ? data.hook : null,
+      kits: Array.isArray(data.kits) ? data.kits.filter((k) => typeof k === "string") : null,
+      kitsDir: typeof data.kitsDir === "string" ? data.kitsDir : null,
       files: map(data.files),
       kept: map(data.kept),
+      kitFiles: map(data.kitFiles, relative),
+      kitKept: map(data.kitKept, relative),
       ignored,
     }
   }
@@ -69,8 +89,12 @@ export class InstallManifest {
       version: manifest.version,
       stacks: manifest.stacks,
       hook: manifest.hook ?? null,
+      kits: manifest.kits ?? null,
+      kitsDir: manifest.kitsDir ?? null,
       files: InstallManifest.sorted(manifest.files),
       kept: InstallManifest.sorted(manifest.kept),
+      kitFiles: InstallManifest.sorted(manifest.kitFiles ?? {}),
+      kitKept: InstallManifest.sorted(manifest.kitKept ?? {}),
     }
     return `${JSON.stringify(data, null, 2)}\n`
   }

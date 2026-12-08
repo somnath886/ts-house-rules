@@ -27,18 +27,26 @@ class InstallPlan {
   static posix(file: string): string
   static sources(sourceDir: string, stacks: string[]): Map<string, string>
   static linkFree(claudeDir: string, path: string): boolean
-  static safe(claudeDir: string, path: string): boolean
+  static DEFAULTS: PlanOptions
+  static options(options: Partial<PlanOptions>): PlanOptions
+  static safe(claudeDir: string, path: string, allowed?: (path: string) => boolean): boolean
   static read(claudeDir: string, path: string): string | null
-  static build(claudeDir: string, sources: Map<string, string>, manifest: Manifest): Entry[]
+  static build(
+    claudeDir: string,
+    sources: Map<string, string>,
+    manifest: Manifest,
+    options?: Partial<PlanOptions>,
+  ): Entry[]
   static count(entries: { action: Action }[]): Partial<Record<Action, number>>
   static pruneEmpty(claudeDir: string, path: string): void
-  static backupPath(path: string): string
-  static backup(claudeDir: string, path: string): boolean
+  static backupPath(path: string, prefix?: string): string
+  static backup(claudeDir: string, path: string, options?: BackupOptions): boolean
   static apply(
     claudeDir: string,
     entries: Entry[],
     choices: Map<string, "overwrite" | "skip">,
     base: { version: string; stacks: string[] },
+    options?: Partial<PlanOptions> & BackupOptions,
   ): { manifest: Manifest; done: Done }
 }
 ```
@@ -65,37 +73,57 @@ their hash (both `null` for `remove` and `orphan`). `Action` is one of the table
   `path` is a symlink, so a write or a removal cannot land outside `.claude/`.
   - `claudeDir`: the project's `.claude` folder.
   - `path`: relative to it.
-- `safe(claudeDir, path)`: `InstallManifest.isShippedPath(path)` and `linkFree`.
-  - `claudeDir`: the project's `.claude` folder.
+- `DEFAULTS`: the `.claude/` plan: `allowed` is `InstallManifest.isShippedPath`, `removes` is
+  `true`, `normalize` is the identity and `backupUpdates` is `false`.
+- `options(options)`: `DEFAULTS` with `options` laid over them.
+  - `options`: `{ allowed, removes, normalize, backupUpdates }`, all optional. The kits plan
+    passes `allowed` = the paths the kits can be copied to; `removes: false`, so a dropped kit's
+    files are never deleted (project code imports them); `normalize` =
+    `InstallKits.normalize`, so a file the project's formatter only reformatted counts as
+    unchanged (hashes in the manifest are of the normalized text); and `backupUpdates: true`,
+    so an update keeps the project's copy too.
+- `safe(claudeDir, path, allowed)`: `allowed(path)` and `linkFree`.
+  - `claudeDir`: the folder the paths are relative to (`.claude/`, or the project root for kits).
   - `path`: relative to it.
+  - `allowed`: the path check; `InstallManifest.isShippedPath` by default.
 - `read(claudeDir, path)`: the project's file, or `null` when it is missing.
   - `claudeDir`: the project's `.claude` folder.
   - `path`: relative to it.
-- `build(claudeDir, sources, manifest)`: one entry per shipped file, then one per manifest
-  file no longer shipped that still exists; any path that is not `safe` is `blocked`.
-  - `claudeDir`: the project's `.claude` folder.
-  - `sources`: from `sources`.
-  - `manifest`: the previous install's manifest.
+- `build(claudeDir, sources, manifest, options)`: one entry per shipped file, then one per
+  manifest file no longer shipped that still exists; any path that is not `safe` is `blocked`.
+  With `removes: false` an unchanged file that is no longer shipped is an `orphan`, not a
+  `remove`. Files are compared through `normalize`: one that differs from the shipped text only
+  in what `normalize` drops is `same` and is not rewritten.
+  - `claudeDir`: the base folder (`.claude/`, or the project root for kits).
+  - `sources`: from `sources`, or `InstallKits.sources`.
+  - `manifest`: the previous install's `files` and `kept` (or `kitFiles` and `kitKept`).
+  - `options`: as for `options`.
 - `count(entries)`: how many entries have each action.
   - `entries`: from `build`.
 - `pruneEmpty(claudeDir, path)`: removes the folders above `path` that are now empty, stopping
   at `claudeDir`.
   - `claudeDir`: the project's `.claude` folder, never removed.
   - `path`: a file just deleted.
-- `backupPath(path)`: where `path`'s backup goes, relative to `.claude/`.
+- `backupPath(path, prefix)`: where `path`'s backup goes, relative to the backup root.
   - `path`: a shipped path.
-- `backup(claudeDir, path)`: copies the project's file at `path` to `backupPath(path)`, replacing
-  an older backup; `false`, with nothing written, when a folder on the backup path is a symlink.
-  - `claudeDir`: the project's `.claude` folder.
+  - `prefix`: put before `path` (`kits/` for kit files); empty by default.
+- `backup(claudeDir, path, options)`: copies the file at `path` to `backupPath(path, prefix)`
+  under the backup root, replacing an older backup; `false`, with nothing written, when a folder
+  on the backup path is a symlink.
+  - `claudeDir`: the base folder of `path`.
   - `path`: a conflicting file about to be overwritten.
+  - `options`: `{ backupRoot, backupPrefix }`; the root defaults to `claudeDir` and the prefix to
+    empty. Kit files are backed up under `.claude/ts-house-rules-backup/kits/`.
 - `apply(claudeDir, entries, choices, base)`: writes, deletes and records as the table says,
   and returns the new manifest and what was done. It checks `safe` again before every write and
-  removal and leaves a failing entry in `blocked`. A conflict chosen for overwrite is backed up
-  first (`backedUp`); when the backup cannot be written the file is left and `blocked`.
+  removal and leaves a failing entry in `blocked`. A conflict chosen for overwrite, and with
+  `backupUpdates` an update, is backed up first (`backedUp`); when the backup cannot be written
+  the file is left and `blocked`.
   - `claudeDir`: the project's `.claude` folder.
   - `entries`: from `build`.
   - `choices`: from `InstallPrompt.resolve`; a conflict with no choice is left.
   - `base`: the version and stacks to record.
+  - `options`: the plan options and the backup options.
 
 ## Security
 
@@ -108,4 +136,4 @@ without passing a symlink, checked when the plan is built and again when it is a
 reinstall; a declined file kept until the shipped version changes; an overwrite; empty folders
 pruned; a symlinked `skills/` folder left untouched; a `../` removal refused; an overwrite backed
 up, nothing backed up on creates and updates, and an overwrite refused when the backup folder is
-a symlink; counts.
+a symlink; comparison through `normalize` with a backed-up update; counts.

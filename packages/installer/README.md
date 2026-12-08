@@ -5,7 +5,7 @@ project's own `.claude/` folder, and on later runs updates what it wrote without
 the project changed.
 
 ```sh
-npx github:somnath886/ts-house-rules install [--stacks next,shadcn] [--dry-run] [--keep | --overwrite] [--hook | --no-hook] [--dir <project>]
+npx github:somnath886/ts-house-rules install [--stacks next,shadcn] [--dry-run] [--keep | --overwrite] [--hook | --no-hook] [--with result,api-client] [--kits-dir <dir>] [--dir <project>]
 ```
 
 - Writes `.claude/rules/house-*.md`, `.claude/skills/*`, `.claude/hooks/commit-hygiene.mjs`,
@@ -17,6 +17,10 @@ npx github:somnath886/ts-house-rules install [--stacks next,shadcn] [--dry-run] 
   unless `--keep` or `--overwrite` is given. Nothing is written until every conflict has an
   answer. An overwritten file is first copied to `.claude/ts-house-rules-backup/<path>`.
 - A skipped file is remembered and not asked about again until the shipped version changes.
+- `--with result,api-client` also copies the opt-in source kits into the project's own source
+  (`lib/shared` and `lib/client/api` in Next, `src/shared` and `src/client/api` in Vite, `src/`
+  in a library; `--kits-dir <app or package>` in a workspace). The manifest records them, so
+  later installs update them like the rules; a dropped kit's files are left in place.
 - It installs only into a project root, a folder with a `package.json` or a `.git`; it refuses
   the home folder and the filesystem root.
 - The commit-hygiene hook is opt-out: `--no-hook` removes it from `.claude/settings.json`, and a

@@ -13,6 +13,7 @@ import { dirname, join, parse, resolve } from "node:path"
 import { createInterface } from "node:readline/promises"
 import { fileURLToPath } from "node:url"
 import { InstallGitignore } from "./install-gitignore.mjs"
+import { InstallKits } from "./install-kits.mjs"
 import { InstallManifest } from "./install-manifest.mjs"
 import { InstallPlan } from "./install-plan.mjs"
 import { InstallPrompt } from "./install-prompt.mjs"
@@ -25,17 +26,22 @@ export class InstallCli {
 
   static USAGE =
     "usage: ts-house-rules [install] [--stacks <list>] [--overwrite | --keep] [--hook | --no-hook] [--dry-run] " +
-    "[--dir <project>] [--source <plugin dir>]"
+    "[--with <kits>] [--kits-dir <dir>] [--dir <project>] [--source <plugin dir>]"
 
   static SOURCE = resolve(
     dirname(fileURLToPath(import.meta.url)),
     "../../../plugins/ts-house-rules",
   )
 
+  static KITS_SOURCE = resolve(dirname(fileURLToPath(import.meta.url)), "../../kits/src")
+
   static VALUES = new Map([
     ["--stacks", "stacks"],
     ["--dir", "dir"],
     ["--source", "source"],
+    ["--with", "with"],
+    ["--kits-dir", "kitsDir"],
+    ["--kits-source", "kitsSource"],
   ])
 
   static SWITCHES = new Map([
@@ -69,6 +75,9 @@ export class InstallCli {
       stacks: null,
       dir: null,
       source: null,
+      with: null,
+      kitsDir: null,
+      kitsSource: null,
     }
     const args = argv[0] === "install" ? argv.slice(1) : argv
     for (let i = 0; i < args.length; i += 1) {
@@ -99,7 +108,8 @@ export class InstallCli {
     const incoming = join(dir, entry.path.split("/").join("__"))
     writeFileSync(incoming, entry.text)
     try {
-      execFileSync("git", ["diff", "--no-index", "--", join(claudeDir, entry.path), incoming], {
+      const current = join(entry.base ?? claudeDir, entry.path)
+      execFileSync("git", ["diff", "--no-index", "--", current, incoming], {
         stdio: "inherit",
       })
     } catch (error) {
@@ -142,7 +152,7 @@ export class InstallCli {
   static report(entries, settings, log) {
     for (const entry of entries) {
       if (entry.action === "same") continue
-      log(`  ${InstallCli.LABELS[entry.action].padEnd(14)} .claude/${entry.path}`)
+      log(`  ${InstallCli.LABELS[entry.action].padEnd(14)} ${InstallCli.display(entry)}`)
     }
     if (settings.changed) {
       const label = settings.want === "remove" ? "hook removed" : "hook"
@@ -156,10 +166,83 @@ export class InstallCli {
     }
   }
 
+  static display(entry) {
+    return entry.display ?? `.claude/${entry.path}`
+  }
+
+  static kitPlan(root, options, previous, sourceDir) {
+    const kits =
+      options.with !== null
+        ? InstallKits.parse(options.with)
+        : InstallKits.withRequired(previous.kits ?? [])
+    const recorded = Object.keys(previous.kitFiles).length + Object.keys(previous.kitKept).length
+    if (kits.length === 0 && recorded === 0) {
+      return { kits, kitsDir: null, layout: null, entries: [], manifest: null, missing: [] }
+    }
+    if (kits.length > 0 && !existsSync(sourceDir)) {
+      throw new Error(`the kits are missing from this copy of ts-house-rules (${sourceDir})`)
+    }
+    const kitsDir =
+      options.kitsDir !== null
+        ? InstallKits.normalizeDir(options.kitsDir)
+        : (previous.kitsDir ?? "")
+    const layout = InstallKits.layout(root, kitsDir)
+    const allowed = existsSync(sourceDir) ? InstallKits.allowedPaths(sourceDir, layout) : new Set()
+    const pick = (map) =>
+      Object.fromEntries(Object.entries(map).filter(([path]) => allowed.has(path)))
+    const manifest = { files: pick(previous.kitFiles), kept: pick(previous.kitKept) }
+    const ignored = [...Object.keys(previous.kitFiles), ...Object.keys(previous.kitKept)].filter(
+      (path) => !allowed.has(path),
+    )
+    const sources =
+      kits.length > 0
+        ? InstallKits.sources(sourceDir, kits, layout, {
+            axios: InstallKits.usesAxios(root, layout),
+          })
+        : new Map()
+    const kitOptions = {
+      allowed: (path) => allowed.has(path),
+      removes: false,
+      normalize: (text) => InstallKits.normalize(text),
+      backupUpdates: true,
+    }
+    const entries = InstallPlan.build(root, sources, manifest, kitOptions).map((entry) => ({
+      ...entry,
+      display: entry.path,
+      base: root,
+    }))
+    return {
+      kits,
+      kitsDir: kits.length > 0 ? kitsDir : null,
+      layout,
+      entries,
+      manifest,
+      options: kitOptions,
+      ignored,
+      missing: InstallKits.missingDependencies(root, layout, kits),
+    }
+  }
+
+  static reportKits(plan, log) {
+    if (plan.layout === null) return
+    for (const path of plan.ignored) {
+      log(`  ${"ignored".padEnd(14)} kit file entry ${JSON.stringify(path)} (not a kit path here)`)
+    }
+    const names = plan.kits.length > 0 ? plan.kits.join(", ") : "none"
+    log(`kits: ${names} (${plan.layout.kind} layout: ${plan.layout.shared}, ${plan.layout.client})`)
+    for (const entry of plan.entries) {
+      if (entry.action === "same") continue
+      log(`  ${InstallCli.LABELS[entry.action].padEnd(14)} ${InstallCli.display(entry)}`)
+    }
+    if (plan.missing.length > 0) {
+      log(`the kits import ${plan.missing.join(", ")}: add it to the project's dependencies`)
+    }
+  }
+
   static gitignored(root, entries) {
     const paths = entries
       .filter((entry) => !["remove", "orphan", "blocked"].includes(entry.action))
-      .map((entry) => `.claude/${entry.path}`)
+      .map((entry) => InstallCli.display(entry))
     paths.push(`.claude/${InstallSettings.FILE}`, `.claude/${InstallManifest.FILE}`)
     return InstallGitignore.check(root, paths) ?? []
   }
@@ -173,6 +256,25 @@ export class InstallCli {
       )
     }
     for (const line of InstallGitignore.advice(ignored)) log(line)
+  }
+
+  static applyKits(root, claudeDir, plan, choices, manifest) {
+    manifest.kits = plan.kits.length > 0 ? plan.kits : null
+    manifest.kitsDir = plan.kitsDir
+    manifest.kitFiles = {}
+    manifest.kitKept = {}
+    const empty = { written: [], removed: [], skipped: [], orphaned: [], blocked: [], backedUp: [] }
+    if (plan.layout === null) return empty
+    const applied = InstallPlan.apply(
+      root,
+      plan.entries,
+      choices,
+      {},
+      { ...plan.options, backupRoot: claudeDir, backupPrefix: "kits/" },
+    )
+    manifest.kitFiles = applied.manifest.files
+    manifest.kitKept = applied.manifest.kept
+    return applied.done
   }
 
   static reportTools(advice, log) {
@@ -211,6 +313,9 @@ export class InstallCli {
     const stacks = await InstallCli.chooseStacks(options, previous, root, io)
     const version = InstallCli.version(source)
     const entries = InstallPlan.build(claudeDir, InstallPlan.sources(source, stacks), previous)
+    const kitsSource =
+      options.kitsSource === null ? InstallCli.KITS_SOURCE : resolve(io.cwd, options.kitsSource)
+    const kitPlan = InstallCli.kitPlan(root, options, previous, kitsSource)
     const settings = InstallCli.settingsPlan(claudeDir, options, previous)
     const fromVersion = previous.version === null ? "" : ` (installed: ${previous.version})`
     io.log(`ts-house-rules ${version} into ${claudeDir}${fromVersion}`)
@@ -219,7 +324,8 @@ export class InstallCli {
     }
     io.log(`stacks: ${["core", "security", ...stacks].join(", ")}`)
     InstallCli.report(entries, settings, io.log)
-    const ignored = InstallCli.gitignored(root, entries)
+    InstallCli.reportKits(kitPlan, io.log)
+    const ignored = InstallCli.gitignored(root, [...entries, ...kitPlan.entries])
     InstallCli.reportIgnored(ignored, io.log)
     const tools = InstallToolIgnores.advice(root)
     InstallCli.reportTools(tools, io.log)
@@ -227,7 +333,9 @@ export class InstallCli {
       io.log("dry run: nothing written")
       return 0
     }
-    const conflicts = entries.filter((entry) => entry.action === "conflict")
+    const conflicts = [...entries, ...kitPlan.entries].filter(
+      (entry) => entry.action === "conflict",
+    )
     const mode = options.overwrite ? "overwrite" : options.keep ? "keep" : null
     if (conflicts.length > 0 && mode === null && io.ask === null) {
       io.error(
@@ -241,7 +349,10 @@ export class InstallCli {
       ask: io.ask,
       diff: (entry) => InstallCli.diff(claudeDir, entry, io.log),
       log: io.log,
-      manifest: previous,
+      manifest: {
+        files: { ...previous.files, ...(kitPlan.manifest?.files ?? {}) },
+        kept: { ...previous.kept, ...(kitPlan.manifest?.kept ?? {}) },
+      },
     })
     if (choices === null) {
       io.log("quit: nothing written")
@@ -250,6 +361,8 @@ export class InstallCli {
     mkdirSync(claudeDir, { recursive: true })
     const base = { version, stacks, hook: settings.record }
     const { manifest, done } = InstallPlan.apply(claudeDir, entries, choices, base)
+    const kitDone = InstallCli.applyKits(root, claudeDir, kitPlan, choices, manifest)
+    for (const key of Object.keys(done)) done[key].push(...kitDone[key])
     if (settings.changed) writeFileSync(settings.file, settings.text)
     InstallManifest.write(claudeDir, manifest)
     io.log(
@@ -273,10 +386,11 @@ export class InstallCli {
       ...(ignored.length > 0 ? [".gitignore"] : []),
       ...(tools.length > 0 ? ["the lint and format ignores"] : []),
     ]
+    const what = kitPlan.kits.length > 0 ? ".claude/ and the kit files" : ".claude/"
     const commit =
       fixes.length > 0
-        ? `Next: fix ${fixes.join(" and ")} as shown above, then commit .claude/`
-        : "Next: commit .claude/"
+        ? `Next: fix ${fixes.join(" and ")} as shown above, then commit ${what}`
+        : `Next: commit ${what}`
     io.log(
       `${commit} (including ts-house-rules.json), start a new Claude Code ` +
         "session, and run the setup skill for the ESLint presets, house.config.mjs and checks.",

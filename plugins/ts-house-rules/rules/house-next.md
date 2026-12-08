@@ -43,12 +43,12 @@ version in `package.json`) and heed deprecation notices.
 
 An endpoint is four parts (the `new-api-endpoint` skill scaffolds them):
 
-| Part                                                                                       | File                                                                                                       |
-| ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| Contract: zod request, response and error schemas, inferred types                          | `lib/shared/api/<area>.ts`                                                                                 |
-| Route handler: auth, body parse, action, answer                                            | `app/api/<area>/<name>/route.ts`                                                                           |
-| Client: `<Area>ApiService extends BaseApiService`, one method per endpoint                 | `lib/client/api/<area>.ts`                                                                                 |
-| Shared plumbing: `Result`/`SchemaResult`, `ApiResponse` envelope, route auth, base service | `lib/shared/result.ts`, `lib/server/api-response.ts`, `lib/server/route-auth.ts`, `lib/client/api/base.ts` |
+| Part                                                                                                                                                                    | File                                                                                                |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Contract: zod request, response and error schemas, inferred types                                                                                                       | `lib/shared/api/<area>.ts`                                                                          |
+| Route handler: auth, body parse, action, answer                                                                                                                         | `app/api/<area>/<name>/route.ts`                                                                    |
+| Client: `<Area>ApiService extends BaseApiService`, one method per endpoint                                                                                              | `lib/client/api/<area>.ts`                                                                          |
+| Shared plumbing: `Result`/`SchemaResult` (the `result` kit), `ApiResponse` envelope, route auth, `BaseApiService` and its readers and transports (the `api-client` kit) | `lib/shared/result.ts`, `lib/server/api-response.ts`, `lib/server/route-auth.ts`, `lib/client/api/` |
 
 - The route checks auth first (`RouteAuth.require…()` returns a `Result`
   whose error is the ready 401/403/503 response), then `safeParse`s the body
@@ -57,11 +57,16 @@ An endpoint is four parts (the `new-api-endpoint` skill scaffolds them):
   `ApiResponse.error({ code }, status)`, both the JSON envelope
   `{ isOk, isError, data | error }`. Error codes are a closed set in the
   contract; the client maps them to text.
-- The client method calls
-  `this.handleRequest(() => this.http.post(url, body), SuccessSchema, ErrorSchema, DEFAULT_ERROR)`
-  and returns a `SchemaResult`: the parsed `ok` value, or the parsed error,
-  or the default error when the body matches neither. It never throws on an
-  HTTP or parse failure.
+- The client method describes the call and how to read the answer:
+  `this.send({ method: "POST", url, body }, ApiReader.envelope(Data, ErrorCodes))`
+  (or `ApiReader.json`, `text`, `binary` for other bodies). It returns an
+  `AsyncResult` of the parsed data or an `ApiFailure` (`rejected` with the
+  parsed error code, `invalid`, `timeout`, `network`, `aborted`,
+  `unexpected`), never throws or rejects, and reads an error body only
+  through the contract's error schema. `this.envelope(request, Data)` is the
+  shortcut for routes that answer with fixed sentences. These come from the
+  `result` and `api-client` kits
+  (`npx github:somnath886/ts-house-rules#<tag> install --with api-client`).
 - Values travel in POST bodies, never query strings (security §2); upstream
   text is never relayed (security §1).
 - Server actions follow the same contract: parse the input with the schema,

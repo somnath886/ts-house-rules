@@ -72,15 +72,42 @@ defers to a project skill for the same task (a project `new-lib-file` over
 `new-module`, a project `verify` over `verify-in-browser`), so keeping your
 own skills is safe.
 
-| Flag              | Effect                                                                 |
-| ----------------- | ---------------------------------------------------------------------- |
-| `--dry-run`       | list what would change and write nothing                               |
-| `--stacks <list>` | `next`, `vite`, `shadcn`, `library`, comma-separated; remembered       |
-| `--keep`          | skip every conflict without asking                                     |
-| `--overwrite`     | overwrite every conflict without asking, after a backup copy           |
-| `--no-hook`       | do not register the commit-hygiene hook (removes it if present)        |
-| `--hook`          | register the hook again after `--no-hook` or a removal by hand         |
-| `--dir <project>` | install into another folder (a project root: `package.json` or `.git`) |
+| Flag               | Effect                                                                 |
+| ------------------ | ---------------------------------------------------------------------- |
+| `--dry-run`        | list what would change and write nothing                               |
+| `--stacks <list>`  | `next`, `vite`, `shadcn`, `library`, comma-separated; remembered       |
+| `--keep`           | skip every conflict without asking                                     |
+| `--overwrite`      | overwrite every conflict without asking, after a backup copy           |
+| `--no-hook`        | do not register the commit-hygiene hook (removes it if present)        |
+| `--hook`           | register the hook again after `--no-hook` or a removal by hand         |
+| `--dir <project>`  | install into another folder (a project root: `package.json` or `.git`) |
+| `--with <kits>`    | also copy opt-in source kits: `result`, `api-client` (or `none`)       |
+| `--kits-dir <dir>` | the app or package the kits go to; required in a workspace             |
+
+### Optional kits
+
+Source files a project owns once copied, opt-in with `--with`. Later installs
+update an untouched copy, report one you changed as a conflict (backed up
+before an overwrite), and never delete one, since your code imports it.
+
+| Kit          | What                                                                                                                                                                                                                                            |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `result`     | `Result`, `AsyncResult`, `SchemaResult`: ok-or-error values with pattern matching, chaining, an async form, and parsing of the `{ isOk, isError, data \| error }` envelope. Needs `zod`.                                                        |
+| `api-client` | `BaseApiService`, `ApiReader` (envelope, JSON, text, binary), `ApiFailure`, `ApiTransport` with `FetchApiTransport` (no dependencies), `AxiosApiTransport` (only when the project uses axios) and `FakeApiTransport` for tests. Needs `result`. |
+
+Where they go:
+
+| Project                  | `result`                                                                       | `api-client`      |
+| ------------------------ | ------------------------------------------------------------------------------ | ----------------- |
+| Next (server and client) | `lib/shared/result.ts`                                                         | `lib/client/api/` |
+| Vite (client only)       | `src/shared/result.ts`                                                         | `src/client/api/` |
+| Library                  | `src/result.ts`                                                                | `src/api/`        |
+| Workspace (monorepo)     | `--kits-dir apps/web` or `--kits-dir packages/core`, then that folder's layout |
+
+Every file comes with its `.md` and colocated test; the api files import
+`result` through the project's alias (`@/lib/shared/result`,
+`@/shared/result`) or relatively in a library. The source lives in
+`packages/kits/src`.
 
 Without a terminal (CI, or Claude running it), a conflict stops the install
 unless `--keep` or `--overwrite` is given. Pin a version with

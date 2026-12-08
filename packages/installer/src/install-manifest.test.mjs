@@ -31,7 +31,25 @@ describe("InstallManifest", () => {
     const text = readFileSync(join(dir, InstallManifest.FILE), "utf8")
     expect(text.indexOf("rules/house-a.md")).toBeLessThan(text.indexOf("skills/b/SKILL.md"))
     expect(text.endsWith("}\n")).toBe(true)
-    expect(InstallManifest.read(dir)).toEqual({ ...manifest, hook: null, ignored: [] })
+    expect(InstallManifest.read(dir)).toEqual({
+      ...manifest,
+      hook: null,
+      kits: null,
+      kitsDir: null,
+      kitFiles: {},
+      kitKept: {},
+      ignored: [],
+    })
+    InstallManifest.write(dir, {
+      ...manifest,
+      kits: ["result"],
+      kitsDir: "",
+      kitFiles: { "lib/shared/result.ts": "h", "../escape.ts": "x" },
+    })
+    const kitted = InstallManifest.read(dir)
+    expect(kitted.kits).toEqual(["result"])
+    expect(kitted.kitFiles).toEqual({ "lib/shared/result.ts": "h" })
+    expect(kitted.ignored).toEqual(["../escape.ts"])
     InstallManifest.write(dir, { ...manifest, hook: false })
     expect(InstallManifest.read(dir).hook).toBe(false)
   })

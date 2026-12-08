@@ -6,7 +6,7 @@ can tell a file the project changed from one it never touched.
 
 ```json
 {
-  "version": "0.3.8",
+  "version": "0.4.0",
   "stacks": ["next", "shadcn"],
   "hook": true,
   "files": { "rules/house-core.md": "<sha256 of what was written>" },
@@ -22,6 +22,7 @@ The manifest file. Paths are relative to `.claude/`, with `/` separators.
 class InstallManifest {
   static FILE: "ts-house-rules.json"
   static SHIPPED: RegExp[]
+  static isRelativePath(path: unknown): boolean
   static isShippedPath(path: unknown): boolean
   static hash(text: string): string
   static empty(): Manifest
@@ -32,14 +33,21 @@ class InstallManifest {
 }
 ```
 
-`Manifest` is `{ version: string | null; stacks: string[] | null; hook: boolean | null; files:
-Record<string, string>; kept: Record<string, string>; ignored: string[] }`. `hook` is whether
-the commit-hygiene hook is on (`null` before 0.3.7 or when it could not be decided). `ignored` is
-never written.
+`Manifest` is `{ version: string | null; stacks: string[] | null; hook: boolean | null; kits:
+string[] | null; kitsDir: string | null; files: Record<string, string>; kept: Record<string,
+string>; kitFiles: Record<string, string>; kitKept: Record<string, string>; ignored: string[] }`.
+`hook` is whether the commit-hygiene hook is on (`null` before 0.3.7 or when it could not be
+decided). `kits` and `kitsDir` are the opted-in kits and the folder they went to; `kitFiles` and
+`kitKept` are like `files` and `kept` for the kit files, keyed by their path from the project
+root. `ignored` is never written.
 
 - `FILE`: the file name inside `.claude/`.
 - `SHIPPED`: the path shapes an install writes: `rules/house-<name>.md`, `skills/<name>/...` and
   `hooks/commit-hygiene.mjs`.
+- `isRelativePath(path)`: whether `path` is a non-empty `/`-separated relative path with no
+  empty, `.` or `..` segment and no backslash. Kit file keys must pass it; the CLI then keeps only
+  those the kits can be copied to.
+  - `path`: a manifest key.
 - `isShippedPath(path)`: whether `path` is a `/`-separated relative path with no empty, `.` or
   `..` segment and no backslash that matches `SHIPPED`.
   - `path`: a manifest key.

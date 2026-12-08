@@ -172,6 +172,138 @@ describe("InstallCli.isMain", () => {
   })
 })
 
+describe("InstallCli kits", () => {
+  let kits
+  beforeEach(() => {
+    kits = mkdtempSync(join(tmpdir(), "install-cli-kits-"))
+    put(kits, "result.ts", "export class Result {}\n")
+    put(kits, "result.md", "# result.ts\n")
+    put(kits, "api/base.ts", 'import { Result } from "../result"\nexport class B {}\n')
+    put(kits, "api/axios-api-transport.ts", 'import axios from "axios"\n')
+  })
+  afterEach(() => rmSync(kits, { recursive: true, force: true }))
+  const withKits = (argv) => run([...argv, "--kits-source", kits])
+  const manifest = () => InstallManifest.read(join(project, ".claude"))
+
+  it("copies nothing until asked", async () => {
+    expect(await withKits(["install", "--stacks", ""])).toBe(0)
+    expect(existsSync(join(project, "lib"))).toBe(false)
+    expect(manifest().kits).toBeNull()
+  })
+  it("--with copies the kits into the Next layout, records them and updates them later", async () => {
+    expect(await withKits(["install", "--with", "api-client", "--dry-run"])).toBe(0)
+    expect(lines).toContain("  new            lib/client/api/base.ts")
+    expect(existsSync(join(project, "lib"))).toBe(false)
+    expect(await withKits(["install", "--with", "api-client"])).toBe(0)
+    expect(readFileSync(join(project, "lib/client/api/base.ts"), "utf8")).toContain(
+      'from "@/lib/shared/result"',
+    )
+    expect(existsSync(join(project, "lib/shared/result.ts"))).toBe(true)
+    expect(existsSync(join(project, "lib/client/api/axios-api-transport.ts"))).toBe(false)
+    expect(lines.some((line) => line.includes("the kits import zod"))).toBe(true)
+    expect(manifest().kits).toEqual(["result", "api-client"])
+    expect(Object.keys(manifest().kitFiles).sort()).toEqual([
+      "lib/client/api/base.ts",
+      "lib/shared/result.md",
+      "lib/shared/result.ts",
+    ])
+    put(kits, "result.ts", "export class Result { v2 = 1 }\n")
+    expect(await withKits(["install"])).toBe(0)
+    expect(readFileSync(join(project, "lib/shared/result.ts"), "utf8")).toContain("v2")
+  })
+  it("treats a kit file the project changed as a conflict and backs it up on overwrite", async () => {
+    expect(await withKits(["install", "--with", "result"])).toBe(0)
+    put(project, "lib/shared/result.ts", "mine\n")
+    put(kits, "result.ts", "export class Result { v2 = 1 }\n")
+    expect(await withKits(["install"])).toBe(1)
+    expect(lines.at(-1)).toMatch(/Nothing written/)
+    expect(await withKits(["install", "--keep"])).toBe(0)
+    expect(readFileSync(join(project, "lib/shared/result.ts"), "utf8")).toBe("mine\n")
+    expect(await withKits(["install", "--overwrite"])).toBe(0)
+    expect(readFileSync(join(project, "lib/shared/result.ts"), "utf8")).toBe("mine\n")
+    put(kits, "result.ts", "export class Result { v3 = 1 }\n")
+    expect(await withKits(["install", "--overwrite"])).toBe(0)
+    expect(readFileSync(join(project, "lib/shared/result.ts"), "utf8")).toContain("v3")
+    expect(
+      readFileSync(
+        join(project, ".claude/ts-house-rules-backup/kits/lib/shared/result.ts"),
+        "utf8",
+      ),
+    ).toBe("mine\n")
+  })
+  it("treats a kit file the project only reformatted as unchanged, and updates it with a backup", async () => {
+    put(kits, "result.ts", 'export const make = (x) => ({\n  a: x,\n  b: "y",\n})\n')
+    expect(await withKits(["install", "--with", "result"])).toBe(0)
+    const reformatted = "export const make = x => ({ a: x, b: 'y' });\n"
+    put(project, "lib/shared/result.ts", reformatted)
+    expect(await withKits(["install"])).toBe(0)
+    expect(lines.some((line) => line.includes("lib/shared/result.ts"))).toBe(false)
+    expect(readFileSync(join(project, "lib/shared/result.ts"), "utf8")).toBe(reformatted)
+    put(kits, "result.ts", 'export const make = (x) => ({\n  a: x,\n  b: "z",\n})\n')
+    expect(await withKits(["install"])).toBe(0)
+    expect(lines).toContain("  update         lib/shared/result.ts")
+    expect(readFileSync(join(project, "lib/shared/result.ts"), "utf8")).toContain('"z"')
+    expect(
+      readFileSync(
+        join(project, ".claude/ts-house-rules-backup/kits/lib/shared/result.ts"),
+        "utf8",
+      ),
+    ).toBe(reformatted)
+  })
+  it("never deletes kit files when a kit is dropped", async () => {
+    expect(await withKits(["install", "--with", "api-client"])).toBe(0)
+    expect(await withKits(["install", "--with", "none"])).toBe(0)
+    expect(existsSync(join(project, "lib/client/api/base.ts"))).toBe(true)
+    expect(lines.some((line) => line.includes("left (yours, no longer shipped)"))).toBe(true)
+    expect(manifest().kits).toBeNull()
+  })
+  it("adds the axios transport for an axios project, and asks for --kits-dir in a workspace", async () => {
+    put(
+      project,
+      "package.json",
+      JSON.stringify({ dependencies: { next: "16", axios: "1", zod: "4" } }),
+    )
+    expect(await withKits(["install", "--with", "api-client"])).toBe(0)
+    expect(existsSync(join(project, "lib/client/api/axios-api-transport.ts"))).toBe(true)
+    expect(lines.some((line) => line.includes("the kits import"))).toBe(false)
+    const ws = mkdtempSync(join(tmpdir(), "install-cli-ws-"))
+    try {
+      put(ws, "package.json", JSON.stringify({ private: true, workspaces: ["apps/*"] }))
+      put(ws, "apps/web/package.json", JSON.stringify({ devDependencies: { vite: "7" } }))
+      expect(await withKits(["install", "--dir", ws, "--stacks", "", "--with", "result"])).toBe(1)
+      expect(lines.at(-1)).toMatch(/--kits-dir/)
+      expect(
+        await withKits([
+          "install",
+          "--dir",
+          ws,
+          "--stacks",
+          "",
+          "--with",
+          "result",
+          "--kits-dir",
+          "apps/web",
+        ]),
+      ).toBe(0)
+      expect(existsSync(join(ws, "apps/web/src/shared/result.ts"))).toBe(true)
+      expect(InstallManifest.read(join(ws, ".claude")).kitsDir).toBe("apps/web")
+    } finally {
+      rmSync(ws, { recursive: true, force: true })
+    }
+  })
+  it("ignores a tampered kit entry that is not a kit path", async () => {
+    expect(await withKits(["install", "--with", "result"])).toBe(0)
+    const file = join(project, ".claude", InstallManifest.FILE)
+    const data = JSON.parse(readFileSync(file, "utf8"))
+    data.kitFiles["CLAUDE.md"] = InstallManifest.hash("mine")
+    writeFileSync(file, JSON.stringify(data))
+    put(project, "CLAUDE.md", "mine")
+    expect(await withKits(["install", "--with", "none"])).toBe(0)
+    expect(readFileSync(join(project, "CLAUDE.md"), "utf8")).toBe("mine")
+    expect(lines.some((line) => line.includes('kit file entry "CLAUDE.md"'))).toBe(true)
+  })
+})
+
 describe("InstallCli hook opt-out", () => {
   const settingsFile = () => join(project, ".claude/settings.json")
   const registered = () =>
@@ -296,6 +428,9 @@ describe("InstallCli.parse", () => {
       stacks: "next",
       dir: null,
       source: null,
+      with: null,
+      kitsDir: null,
+      kitsSource: null,
     })
     expect(InstallCli.parse(["-h"]).help).toBe(true)
   })
