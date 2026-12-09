@@ -1,22 +1,50 @@
 {
   "name": "ts-house-rules",
-  "version": "0.4.0",
-  "private": true,
+  "version": "0.5.0",
+  "description": "House rules for TypeScript + React projects: an installer that copies rules, skills and a commit-hygiene hook for Claude Code into a project's own .claude folder.",
+  "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@10.34.5",
   "bin": {
     "ts-house-rules": "./packages/installer/bin/ts-house-rules.mjs"
   },
+  "files": [
+    "packages/installer/bin/*.mjs",
+    "packages/installer/src/*.mjs",
+    "!packages/installer/src/*.test.mjs",
+    "packages/kits/src",
+    "plugins/ts-house-rules/.claude-plugin/plugin.json",
+    "plugins/ts-house-rules/rules",
+    "plugins/ts-house-rules/skills",
+    "plugins/ts-house-rules/scripts/commit-hygiene.mjs",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "claude-code",
+    "conventions",
+    "typescript",
+    "react",
+    "nextjs",
+    "vite",
+    "shadcn",
+    "installer"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "test": "vitest run",
+    "test:plugin": "node --test plugins/ts-house-rules/scripts/*.test.mjs",
+    "test:cold": "node packages/release/src/cold-install.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p packages/kits/tsconfig.json",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "validate:plugin": "claude plugin validate ./plugins/ts-house-rules && claude plugin validate .",
-    "test:plugin": "node --test plugins/ts-house-rules/scripts/*.test.mjs",
-    "docs:check": "node packages/docs-check/src/cli.mjs --root packages/docs-check && node packages/docs-check/src/cli.mjs --root packages/eslint-plugin-ts-house-rules && node packages/docs-check/src/cli.mjs --root plugins/ts-house-rules/scripts && node packages/docs-check/src/cli.mjs --root packages/installer && node packages/docs-check/src/cli.mjs --root packages/kits",
-    "lint": "(cd packages/eslint-plugin-ts-house-rules && eslint . && node bin/house-repo-check.mjs) && (cd packages/installer && eslint . && node ../eslint-plugin-ts-house-rules/bin/house-repo-check.mjs) && (cd packages/kits && eslint . && node ../eslint-plugin-ts-house-rules/bin/house-repo-check.mjs)",
-    "check": "pnpm format:check && pnpm test && pnpm test:plugin && pnpm lint && pnpm docs:check && pnpm validate:plugin"
+    "docs:check": "node packages/docs-check/src/cli.mjs --root packages/docs-check && node packages/docs-check/src/cli.mjs --root packages/eslint-plugin-ts-house-rules && node packages/docs-check/src/cli.mjs --root packages/installer && node packages/docs-check/src/cli.mjs --root packages/kits && node packages/docs-check/src/cli.mjs --root packages/release && node packages/docs-check/src/cli.mjs --root plugins/ts-house-rules/scripts",
+    "lint": "(cd packages/eslint-plugin-ts-house-rules && eslint . && node bin/house-repo-check.mjs) && (cd packages/installer && eslint . && node ../eslint-plugin-ts-house-rules/bin/house-repo-check.mjs) && (cd packages/kits && eslint . && node ../eslint-plugin-ts-house-rules/bin/house-repo-check.mjs) && (cd packages/release && eslint . && node ../eslint-plugin-ts-house-rules/bin/house-repo-check.mjs)",
+    "check": "pnpm format:check && pnpm typecheck && pnpm test && pnpm test:plugin && pnpm lint && pnpm docs:check && pnpm validate:plugin"
   },
   "devDependencies": {
     "@types/node": "22.12.0",
@@ -25,5 +53,17 @@
     "typescript": "5.9.3",
     "typescript-eslint": "8.74.0",
     "vitest": "4.1.12"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "author": "somanc",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/somnath886/ts-house-rules.git"
+  },
+  "homepage": "https://github.com/somnath886/ts-house-rules#readme",
+  "bugs": {
+    "url": "https://github.com/somnath886/ts-house-rules/issues"
   }
 }

@@ -54,6 +54,34 @@ describe("HouseSuppressions", () => {
     expect(HouseSuppressions.directive(" plain words")).toBeNull()
   })
 
+  it("reads every eslint-disable form, with or without rule names", () => {
+    expect(HouseSuppressions.disables(" eslint-disable-next-line a/b, c -- why")).toEqual({
+      nextLine: true,
+      names: ["a/b", "c"],
+    })
+    expect(HouseSuppressions.disables(" eslint-disable house/file-naming ")).toEqual({
+      nextLine: false,
+      names: ["house/file-naming"],
+    })
+    expect(HouseSuppressions.disables("eslint-disable-line no-console")).toEqual({
+      nextLine: false,
+      names: ["no-console"],
+    })
+    expect(HouseSuppressions.disables(" eslint-disable ")).toEqual({ nextLine: false, names: [] })
+    expect(HouseSuppressions.disables(" eslint-disable-next-line")).toEqual({
+      nextLine: true,
+      names: [],
+    })
+    expect(HouseSuppressions.disables(" eslint-disable -- everything, for now")).toEqual({
+      nextLine: false,
+      names: [],
+    })
+    expect(HouseSuppressions.disables(" eslint-disabled")).toBeNull()
+    expect(HouseSuppressions.disables(" eslint-enable no-console")).toBeNull()
+    expect(HouseSuppressions.disables(" @ts-expect-error why")).toBeNull()
+    expect(HouseSuppressions.disables(" a note about eslint-disable")).toBeNull()
+  })
+
   it("takes the leading backticked token of each list item as an entry", () => {
     const section = [
       "- `react-hooks/exhaustive-deps` — deps are primitives on purpose.",
@@ -130,6 +158,20 @@ describe("HouseSuppressions", () => {
     expect(allows(" eslint-disable-next-line house/no-comments")).toBe(false)
     expect(allows(" eslint-disable-next-line no-console, house/no-comments")).toBe(false)
     expect(allows(" eslint-disable-next-line no-console")).toBe(true)
+  })
+
+  it("honours a listed entry for a rule named as suppressible, and nothing else under the prefix", () => {
+    const listed =
+      "## Suppressions\n\n- `house/no-raw-html` — static markup\n- `house/no-comments` — no\n"
+    const open = ["house/no-raw-html"]
+    expect(HouseSuppressions.locked("house/no-raw-html", prefix)).toBe(true)
+    expect(HouseSuppressions.locked("house/no-raw-html", prefix, open)).toBe(false)
+    expect(HouseSuppressions.locked("house/no-comments", prefix, open)).toBe(true)
+    const body = " eslint-disable-next-line house/no-raw-html"
+    expect(HouseSuppressions.allows(body, listed, prefix)).toBe(false)
+    expect(HouseSuppressions.allows(body, listed, prefix, open)).toBe(true)
+    expect(HouseSuppressions.allows(body, "## Suppressions\n", prefix, open)).toBe(false)
+    expect(HouseSuppressions.allows(`${body}, house/no-comments`, listed, prefix, open)).toBe(false)
   })
 
   it("reads a doc or returns null when it is missing", () => {

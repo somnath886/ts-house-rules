@@ -28,7 +28,15 @@ export default {
   roots: ROOTS,
   testedRoots: ["packages", "scripts"],
   privateDirs: ["scripts/local"],
-  skipDirs: ["storybook-static", ".cache"],
+  skipDirs: [
+    "node_modules",
+    "dist",
+    "build",
+    "coverage",
+    "__snapshots__",
+    "storybook-static",
+    ".cache",
+  ],
   testExtensions: [".test.ts", ".test.tsx", ".test.mjs"],
   aliases: { "@/": "apps/web/src" },
   naming: {

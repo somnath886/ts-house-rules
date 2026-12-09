@@ -101,11 +101,60 @@ describe("HouseRepoCheckCli.main", () => {
     const grow = await run(["--update-baseline", "--allow-grow"], root)
     expect(grow.code).toBe(0)
     expect(JSON.parse(fs.readFileSync(path.join(root, "house-baseline.json"), "utf8"))).toEqual([
-      "comment src/b.ts:1",
+      "comment src/b.ts x1",
     ])
     const clean = await run(["--root", "."], root)
     expect(clean.code).toBe(0)
     expect(clean.out).toContain("no new violations (1 in house-baseline.json)")
+  })
+
+  it("does not call a moved comment new or fixed, and migrates a line-keyed baseline", async () => {
+    const root = repo()
+    const file = path.join(root, "house-baseline.json")
+    fs.writeFileSync(file, '["comment src/b.ts:1"]\n')
+    expect((await run([], root)).code).toBe(0)
+    fs.writeFileSync(path.join(root, "src/b.ts"), "export const b = 1\n\n// note\n")
+    const moved = await run([], root)
+    expect(moved.code).toBe(0)
+    expect(moved.out).toContain("no new violations (1 in house-baseline.json)")
+    const update = await run(["--update-baseline"], root)
+    expect(update.code).toBe(0)
+    expect(update.out).toContain("wrote 1 entries")
+    expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual(["comment src/b.ts x1"])
+    fs.writeFileSync(path.join(root, "src/b.ts"), "// one\nexport const b = 1\n// two\n")
+    const worse = await run([], root)
+    expect(worse.code).toBe(1)
+    expect(worse.err).toContain(
+      "New violations (fix them):\n  comment src/b.ts x2 (lines 1, 3; the baseline allows 1)",
+    )
+    fs.writeFileSync(path.join(root, "src/b.ts"), "export const b = 1\n")
+    const fixed = await run([], root)
+    expect(fixed.code).toBe(1)
+    expect(fixed.err).toContain("comment src/b.ts x1 (now 0)")
+  })
+
+  it("scopes the comment check with commentRoots and checks a tracked coverage folder", async () => {
+    const root = tree({
+      "house.config.mjs":
+        "export default { roots: ['src'], testedRoots: ['src/core'], commentRoots: ['src/core'], skipDirs: ['node_modules'] }\n",
+      "src/ui/noted.ts": "// allowed here\nexport const noted = 1\n",
+      "src/core/noted.ts": "// not here\nexport const noted = 1\n",
+      "src/core/noted.test.ts": "export {}\n",
+      "src/core/coverage/badName.ts": "// tracked\nexport const bad = 1\n",
+    })
+    execFileSync("git", ["init", "-q"], { cwd: root })
+    execFileSync("git", ["add", "."], { cwd: root })
+    const result = await run([], root)
+    expect(result.code).toBe(1)
+    expect(result.err).toBe(
+      [
+        "New violations (fix them):",
+        "  comment src/core/coverage/badName.ts:1",
+        "  comment src/core/noted.ts:1",
+        "  kebab src/core/coverage/badName.ts",
+        "  missing-test src/core/coverage/badName.ts",
+      ].join("\n"),
+    )
   })
 
   it("asks for a fixed violation to leave the baseline, and removes it on update", async () => {

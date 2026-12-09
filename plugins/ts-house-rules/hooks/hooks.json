@@ -1,5 +1,5 @@
 {
-  "description": "Commit hygiene: refuse blanket `git add -A/./--all`, and refuse a `git commit` whose staged files look like secrets or real-data samples.",
+  "description": "Commit hygiene: refuse blanket `git add` / `git stage` (-A, --all, -u, ., .., bare globs), and refuse a `git commit` whose staged files, or files added in the same command, look like secrets or real-data samples.",
   "hooks": {
     "PreToolUse": [
       {

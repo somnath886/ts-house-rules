@@ -20,6 +20,24 @@ const tester = new RuleTester({
 })
 
 const component = "export const Card = () => <b />"
+const strict = {
+  house: {
+    layers: HousePresets.layersFor(["next", "shadcn"]),
+    config: {
+      skipDirs: ["node_modules"],
+      naming: {
+        replace: ["reserved", "dirPatterns"],
+        reserved: [
+          { stems: ["index"] },
+          { under: ["app", "src/app"], stems: HousePresets.NEXT_STEMS },
+          { at: [".", "src"], files: HousePresets.NEXT_FILES },
+        ],
+        dirPatterns: [...HousePresets.NEXT_DIRS, "^__[a-z]+__$"],
+      },
+    },
+  },
+}
+const page = "export default function Page() { return <main /> }"
 
 tester.run("file-naming", fileNaming, {
   valid: [
@@ -44,6 +62,38 @@ tester.run("file-naming", fileNaming, {
       settings: next,
     },
     { code: "export {}", filename: at("sentry.edge.config.ts"), options, settings: next },
+    { code: page, filename: at("components/shell/app/page.tsx"), options, settings: next },
+    {
+      code: "export const Proxy = () => <b />",
+      filename: at("components/home/proxy.tsx"),
+      options,
+      settings: next,
+    },
+    {
+      code: "export const a = 1",
+      filename: at("components/home/__test-fixtures__/a.ts"),
+      options,
+      settings: next,
+    },
+    {
+      code: "export const useCoverage = () => 1",
+      filename: at("src/coverage/useCoverage.ts"),
+      options,
+    },
+    { code: page, filename: at("app/(shop)/[slug]/page.tsx"), options, settings: strict },
+    { code: page, filename: at("src/app/@modal/_parts/page.tsx"), options, settings: strict },
+    {
+      code: "export const Proxy = () => <b />",
+      filename: at("src/proxy.tsx"),
+      options,
+      settings: strict,
+    },
+    {
+      code: "export const a = 1",
+      filename: at("components/home/__fixtures__/a.ts"),
+      options,
+      settings: strict,
+    },
   ],
   invalid: [
     {
@@ -51,6 +101,40 @@ tester.run("file-naming", fileNaming, {
       filename: at("src/home/form.tsx"),
       options,
       errors: [{ messageId: "pascal", data: { from: "form.tsx", to: "Form.tsx" } }],
+    },
+    {
+      code: page,
+      filename: at("components/shell/app/page.tsx"),
+      options,
+      settings: strict,
+      errors: [{ messageId: "pascal", data: { from: "page.tsx", to: "Page.tsx" } }],
+    },
+    {
+      code: "export const Proxy = () => <b />",
+      filename: at("components/home/proxy.tsx"),
+      options,
+      settings: strict,
+      errors: [{ messageId: "pascal", data: { from: "proxy.tsx", to: "Proxy.tsx" } }],
+    },
+    {
+      code: "export const a = 1",
+      filename: at("components/home/__test-fixtures__/a.ts"),
+      options,
+      settings: strict,
+      errors: [{ messageId: "dir", data: { dirs: "__test-fixtures__" } }],
+    },
+    {
+      code: "export const useCoverage = () => 1",
+      filename: at("components/coverage/useCoverage.ts"),
+      options,
+      settings: strict,
+      errors: [{ messageId: "kebab", data: { from: "useCoverage.ts", to: "use-coverage.ts" } }],
+    },
+    {
+      code: "export const useCoverage = () => 1",
+      filename: at("src/build/useCoverage.ts"),
+      options: [{ root, skipDirs: [] }],
+      errors: [{ messageId: "kebab" }],
     },
     {
       code: "export const Button = () => <button />\nexport const buttonVariants = {}",

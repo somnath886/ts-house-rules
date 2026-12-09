@@ -57,7 +57,10 @@ class HouseRepoCheckCli {
   `1` new violations or stale baseline entries, `2` a usage, config or
   baseline error. `--update-baseline` writes the baseline minus fixed
   entries and still exits `1` while new violations remain; with
-  `--allow-grow` it writes every current violation and exits `0`.
+  `--allow-grow` it writes every current violation and exits `0`. Comments
+  are compared and written as a count per file (`HouseBaseline`), so a
+  comment that only moved changes nothing, and a baseline that still lists
+  comments by line is read as counts and rewritten by the next update.
   - `argv`: the arguments after the command.
   - `io`: output functions and working directory; default the console and
     `process.cwd()`.
@@ -65,6 +68,8 @@ class HouseRepoCheckCli {
 ## Tests
 
 `cli.test.mjs`: argument parsing and errors, help, failing, shrinking,
-growing and passing runs, a stale baseline, a baseline named in
+growing and passing runs, a moved comment and a line-keyed baseline
+migrated, comment roots with a tracked `coverage` folder, a stale baseline,
+a baseline named in
 `package.json#house`, a shared config with the docs and commit hook keys,
 and config and baseline errors.

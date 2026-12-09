@@ -2,7 +2,8 @@
 
 Layer: `eslint-plugin-ts-house-rules`, Node only. Root-relative POSIX paths
 and the small glob dialect every option uses (`roots`, `testedRoots`,
-`privateDirs`, `under`, `libLayout.dir`): a pattern is a list of segments
+`commentRoots`, `privateDirs`, `under`, `at`, `libLayout.dir`): a pattern is
+a list of segments
 where `*` matches inside one segment and `**` matches any number of
 segments.
 
@@ -19,6 +20,8 @@ class HousePaths {
   static nameMatches(name: string, glob: string): boolean
   static prefixLength(segments: string[], patterns: string[], at?: number, index?: number): number
   static within(rel: string, pattern: string): boolean
+  static whole(segments: string[], patterns: string[], at?: number, index?: number): boolean
+  static matches(rel: string, pattern: string): boolean
 }
 ```
 
@@ -51,10 +54,21 @@ class HousePaths {
   `.` matches everything).
   - `rel`: root-relative path.
   - `pattern`: root-relative pattern.
+- `whole(segments, patterns, at, index)`: the `patterns` consume every one
+  of the `segments`, none left over. `**` may take any number of segments.
+  - `segments`: path segments.
+  - `patterns`: pattern segments.
+  - `at`: start segment; default `0` (used by the recursion).
+  - `index`: start pattern; default `0` (used by the recursion).
+- `matches(rel, pattern)`: `rel` is exactly a path the pattern matches, not
+  one below it (`src/lib` does not match `src`; `.` matches only the root
+  itself). The test behind a reserved entry's `at`.
+  - `rel`: root-relative path.
+  - `pattern`: root-relative pattern.
 
 None of the methods throws.
 
 ## Tests
 
 `paths.test.mjs`: relative and outside paths, segments, name globs, prefix
-lengths and `within` with `*`, `**` and `.`.
+lengths, `within` with `*`, `**` and `.`, and whole-path matches.

@@ -47,4 +47,22 @@ export class HousePaths {
     const found = HousePaths.prefixLength(HousePaths.segments(rel), HousePaths.segments(pattern))
     return found >= 0
   }
+
+  static whole(segments, patterns, at = 0, index = 0) {
+    if (index === patterns.length) return at === segments.length
+    const pattern = patterns[index]
+    if (pattern === "**") {
+      for (let next = at; next <= segments.length; next += 1) {
+        if (HousePaths.whole(segments, patterns, next, index + 1)) return true
+      }
+      return false
+    }
+    if (at >= segments.length) return false
+    if (!HousePaths.nameMatches(segments[at], pattern)) return false
+    return HousePaths.whole(segments, patterns, at + 1, index + 1)
+  }
+
+  static matches(rel, pattern) {
+    return HousePaths.whole(HousePaths.segments(rel), HousePaths.segments(pattern))
+  }
 }

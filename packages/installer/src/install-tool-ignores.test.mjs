@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
@@ -85,5 +85,36 @@ describe("InstallToolIgnores helpers", () => {
     write("package.json", "{")
     expect(InstallToolIgnores.packageJson(root)).toBeNull()
     expect(InstallToolIgnores.depends(null, "eslint")).toBe(false)
+  })
+})
+
+describe("InstallToolIgnores.findings and applyPrettier", () => {
+  const ignore = () => readFileSync(join(root, ".prettierignore"), "utf8")
+
+  it("findings names each tool's missing ignore", () => {
+    pkg({ devDependencies: { prettier: "3" } })
+    write("eslint.config.mjs", "export default []\n")
+    const findings = InstallToolIgnores.findings(root)
+    expect(findings.eslint).toMatch(/^eslint\.config\.mjs: add/)
+    expect(findings.prettier).toBe(".prettierignore: add the line .claude/")
+    expect(InstallToolIgnores.advice(root)).toEqual([findings.eslint, findings.prettier])
+  })
+  it("applyPrettier creates the file, appends to one, and does nothing the second time", () => {
+    pkg({ devDependencies: { prettier: "3" } })
+    expect(InstallToolIgnores.applyPrettier(root)).toBe(true)
+    expect(ignore()).toBe(".claude/\n")
+    expect(InstallToolIgnores.applyPrettier(root)).toBe(false)
+    expect(ignore()).toBe(".claude/\n")
+    write(".prettierignore", "dist\r\nout")
+    expect(InstallToolIgnores.applyPrettier(root)).toBe(true)
+    expect(ignore()).toBe("dist\r\nout\r\n.claude/\r\n")
+    expect(InstallToolIgnores.findings(root).prettier).toBeNull()
+  })
+  it("applyPrettier leaves a project without Prettier alone, and never touches ESLint", () => {
+    pkg({ dependencies: { next: "16.0.0" } })
+    write("eslint.config.mjs", "export default []\n")
+    expect(InstallToolIgnores.applyPrettier(root)).toBe(false)
+    expect(existsSync(join(root, ".prettierignore"))).toBe(false)
+    expect(readFileSync(join(root, "eslint.config.mjs"), "utf8")).toBe("export default []\n")
   })
 })

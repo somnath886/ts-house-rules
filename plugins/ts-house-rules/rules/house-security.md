@@ -101,8 +101,9 @@ qualify.
 ## 6. Render data as text
 
 - No raw HTML: `dangerouslySetInnerHTML`, `innerHTML`/`outerHTML`
-  assignments, `insertAdjacentHTML` and `document.write` are banned by the
-  `house/no-raw-html` rule (every preset). Data renders through React as
+  assignments, `insertAdjacentHTML` and `document.write` are banned (the
+  `house/no-raw-html` rule, in every preset, enforces it where the project
+  has the house ESLint rules). Data renders through React as
   text; code and JSON render as text in `<pre>`. The shadcn preset exempts
   `components/ui/**`, whose generated primitives (the chart's `<style>`)
   inject static CSS built from config, never data. Any other use needs a

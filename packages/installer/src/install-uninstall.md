@@ -1,0 +1,77 @@
+# install-uninstall.mjs
+
+Layer: `@ts-house-rules/installer` `src/` (Node only). Works out what `ts-house-rules uninstall`
+removes from a project's `.claude/` folder, and removes it.
+
+| Action    | When                                                                    | Apply                                      |
+| --------- | ----------------------------------------------------------------------- | ------------------------------------------ |
+| `remove`  | the manifest lists the file and its hash still matches                  | deleted, with any folder that leaves empty |
+| `changed` | the manifest lists the file and the project changed it since            | left, reported                             |
+| `kept`    | the project kept its own file at a shipped path (the manifest's `kept`) | left, reported                             |
+| `blocked` | the path is not a shipped path, or a folder or file on it is a symlink  | left untouched, reported                   |
+
+A listed file that is already gone is not an entry. Kit files are never entries: once copied
+they are the project's own source, and the command line only lists them as left.
+
+## `InstallUninstall`
+
+Plans and applies an uninstall. Paths are relative to `.claude/`, with `/` separators.
+
+```ts
+class InstallUninstall {
+  static LABELS: Record<"remove" | "changed" | "kept" | "blocked", string>
+  static entries(claudeDir: string, manifest: Manifest): UninstallEntry[]
+  static settings(claudeDir: string, manifest: Manifest): SettingsPlan
+  static ignoreLinesLeft(root: string): boolean
+  static apply(
+    claudeDir: string,
+    entries: UninstallEntry[],
+    settings: SettingsPlan,
+  ): { removed: string[]; left: string[]; blocked: string[] }
+}
+```
+
+`UninstallEntry` is `{ path: string; action: "remove" | "changed" | "kept" | "blocked" }`.
+`SettingsPlan` is `{ file: string; action: "none" | "write" | "delete" | "error"; text: string |
+null; error: string | null; local: boolean }`. `Manifest` is from
+[install-manifest.md](install-manifest.md).
+
+- `LABELS`: the word printed before each path.
+- `entries(claudeDir, manifest)`: one entry per manifest file that still exists and per kept
+  file, sorted by path.
+  - `claudeDir`: the project's `.claude` folder.
+  - `manifest`: the manifest being uninstalled.
+- `settings(claudeDir, manifest)`: what to do with `settings.json`: `write` it without the
+  installer's hook (`InstallSettings.remove`), `delete` it when the manifest says the installer
+  created it and nothing but the hook is in it, `none` when there is no file or no hook, or
+  `error` with the reason when the file cannot be parsed. `local` is whether
+  `settings.local.json` registers the hook; that file is never changed.
+  - `claudeDir`: the project's `.claude` folder.
+  - `manifest`: for `settingsCreated`.
+- `ignoreLinesLeft(root)`: whether the project's `.gitignore` still re-includes the manifest
+  (`!/.claude/ts-house-rules.json`), the sign that `--apply-ignores` lines stay behind.
+  - `root`: the project root.
+- `apply(claudeDir, entries, settings)`: deletes the `remove` entries (checking
+  `InstallPlan.safe` again), prunes the folders that leaves empty, writes or deletes the
+  settings file, deletes the manifest, and removes `.claude/` itself when nothing is left in it.
+  Returns what was removed, left and refused.
+  - `claudeDir`: the project's `.claude` folder.
+  - `entries`: from `entries`.
+  - `settings`: from `settings`.
+
+It restores nothing from `.claude/ts-house-rules-backup/` and never deletes that folder, and it
+leaves the `.gitignore` and `.prettierignore` lines `--apply-ignores` added.
+
+## Security
+
+Deletes only files the manifest lists whose hash still matches, at shipped paths reached without
+a symlink, so a tampered manifest or a symlinked folder cannot point a removal outside
+`.claude/`.
+
+## Tests
+
+`install-uninstall.test.mjs`: unchanged files removed, changed and kept ones left, missing ones
+skipped; a symlinked folder blocked and its target untouched; the settings plan for no file, no
+hook, a file the installer made, one the project made, one with other settings, a broken one
+and a hook in `settings.local.json`; the leftover ignore lines; files deleted, folders pruned,
+the manifest and an emptied `.claude/` removed.

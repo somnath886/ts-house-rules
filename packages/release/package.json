@@ -1,0 +1,18 @@
+{
+  "name": "@ts-house-rules/release",
+  "version": "0.5.0",
+  "private": true,
+  "description": "Release checks for this repository: one version everywhere, each published package packs only what it should, and the packed tarballs install and run in a fresh project.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run --root ../.. packages/release",
+    "cold-install": "node src/cold-install.mjs"
+  },
+  "author": "somanc",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/somnath886/ts-house-rules.git",
+    "directory": "packages/release"
+  }
+}

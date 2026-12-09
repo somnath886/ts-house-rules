@@ -25,12 +25,128 @@ describe("HouseSettings", () => {
 
   it("lets the config replace roots and add to every other list", () => {
     const settings = HouseSettings.resolve({
-      layers: { next: { roots: ["app", "lib"], skipDirs: [".next"] } },
-      config: { roots: ["lib"], skipDirs: ["generated"], testExtensions: [".test.ts"] },
+      layers: { next: { roots: ["app", "lib"], privateDirs: ["scripts/local"] } },
+      config: { roots: ["lib"], privateDirs: ["generated"], testExtensions: [".test.ts"] },
     })
     expect(settings.roots).toEqual(["lib"])
-    expect(settings.skipDirs).toEqual(expect.arrayContaining([".next", "generated", "dist"]))
+    expect(settings.privateDirs).toEqual(["scripts/local", "generated"])
     expect(settings.testExtensions).toEqual([".test.ts"])
+  })
+
+  it("lets the config or a rule's options replace skipDirs, preset additions included", () => {
+    const layers = { next: { skipDirs: [".next", "out"] } }
+    expect(HouseSettings.resolve({ layers }).skipDirs).toEqual([
+      "node_modules",
+      "dist",
+      "build",
+      "coverage",
+      "__snapshots__",
+      ".next",
+      "out",
+    ])
+    const config = { skipDirs: ["node_modules", "__snapshots__"] }
+    expect(HouseSettings.resolve({ layers, config }).skipDirs).toEqual([
+      "node_modules",
+      "__snapshots__",
+    ])
+    expect(HouseSettings.resolve({ layers, config: { skipDirs: [] } }).skipDirs).toEqual([])
+    expect(
+      HouseSettings.resolve({ layers, config, options: { skipDirs: ["generated"] } }).skipDirs,
+    ).toEqual(["generated"])
+  })
+
+  it("defaults the comment roots to the final roots and lets the config set them apart", () => {
+    expect(HouseSettings.resolve().commentRoots).toEqual(["src"])
+    expect(HouseSettings.resolve({ config: { roots: ["lib"] } }).commentRoots).toEqual(["lib"])
+    expect(
+      HouseSettings.resolve({ config: { roots: ["lib"] }, options: { roots: ["app"] } })
+        .commentRoots,
+    ).toEqual(["app"])
+    const apart = HouseSettings.resolve({
+      layers: { next: { roots: ["app", "lib"] } },
+      config: { commentRoots: ["lib/core"] },
+      options: { roots: ["app"] },
+    })
+    expect(apart.roots).toEqual(["app"])
+    expect(apart.commentRoots).toEqual(["lib/core"])
+    expect(HouseSettings.resolve({ config: { commentRoots: [] } }).commentRoots).toEqual([])
+  })
+
+  it("replaces only the naming lists named in naming.replace", () => {
+    const layers = {
+      next: {
+        naming: {
+          reserved: [{ under: "**/app", stems: ["page"] }],
+          dirPatterns: ["^\\[.+\\]$"],
+          qualifiers: ["harness"],
+        },
+      },
+    }
+    const added = HouseSettings.resolve({
+      layers,
+      config: { naming: { reserved: [{ files: ["x.ts"] }], dirPatterns: ["^__[a-z]+__$"] } },
+    }).naming
+    expect(added.reserved).toHaveLength(3)
+    expect(added.dirPatterns).toHaveLength(3)
+    const replaced = HouseSettings.resolve({
+      layers,
+      config: {
+        naming: {
+          replace: ["reserved", "dirPatterns"],
+          reserved: [{ under: ["app", "src/app"], stems: ["page"] }],
+          dirPatterns: ["^__[a-z]+__$"],
+          qualifiers: ["parity"],
+        },
+      },
+    }).naming
+    expect(replaced.reserved).toEqual([{ under: ["app", "src/app"], stems: ["page"] }])
+    expect(replaced.dirPatterns).toEqual(["^__[a-z]+__$"])
+    expect(replaced.dirRegexes.map((regex) => regex.test("__fixtures-2__"))).toEqual([false])
+    expect(replaced.qualifiers).toEqual(["test", "d", "harness", "parity"])
+    const cleared = HouseSettings.resolve({
+      layers,
+      config: { naming: { replace: ["reserved"] } },
+      options: { naming: { reserved: [{ stems: ["index"] }] } },
+    }).naming
+    expect(cleared.reserved).toEqual([{ stems: ["index"] }])
+    expect(HouseSettings.apply({ naming: { reserved: [1] } }, { naming: { replace: 1 } })).toEqual({
+      naming: { reserved: [1], replace: 1 },
+    })
+  })
+
+  it("refuses rule options the house config would refuse", () => {
+    expect(() => HouseSettings.resolve({ options: { orphanTests: "nope" } })).toThrow(
+      'house rule options: "orphanTests" is one of "free", "listed", "exact"',
+    )
+    expect(() => HouseSettings.resolve({ options: { naming: { replace: ["nope"] } } })).toThrow(
+      'house rule options: "naming.replace" lists any of "qualifiers", "reserved", "dirPatterns", "generated"',
+    )
+    expect(() => HouseSettings.resolve({ options: { naming: { replace: "reserved" } } })).toThrow(
+      '"naming.replace"',
+    )
+    expect(() => HouseSettings.resolve({ options: { naming: { casing: "x" } } })).toThrow(
+      'house rule options: unknown key "naming.casing"',
+    )
+    expect(() => HouseSettings.resolve({ options: { naming: [] } })).toThrow(
+      'house rule options: "naming" must be an object',
+    )
+    expect(() => HouseSettings.resolve({ options: { docs: {} } })).toThrow(
+      'house rule options: unknown key "docs"',
+    )
+    expect(() => HouseSettings.options([])).toThrow("house rule options: expected an object")
+    const options = { orphanTests: "exact", naming: { replace: ["qualifiers"], qualifiers: [] } }
+    expect(HouseSettings.options(options)).toBe(options)
+    expect(HouseSettings.resolve({ options }).naming.qualifiers).toEqual([])
+    expect(HouseSettings.validate({ a: 1 }, "x", ["a"])).toEqual({ a: 1 })
+    expect(() => HouseSettings.validate({ b: 1 }, "x", ["a"])).toThrow('x: unknown key "b"')
+  })
+
+  it("resolves the orphan test mode and the suppressible rules", () => {
+    expect(HouseSettings.resolve().orphanTests).toBe("free")
+    expect(HouseSettings.resolve({ config: { orphanTests: "exact" } }).orphanTests).toBe("exact")
+    expect(HouseSettings.resolve({ options: { orphanTests: "listed" } }).orphanTests).toBe("listed")
+    expect(HouseSettings.resolve().suppressible).toEqual(["house/no-raw-html"])
+    expect(HouseSettings.resolve({ config: { suppressible: [] } }).suppressible).toEqual([])
   })
 
   it("lets the config replace the private folders", () => {
@@ -103,5 +219,20 @@ describe("HouseSettings", () => {
     expect(() => defineHouseConfig({ rots: [] })).toThrow('house config: unknown key "rots"')
     expect(() => defineHouseConfig({ naming: [] })).toThrow('"naming" must be an object')
     expect(() => defineHouseConfig({ naming: { case: "x" } })).toThrow('unknown key "naming.case"')
+    expect(() => defineHouseConfig({ naming: { replace: ["componentCase"] } })).toThrow(
+      '"naming.replace" lists any of "qualifiers", "reserved", "dirPatterns", "generated"',
+    )
+    expect(() => defineHouseConfig({ naming: { replace: "reserved" } })).toThrow('"naming.replace"')
+    expect(() => defineHouseConfig({ orphanTests: "strict" })).toThrow(
+      '"orphanTests" is one of "free", "listed", "exact"',
+    )
+    const strict = {
+      skipDirs: [],
+      commentRoots: ["src/core"],
+      orphanTests: "exact",
+      suppressible: [],
+      naming: { replace: ["reserved"], reserved: [] },
+    }
+    expect(defineHouseConfig(strict)).toBe(strict)
   })
 })

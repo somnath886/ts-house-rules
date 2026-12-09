@@ -23,22 +23,29 @@ whole repo (default).
 
 ## 1. Run the tools first
 
-Run each tool from the project's own install only, through its package
+Run what the project has installed, and only that. Read `package.json`
+first: the project's own gate scripts (`lint`, `typecheck`, `repo:check`,
+`docs:check`, …) are the tools, whatever they run, a checker of the
+project's own included. For a tool with no script, use the package
 manager's exec (`pnpm exec <tool>`, `npm exec --no -- <tool>`,
-`yarn <tool>`, `bunx --no-install <tool>`), or through the project's
-script (`repo:check`, `docs:check`). Never `npx <tool>` or `npm exec`
-without `--no`: when the tool is missing they download a package of that
-name from the registry and run it. `house-repo-check`,
-`house-docs-check` and the ts-house-rules package names are not on npm,
-so whatever answers to them there is not ours.
+`yarn <tool>`, `bunx --no-install <tool>`). Never `npx <tool>` or
+`npm exec` without `--no`: when the tool is missing they download a
+package of that name from the registry and run it, and `house-repo-check`
+and `house-docs-check` are bin names, not package names, so whatever
+answers to them there is not ours.
 
-- `eslint <scope>` (the `house/*` rules and the stack presets).
-- `house-repo-check` (names, directories, `.md` names, orphan and
-  missing tests, comments; against the naming baseline).
-- `house-docs-check` (missing, orphan and malformed docs).
-- `tsc --noEmit`.
+- `eslint <scope>` (the project's config: its own rules, and the `house/*`
+  rules it has enabled).
+- `house-repo-check`, where installed (names, directories, `.md` names,
+  orphan and missing tests, comments; against the naming baseline).
+- The docs check: the project's `docs:check` script, which is
+  `house-docs-check` only where the project adopted it (missing, orphan
+  and malformed docs, in the format that checker defines).
+- `tsc --noEmit`, or the project's typecheck script.
 
-Record each tool's findings with its rule id. If a tool is not in
+Record each tool's findings with its rule id. A `house/*` rule the
+project turned off or scoped (its ESLint config and the note beside it
+say why) is a decision, not a finding. If a house tool is not in
 `node_modules/.bin`, say so and suggest the `setup` skill; do not install
 it, and do not hand-check what it would have checked unless the user
 asks.
@@ -68,8 +75,8 @@ asks.
    (`../`), deep imports into another package's `src/`, `import` of types
    without `import type`.
 8. **Package boundaries** (library layer): imports that cross a tier the
-   `house.config.mjs` boundaries forbid; framework-free packages touching
-   React or the DOM.
+   project's rules or package READMEs forbid; framework-free packages
+   touching React or the DOM.
 
 Use `grep`/`find` to find candidates, then open each file: a grep hit is a
 lead, not a finding.

@@ -42,6 +42,32 @@ describe("HouseNaming", () => {
     expect(HouseNaming.isReserved("lib/index.ts", naming)).toBe(true)
   })
 
+  it("reserves under several folders, or only directly in the folders named by at", () => {
+    const strict = {
+      ...naming,
+      reserved: [
+        { under: ["app", "src/app"], stems: ["page"] },
+        { at: [".", "src"], files: ["proxy.*"] },
+        { under: "packages/*/app", at: "tools", stems: ["route"] },
+      ],
+    }
+    expect(HouseNaming.isReserved("app/shop/page.tsx", strict)).toBe(true)
+    expect(HouseNaming.isReserved("src/app/page.tsx", strict)).toBe(true)
+    expect(HouseNaming.isReserved("components/shell/app/page.tsx", strict)).toBe(false)
+    expect(HouseNaming.isReserved("proxy.ts", strict)).toBe(true)
+    expect(HouseNaming.isReserved("src/proxy.ts", strict)).toBe(true)
+    expect(HouseNaming.isReserved("src/lib/proxy.ts", strict)).toBe(false)
+    expect(HouseNaming.isReserved("components/home/proxy.tsx", strict)).toBe(false)
+    expect(HouseNaming.isReserved("packages/web/app/api/route.ts", strict)).toBe(true)
+    expect(HouseNaming.isReserved("tools/route.ts", strict)).toBe(true)
+    expect(HouseNaming.isReserved("tools/deep/route.ts", strict)).toBe(false)
+    expect(HouseNaming.fileProblem("components/home/proxy.tsx", true, strict)).toBe("pascal")
+    expect(HouseNaming.fileProblem("components/shell/app/page.tsx", true, strict)).toBe("pascal")
+    expect(HouseNaming.patterns(undefined)).toEqual([])
+    expect(HouseNaming.patterns("app")).toEqual(["app"])
+    expect(HouseNaming.placed("anywhere/at/all", { stems: ["index"] })).toBe(true)
+  })
+
   it("reserves an entry file only while it exports no component", () => {
     const entry = { ...naming, reserved: [{ files: ["main.tsx"], entry: true }] }
     expect(HouseNaming.isReserved("src/main.tsx", entry)).toBe(true)

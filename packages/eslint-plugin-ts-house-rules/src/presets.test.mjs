@@ -26,6 +26,7 @@ const lint = (presets, rel, code) => {
   return linter
     .verify(code, config, path.join(root, rel))
     .map((message) => `${message.ruleId}:${message.messageId}`)
+    .sort()
 }
 const { base, next, vite, shadcn, library } = housePlugin.configs
 
@@ -114,7 +115,7 @@ describe("HousePresets", () => {
     ).toEqual(["house/private-imports:outside"])
     expect(
       lint(next, "lib/client/load.ts", 'import { db } from "@/lib/server/db"\nexport { db }'),
-    ).toEqual(["house/sibling-test:missingTest", "house/lib-layout:crossing"])
+    ).toEqual(["house/lib-layout:crossing", "house/sibling-test:missingTest"])
     expect(lint(next, "lib/helpers.ts", "export type A = 1")).toEqual([
       "house/lib-layout:placement",
     ])
@@ -152,6 +153,65 @@ describe("HousePresets", () => {
       "house/sibling-test:missingTest",
     ])
     expect(lint(library, "packages/core/scripts/gen.ts", "export const a = 1")).toEqual([])
+  })
+
+  it("exports the Next lists a config restates when it replaces them", () => {
+    const layer = HousePresets.LAYERS.next
+    expect(layer.naming.reserved).toEqual([
+      { under: "**/app", stems: HousePresets.NEXT_STEMS },
+      { files: HousePresets.NEXT_FILES },
+    ])
+    expect(layer.naming.dirPatterns).toBe(HousePresets.NEXT_DIRS)
+    expect(HousePresets.NEXT_FILES).toContain("proxy.*")
+    expect(HousePresets.NEXT_DIRS.map((source) => new RegExp(source).test("(shop)"))).toContain(
+      true,
+    )
+  })
+
+  it("lets a house config tighten the Next naming and check a tracked coverage folder", () => {
+    const page = "export default () => <main />"
+    const strict = HousePresets.fromConfig(housePlugin, {
+      root,
+      presets: ["next"],
+      skipDirs: ["node_modules", ".next"],
+      commentRoots: ["lib"],
+      naming: {
+        replace: ["reserved", "dirPatterns"],
+        reserved: [
+          { stems: ["index"] },
+          { under: ["app", "src/app"], stems: HousePresets.NEXT_STEMS },
+          { at: [".", "src"], files: HousePresets.NEXT_FILES },
+        ],
+        dirPatterns: [...HousePresets.NEXT_DIRS, "^__[a-z]+__$"],
+      },
+    })
+    const loose = HousePresets.fromConfig(housePlugin, { root, presets: ["next"] })
+    const cases = [
+      ["components/shell/app/page.tsx", page, ["house/file-naming:pascal"]],
+      [
+        "components/home/proxy.tsx",
+        "export const Proxy = () => null",
+        ["house/file-naming:pascal"],
+      ],
+      ["components/home/__test-fixtures__/a.ts", "export const a = 1", ["house/file-naming:dir"]],
+      [
+        "lib/shared/coverage/badName.ts",
+        "// note\nexport const a = 1",
+        ["house/file-naming:kebab", "house/no-comments:comment", "house/sibling-test:missingTest"],
+      ],
+    ]
+    for (const [rel, code, expected] of cases) {
+      expect(lint(loose, rel, code)).toEqual([])
+      expect(lint(strict, rel, code)).toEqual(expected)
+    }
+    expect(lint(strict, "app/(shop)/[slug]/page.tsx", page)).toEqual([])
+    expect(lint(strict, "src/app/page.tsx", page)).toEqual([])
+    expect(lint(strict, "proxy.ts", "export const config = {}")).toEqual([])
+    expect(lint(strict, "components/home/__fixtures__/a.ts", "export const a = 1")).toEqual([])
+    expect(lint(strict, "components/home/Hero.tsx", "// note\nexport const Hero = 1")).toEqual([])
+    expect(lint(loose, "components/home/Hero.tsx", "// note\nexport const Hero = 1")).toEqual([
+      "house/no-comments:comment",
+    ])
   })
 
   it("composes presets through settings layers", () => {

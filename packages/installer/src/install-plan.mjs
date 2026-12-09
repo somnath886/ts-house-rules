@@ -67,7 +67,11 @@ export class InstallPlan {
     removes: true,
     normalize: (text) => text,
     backupUpdates: false,
+    declinable: () => false,
+    restore: () => false,
   }
+
+  static BACKUP_LIMIT = 1000
 
   static options(options) {
     return { ...InstallPlan.DEFAULTS, ...options }
@@ -83,8 +87,9 @@ export class InstallPlan {
   }
 
   static build(claudeDir, sources, manifest, options = {}) {
-    const { allowed, removes, normalize } = InstallPlan.options(options)
+    const { allowed, removes, normalize, declinable, restore } = InstallPlan.options(options)
     const fingerprint = (text) => InstallManifest.hash(normalize(text))
+    const declined = manifest.declined ?? []
     const entries = []
     for (const [path, text] of sources) {
       const upstream = fingerprint(text)
@@ -93,6 +98,11 @@ export class InstallPlan {
         continue
       }
       const current = InstallPlan.read(claudeDir, path)
+      const known = path in manifest.files || path in manifest.kept || declined.includes(path)
+      if (current === null && known && declinable(path) && !restore(path)) {
+        entries.push({ path, action: "declined", text, upstream, fresh: !declined.includes(path) })
+        continue
+      }
       let action
       if (current === null) action = "create"
       else if (current === text || fingerprint(current) === upstream) action = "same"
@@ -137,35 +147,39 @@ export class InstallPlan {
   static backup(claudeDir, path, options = {}) {
     const root = options.backupRoot ?? claudeDir
     const target = InstallPlan.backupPath(path, options.backupPrefix ?? "")
-    if (!InstallPlan.linkFree(root, target)) return false
-    const file = join(root, target)
-    mkdirSync(dirname(file), { recursive: true })
-    writeFileSync(file, readFileSync(join(claudeDir, path)))
-    return true
+    const content = readFileSync(join(claudeDir, path))
+    for (let copy = 0; copy < InstallPlan.BACKUP_LIMIT; copy += 1) {
+      const candidate = copy === 0 ? target : `${target}.${copy}`
+      if (!InstallPlan.linkFree(root, candidate)) return null
+      const file = join(root, candidate)
+      if (!existsSync(file)) {
+        mkdirSync(dirname(file), { recursive: true })
+        writeFileSync(file, content)
+        return candidate
+      }
+      if (lstatSync(file).isFile() && readFileSync(file).equals(content)) return candidate
+    }
+    return null
   }
 
   static apply(claudeDir, entries, choices, base, options = {}) {
     const { allowed, backupUpdates } = InstallPlan.options(options)
-    const manifest = { ...base, files: {}, kept: {} }
-    const done = { written: [], removed: [], skipped: [], orphaned: [], blocked: [], backedUp: [] }
+    const manifest = { ...base, files: {}, kept: {}, declined: [] }
+    const done = InstallPlan.nothingDone()
     for (const entry of entries) {
       const file = join(claudeDir, entry.path)
       const overwrite = entry.action === "conflict" && choices.get(entry.path) === "overwrite"
       const touches = ["create", "update", "remove"].includes(entry.action) || overwrite
-      if (
-        entry.action === "blocked" ||
-        (touches && !InstallPlan.safe(claudeDir, entry.path, allowed))
-      ) {
+      const replaces = overwrite || (backupUpdates && entry.action === "update")
+      const safe = !touches || InstallPlan.safe(claudeDir, entry.path, allowed)
+      const current = replaces && safe ? InstallPlan.read(claudeDir, entry.path) : null
+      const backsUp = current !== null && current !== entry.text
+      if (entry.action === "blocked" || !safe) {
         done.blocked.push(entry.path)
-      } else if (
-        (overwrite || (backupUpdates && entry.action === "update")) &&
-        !InstallPlan.backup(claudeDir, entry.path, options)
-      ) {
+      } else if (backsUp && InstallPlan.backup(claudeDir, entry.path, options) === null) {
         done.blocked.push(entry.path)
       } else if (["create", "update"].includes(entry.action) || overwrite) {
-        if (overwrite || (backupUpdates && entry.action === "update")) {
-          done.backedUp.push(entry.path)
-        }
+        if (backsUp) done.backedUp.push(entry.path)
         mkdirSync(dirname(file), { recursive: true })
         writeFileSync(file, entry.text)
         manifest.files[entry.path] = entry.upstream
@@ -181,8 +195,23 @@ export class InstallPlan {
         done.removed.push(entry.path)
       } else if (entry.action === "orphan") {
         done.orphaned.push(entry.path)
+      } else if (entry.action === "declined") {
+        manifest.declined.push(entry.path)
+        if (entry.fresh) done.declined.push(entry.path)
       }
     }
     return { manifest, done }
+  }
+
+  static nothingDone() {
+    return {
+      written: [],
+      removed: [],
+      skipped: [],
+      orphaned: [],
+      blocked: [],
+      backedUp: [],
+      declined: [],
+    }
   }
 }

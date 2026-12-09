@@ -1,6 +1,6 @@
 ---
 name: typed-env
-description: Add or audit typed environment variables with zod, split server from client. Next — server secrets in lib/server/env.ts (server-only), NEXT_PUBLIC_ values in lib/shared/public-env.ts; Vite — VITE_ values in src/client/env.ts, no secrets at all. Parses once at startup, fails fast with the variable name (never its value), keeps .env.example in sync and keeps secrets out of client bundles. Use when the user adds, renames or reads an env var, a secret or an API key, or asks to type, validate or audit env. If the project has its own skill for the same task, use that one instead.
+description: Add or audit typed environment variables, parsed with a schema and split server from client. Extends the project's existing env modules where it has them and asks before moving them; by default, Next — server secrets in lib/server/env.ts, NEXT_PUBLIC_ values in lib/shared/public-env.ts; Vite — VITE_ values in src/client/env.ts, no secrets at all. Parses once at startup, fails fast with the variable name (never its value), keeps .env.example in sync and keeps secrets out of client bundles. Use when the user adds, renames or reads an env var, a secret or an API key, or asks to type, validate or audit env. If the project has its own skill for the same task, use that one instead.
 argument-hint: "[VAR_NAME ...]"
 ---
 
@@ -19,15 +19,39 @@ never report the difference as a violation.
 **Usage:** `typed-env [VAR_NAME ...]` adds the named variables; with no
 argument, audit how the project reads env.
 
-## Where env lives
+## 0. Find the project's env modules first
+
+Before adding or auditing anything, find where the project already reads
+env: `grep -rn "process\.env\|import\.meta\.env" --include="*.ts" --include="*.tsx"`
+(skip `node_modules` and build output), then open the files that parse or
+validate it, and read what the project's rules say about env.
+
+- **The project has env modules** (under any name, in any folder, with
+  any validation library): they are the place. Add each new variable
+  there, in their style (their schema, their export shape, their naming),
+  and keep their server/client split. Do not create `lib/server/env.ts`,
+  `lib/shared/public-env.ts` or `src/client/env.ts` beside them: two env
+  modules is worse than one in an unexpected place.
+- **Ask before migrating** to the house file names, class shape or zod.
+  It is a move with its own diff (the `move-file` skill), never a side
+  effect of adding a variable. Without a yes, extend what is there.
+- **The project has none** (scattered `process.env` reads, or a new
+  project): use the house default below, and ask before replacing the
+  scattered reads.
+
+The rules further down (no secret with a public prefix, names never
+values in errors, `.env.example` in sync) hold whichever module holds the
+schema.
+
+## Where env lives by default
 
 | Stack   | Server (secrets allowed)                              | Client (public, shipped to every browser)        |
 | ------- | ----------------------------------------------------- | ------------------------------------------------ |
-| Next    | `lib/server/env.ts`, imports `server-only`            | `lib/shared/public-env.ts`, `NEXT_PUBLIC_*` only |
+| Next    | `lib/server/env.ts`                                   | `lib/shared/public-env.ts`, `NEXT_PUBLIC_*` only |
 | Vite    | none (the app has no server)                          | `src/client/env.ts`, `VITE_*` only               |
 | Library | packages take config as arguments; only apps read env |                                                  |
 
-Nothing else reads `process.env` or `import.meta.env`.
+Nothing but the env modules reads `process.env` or `import.meta.env`.
 
 ## Server env (Next)
 
@@ -57,7 +81,10 @@ export class ServerEnv {
 }
 ```
 
-The error names the variables, never their values.
+The error names the variables, never their values. Keep the
+`import "server-only"` line only when the project depends on that package
+and the module is never loaded in plain Node (a script, a config file);
+see the Next layer §1.
 
 ## Public env
 

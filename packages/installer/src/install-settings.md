@@ -48,6 +48,7 @@ class InstallSettings {
   static serialize(settings: Settings, text: string | null): { text: string; changed: boolean }
   static merge(text: string | null): { text: string; changed: boolean }
   static remove(text: string | null): { text: string | null; changed: boolean }
+  static isEmpty(text: string | null): boolean
   static registered(text: string | null): boolean
   static decide({
     flag,
@@ -94,6 +95,10 @@ class InstallSettings {
   `hooks` only when that leaves it empty; unchanged when the hook is not there.
   - `text`: as for `parse`.
   - Throws as `parse` does.
+- `isEmpty(text)`: whether the text is an empty JSON object or blank, the state `remove` leaves
+  when the hook was the only setting; `false` for `null` and for text that does not parse. An
+  uninstall deletes such a file when the installer created it.
+  - `text`: a settings file, or `null`.
 - `registered(text)`: whether the text registers the installer's hook; `false` for a missing or
   unreadable file.
   - `text`: a settings file, or `null`.
@@ -115,4 +120,4 @@ class InstallSettings {
 `install-settings.test.mjs`: no file; other settings and hooks kept; a second merge unchanged;
 an older command for the script updated; invalid JSON and wrong shapes; a blank file; a changed
 timeout kept; removal of only the installer's hook and the containers it empties; `registered`;
-every `decide` case.
+`isEmpty`; every `decide` case.

@@ -10,23 +10,31 @@ import {
 } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { dirname, join, parse, resolve } from "node:path"
-import { createInterface } from "node:readline/promises"
 import { fileURLToPath } from "node:url"
 import { InstallGitignore } from "./install-gitignore.mjs"
 import { InstallKits } from "./install-kits.mjs"
 import { InstallManifest } from "./install-manifest.mjs"
+import { InstallNode } from "./install-node.mjs"
 import { InstallPlan } from "./install-plan.mjs"
 import { InstallPrompt } from "./install-prompt.mjs"
 import { InstallSettings } from "./install-settings.mjs"
+import { InstallSkip } from "./install-skip.mjs"
 import { InstallStacks } from "./install-stacks.mjs"
 import { InstallToolIgnores } from "./install-tool-ignores.mjs"
+import { InstallUninstall } from "./install-uninstall.mjs"
 
 export class InstallCli {
   static NAME = "ts-house-rules"
 
   static USAGE =
-    "usage: ts-house-rules [install] [--stacks <list>] [--overwrite | --keep] [--hook | --no-hook] [--dry-run] " +
-    "[--with <kits>] [--kits-dir <dir>] [--dir <project>] [--source <plugin dir>]"
+    "usage: ts-house-rules [install] [--stacks <list>] [--skip <names>] [--restore <names>] " +
+    "[--overwrite | --keep] [--hook | --no-hook] [--apply-ignores] [--dry-run] " +
+    "[--with <kits>] [--kits-dir <dir>] [--dir <project>] [--source <plugin dir>]\n" +
+    "       ts-house-rules uninstall [--dry-run] [--dir <project>]"
+
+  static COMMANDS = ["install", "uninstall"]
+
+  static UNINSTALL_FLAGS = ["--dry-run", "--dir", "--help", "-h"]
 
   static SOURCE = resolve(
     dirname(fileURLToPath(import.meta.url)),
@@ -42,6 +50,8 @@ export class InstallCli {
     ["--with", "with"],
     ["--kits-dir", "kitsDir"],
     ["--kits-source", "kitsSource"],
+    ["--skip", "skip"],
+    ["--restore", "restore"],
   ])
 
   static SWITCHES = new Map([
@@ -50,6 +60,7 @@ export class InstallCli {
     ["--dry-run", "dryRun"],
     ["--hook", "hookOn"],
     ["--no-hook", "hookOff"],
+    ["--apply-ignores", "applyIgnores"],
     ["--help", "help"],
     ["-h", "help"],
   ])
@@ -62,15 +73,21 @@ export class InstallCli {
     remove: "remove",
     orphan: "left (yours, no longer shipped)",
     blocked: "refused (symlink)",
+    declined: "declined (deleted here)",
   }
 
+  static SKIPPED_LABEL = "left (yours, skipped)"
+
   static parse(argv) {
+    const named = InstallCli.COMMANDS.includes(argv[0])
     const options = {
+      command: named ? argv[0] : "install",
       overwrite: false,
       keep: false,
       dryRun: false,
       hookOn: false,
       hookOff: false,
+      applyIgnores: false,
       help: false,
       stacks: null,
       dir: null,
@@ -78,10 +95,15 @@ export class InstallCli {
       with: null,
       kitsDir: null,
       kitsSource: null,
+      skip: null,
+      restore: null,
     }
-    const args = argv[0] === "install" ? argv.slice(1) : argv
+    const args = named ? argv.slice(1) : argv
     for (let i = 0; i < args.length; i += 1) {
       const flag = args[i]
+      if (options.command === "uninstall" && !InstallCli.UNINSTALL_FLAGS.includes(flag)) {
+        throw new Error(InstallCli.USAGE)
+      }
       if (InstallCli.SWITCHES.has(flag)) {
         options[InstallCli.SWITCHES.get(flag)] = true
         continue
@@ -149,10 +171,34 @@ export class InstallCli {
     }
   }
 
-  static report(entries, settings, log) {
+  static skipPlan(options, previous, source) {
+    const available = InstallSkip.available(source)
+    const added =
+      options.skip === null ? [] : InstallSkip.checkSkip(InstallSkip.parse(options.skip), available)
+    const restored =
+      options.restore === null
+        ? []
+        : InstallSkip.checkRestore(InstallSkip.parse(options.restore), available, previous.skip)
+    const both = added.filter((name) => restored.includes(name))
+    if (both.length > 0) {
+      throw new Error(`${both.join(", ")}: named by both --skip and --restore`)
+    }
+    return { skip: InstallSkip.merge(previous.skip, added, restored), restored }
+  }
+
+  static label(entry, skip = []) {
+    const skipped = entry.action === "orphan" && skip.includes(InstallSkip.nameOf(entry.path))
+    return skipped ? InstallCli.SKIPPED_LABEL : InstallCli.LABELS[entry.action]
+  }
+
+  static isQuiet(entry) {
+    return entry.action === "same" || (entry.action === "declined" && !entry.fresh)
+  }
+
+  static report(entries, settings, log, skip = []) {
     for (const entry of entries) {
-      if (entry.action === "same") continue
-      log(`  ${InstallCli.LABELS[entry.action].padEnd(14)} ${InstallCli.display(entry)}`)
+      if (InstallCli.isQuiet(entry)) continue
+      log(`  ${InstallCli.label(entry, skip).padEnd(14)} ${InstallCli.display(entry)}`)
     }
     if (settings.changed) {
       const label = settings.want === "remove" ? "hook removed" : "hook"
@@ -231,8 +277,8 @@ export class InstallCli {
     const names = plan.kits.length > 0 ? plan.kits.join(", ") : "none"
     log(`kits: ${names} (${plan.layout.kind} layout: ${plan.layout.shared}, ${plan.layout.client})`)
     for (const entry of plan.entries) {
-      if (entry.action === "same") continue
-      log(`  ${InstallCli.LABELS[entry.action].padEnd(14)} ${InstallCli.display(entry)}`)
+      if (InstallCli.isQuiet(entry)) continue
+      log(`  ${InstallCli.label(entry).padEnd(14)} ${InstallCli.display(entry)}`)
     }
     if (plan.missing.length > 0) {
       log(`the kits import ${plan.missing.join(", ")}: add it to the project's dependencies`)
@@ -241,7 +287,7 @@ export class InstallCli {
 
   static gitignored(root, entries) {
     const paths = entries
-      .filter((entry) => !["remove", "orphan", "blocked"].includes(entry.action))
+      .filter((entry) => !["remove", "orphan", "blocked", "declined"].includes(entry.action))
       .map((entry) => InstallCli.display(entry))
     paths.push(`.claude/${InstallSettings.FILE}`, `.claude/${InstallManifest.FILE}`)
     return InstallGitignore.check(root, paths) ?? []
@@ -263,8 +309,7 @@ export class InstallCli {
     manifest.kitsDir = plan.kitsDir
     manifest.kitFiles = {}
     manifest.kitKept = {}
-    const empty = { written: [], removed: [], skipped: [], orphaned: [], blocked: [], backedUp: [] }
-    if (plan.layout === null) return empty
+    if (plan.layout === null) return InstallPlan.nothingDone()
     const applied = InstallPlan.apply(
       root,
       plan.entries,
@@ -281,6 +326,62 @@ export class InstallCli {
     if (advice.length === 0) return
     log("ESLint or Prettier would check the installed hook and skills; add these ignores:")
     for (const line of advice) log(`  ${line}`)
+  }
+
+  static reportIgnorePlan(root, ignored, tools, dryRun, log) {
+    const file = join(root, InstallGitignore.FILE)
+    const text = existsSync(file) ? readFileSync(file, "utf8") : ""
+    const plan = InstallGitignore.plan(text, ignored)
+    const lines = [
+      ...plan.replaced.map(
+        (rule) => `${InstallGitignore.FILE}: replace ${rule} with ${InstallGitignore.REPLACEMENT}`,
+      ),
+      ...plan.added.map((negation) => `${InstallGitignore.FILE}: add ${negation}`),
+      ...(tools.prettier === null ? [] : [tools.prettier]),
+    ]
+    const manual = [
+      ...plan.manual.map(
+        (rule) =>
+          `replace the rule ${rule} with ${InstallGitignore.REPLACEMENT} (not this folder's .gitignore)`,
+      ),
+      ...(tools.eslint === null ? [] : [tools.eslint]),
+    ]
+    if (lines.length > 0) {
+      log(`--apply-ignores ${dryRun ? "would make" : "makes"} these changes:`)
+      for (const line of lines) log(`  ${line}`)
+    }
+    if (manual.length > 0) {
+      log("left for you (--apply-ignores never edits an ESLint config or another ignore file):")
+      for (const line of manual) log(`  ${line}`)
+    }
+  }
+
+  static applyIgnores(root, ignored) {
+    const changed = []
+    if (ignored.length > 0) {
+      const plan = InstallGitignore.apply(root, ignored)
+      if (plan.replaced.length > 0 || plan.added.length > 0) changed.push(InstallGitignore.FILE)
+    }
+    if (InstallToolIgnores.applyPrettier(root)) changed.push(InstallToolIgnores.PRETTIER_IGNORE)
+    return changed
+  }
+
+  static ignoreWarning(ignored, tools, applied) {
+    const parts = []
+    if (ignored.length > 0) parts.push(`git ignores ${ignored.length} installed file(s)`)
+    const names = [
+      ...(tools.eslint === null ? [] : ["ESLint"]),
+      ...(tools.prettier === null ? [] : ["Prettier"]),
+    ]
+    if (names.length > 0) parts.push(`${names.join(" and ")} would process .claude/`)
+    if (parts.length === 0) return null
+    const fixable = ignored.length > 0 || tools.prettier !== null
+    const fix =
+      applied || !fixable
+        ? "fix what is listed above by hand (--apply-ignores never edits an ESLint config)"
+        : "fix the ignores listed above, or rerun with --apply-ignores " +
+          "(it edits .gitignore and .prettierignore, never an ESLint config)"
+    return `warning: ${parts.join("; ")}: ${fix}`
   }
 
   static projectProblem(root) {
@@ -312,30 +413,49 @@ export class InstallCli {
     const previous = InstallManifest.read(claudeDir)
     const stacks = await InstallCli.chooseStacks(options, previous, root, io)
     const version = InstallCli.version(source)
-    const entries = InstallPlan.build(claudeDir, InstallPlan.sources(source, stacks), previous)
+    const { skip, restored } = InstallCli.skipPlan(options, previous, source)
+    const settings = InstallCli.settingsPlan(claudeDir, options, previous)
+    const planOptions = {
+      declinable: (path) =>
+        !InstallSkip.isMandatory(path) &&
+        (path !== InstallPlan.HOOK.to || settings.record === false),
+      restore: (path) => InstallSkip.restores(restored, path),
+    }
+    const sources = InstallSkip.filter(InstallPlan.sources(source, stacks), skip)
+    const entries = InstallPlan.build(claudeDir, sources, previous, planOptions)
     const kitsSource =
       options.kitsSource === null ? InstallCli.KITS_SOURCE : resolve(io.cwd, options.kitsSource)
     const kitPlan = InstallCli.kitPlan(root, options, previous, kitsSource)
-    const settings = InstallCli.settingsPlan(claudeDir, options, previous)
     const fromVersion = previous.version === null ? "" : ` (installed: ${previous.version})`
     io.log(`ts-house-rules ${version} into ${claudeDir}${fromVersion}`)
     for (const path of previous.ignored) {
       io.log(`  ${"ignored".padEnd(14)} ${InstallManifest.FILE} entry ${JSON.stringify(path)}`)
     }
     io.log(`stacks: ${["core", "security", ...stacks].join(", ")}`)
-    InstallCli.report(entries, settings, io.log)
+    if (skip.length > 0) {
+      io.log(`skipped: ${skip.join(", ")} (--restore <names> installs them again)`)
+    }
+    const declined = entries.filter((entry) => entry.action === "declined")
+    if (options.dryRun && declined.length > 0) {
+      const names = InstallSkip.names(declined.map((entry) => entry.path))
+      io.log(`declined: ${names.join(", ")} (deleted here; --restore <names> brings them back)`)
+    }
+    InstallCli.report(entries, settings, io.log, skip)
     InstallCli.reportKits(kitPlan, io.log)
-    const ignored = InstallCli.gitignored(root, [...entries, ...kitPlan.entries])
-    InstallCli.reportIgnored(ignored, io.log)
-    const tools = InstallToolIgnores.advice(root)
-    InstallCli.reportTools(tools, io.log)
+    const installed = [...entries, ...kitPlan.entries]
+    const ignored = InstallCli.gitignored(root, installed)
+    const tools = InstallToolIgnores.findings(root)
+    if (options.applyIgnores) {
+      InstallCli.reportIgnorePlan(root, ignored, tools, options.dryRun, io.log)
+    } else {
+      InstallCli.reportIgnored(ignored, io.log)
+      InstallCli.reportTools(InstallToolIgnores.advice(root), io.log)
+    }
     if (options.dryRun) {
       io.log("dry run: nothing written")
       return 0
     }
-    const conflicts = [...entries, ...kitPlan.entries].filter(
-      (entry) => entry.action === "conflict",
-    )
+    const conflicts = installed.filter((entry) => entry.action === "conflict")
     const mode = options.overwrite ? "overwrite" : options.keep ? "keep" : null
     if (conflicts.length > 0 && mode === null && io.ask === null) {
       io.error(
@@ -359,17 +479,29 @@ export class InstallCli {
       return 1
     }
     mkdirSync(claudeDir, { recursive: true })
-    const base = { version, stacks, hook: settings.record }
-    const { manifest, done } = InstallPlan.apply(claudeDir, entries, choices, base)
+    const base = { version, stacks, hook: settings.record, skip }
+    const { manifest, done } = InstallPlan.apply(claudeDir, entries, choices, base, planOptions)
     const kitDone = InstallCli.applyKits(root, claudeDir, kitPlan, choices, manifest)
     for (const key of Object.keys(done)) done[key].push(...kitDone[key])
+    const settingsExisted = existsSync(settings.file)
     if (settings.changed) writeFileSync(settings.file, settings.text)
+    manifest.settingsCreated =
+      existsSync(settings.file) && (settingsExisted ? previous.settingsCreated : true)
     InstallManifest.write(claudeDir, manifest)
+    const ignoreFiles = options.applyIgnores ? InstallCli.applyIgnores(root, ignored) : []
     io.log(
       `done: ${done.written.length} written, ${done.removed.length} removed, ` +
         `${done.skipped.length} kept as yours, ${done.orphaned.length} left` +
+        (done.declined.length > 0 ? `, ${done.declined.length} declined` : "") +
         (done.blocked.length > 0 ? `, ${done.blocked.length} refused (symlink)` : ""),
     )
+    if (done.declined.length > 0) {
+      const names = InstallSkip.names(done.declined)
+      io.log(
+        `${names.join(", ")}: deleted here since the last install, so left out from now on; ` +
+          "--restore <names> brings them back",
+      )
+    }
     if (done.backedUp.length > 0) {
       io.log(
         `the ${done.backedUp.length} file(s) you overwrote are copied to ` +
@@ -382,11 +514,18 @@ export class InstallCli {
           JSON.stringify({ hooks: { PreToolUse: [InstallSettings.entry()] } }),
       )
     }
+    const left = options.applyIgnores ? InstallCli.gitignored(root, installed) : ignored
+    const toolsLeft = options.applyIgnores ? InstallToolIgnores.findings(root) : tools
     const fixes = [
-      ...(ignored.length > 0 ? [".gitignore"] : []),
-      ...(tools.length > 0 ? ["the lint and format ignores"] : []),
+      ...(left.length > 0 ? [".gitignore"] : []),
+      ...(toolsLeft.eslint !== null || toolsLeft.prettier !== null
+        ? ["the lint and format ignores"]
+        : []),
     ]
-    const what = kitPlan.kits.length > 0 ? ".claude/ and the kit files" : ".claude/"
+    const what = [
+      kitPlan.kits.length > 0 ? ".claude/ and the kit files" : ".claude/",
+      ...ignoreFiles.map((file) => `and ${file}`),
+    ].join(" ")
     const commit =
       fixes.length > 0
         ? `Next: fix ${fixes.join(" and ")} as shown above, then commit ${what}`
@@ -395,11 +534,81 @@ export class InstallCli {
       `${commit} (including ts-house-rules.json), start a new Claude Code ` +
         "session, and run the setup skill for the ESLint presets, house.config.mjs and checks.",
     )
+    const warning = InstallCli.ignoreWarning(left, toolsLeft, options.applyIgnores)
+    if (warning !== null) io.log(warning)
     return 0
   }
 
-  static terminal() {
+  static uninstall(options, io) {
+    const root = resolve(io.cwd, options.dir ?? ".")
+    if (!existsSync(root)) throw new Error(`no such folder: ${root}`)
+    const claudeDir = join(root, ".claude")
+    if (!existsSync(join(claudeDir, InstallManifest.FILE))) {
+      throw new Error(`nothing to uninstall: ${claudeDir} has no ${InstallManifest.FILE}`)
+    }
+    const manifest = InstallManifest.read(claudeDir)
+    const entries = InstallUninstall.entries(claudeDir, manifest)
+    const settings = InstallUninstall.settings(claudeDir, manifest)
+    const line = (label, text) => io.log(`  ${label.padEnd(14)} ${text}`)
+    const fromVersion = manifest.version === null ? "" : ` (installed: ${manifest.version})`
+    io.log(`ts-house-rules uninstall from ${claudeDir}${fromVersion}`)
+    for (const path of manifest.ignored) {
+      line("ignored", `${InstallManifest.FILE} entry ${JSON.stringify(path)}`)
+    }
+    for (const entry of entries) {
+      line(InstallUninstall.LABELS[entry.action], `.claude/${entry.path}`)
+    }
+    const settingsPath = `.claude/${InstallSettings.FILE}`
+    if (settings.action === "delete") {
+      line("remove", `${settingsPath} (the installer created it and only the hook is in it)`)
+    } else if (settings.action === "write") {
+      line("hook removed", settingsPath)
+    } else if (settings.action === "error") {
+      line("not changed", `${settingsPath}: ${settings.error}; remove the hook there by hand`)
+    }
+    if (settings.local) {
+      line("by hand", `.claude/${InstallSettings.LOCAL_FILE} registers the hook; remove it there`)
+    }
+    const kitFiles = [...Object.keys(manifest.kitFiles), ...Object.keys(manifest.kitKept)]
+      .filter((path) => existsSync(join(root, path)))
+      .sort()
+    for (const path of kitFiles) line("left (kit file)", path)
+    line("remove", `.claude/${InstallManifest.FILE}`)
+    const backup = existsSync(join(claudeDir, InstallPlan.BACKUP_DIR))
+    if (backup) line("left", `.claude/${InstallPlan.BACKUP_DIR}/`)
+    if (options.dryRun) {
+      io.log("dry run: nothing removed")
+      return 0
+    }
+    const done = InstallUninstall.apply(claudeDir, entries, settings)
+    io.log(
+      `done: ${done.removed.length} removed, ${done.left.length} left` +
+        (done.blocked.length > 0 ? `, ${done.blocked.length} refused (symlink)` : ""),
+    )
+    if (kitFiles.length > 0) {
+      io.log(`the ${kitFiles.length} kit file(s) stay: your code imports them, so they are yours`)
+    }
+    if (InstallUninstall.ignoreLinesLeft(root)) {
+      io.log(
+        "the .claude lines in .gitignore and .prettierignore stay; remove them if you no longer need them",
+      )
+    }
+    if (backup) {
+      const yours = done.removed.filter((path) =>
+        existsSync(join(claudeDir, InstallPlan.backupPath(path))),
+      )
+      io.log(
+        `the copies earlier installs made are still in .claude/${InstallPlan.BACKUP_DIR}/; ` +
+          "nothing was restored from it" +
+          (yours.length > 0 ? ` (your own version of ${yours.join(", ")} is there)` : ""),
+      )
+    }
+    return 0
+  }
+
+  static async terminal() {
     if (!process.stdin.isTTY) return { ask: null, close: () => {} }
+    const { createInterface } = await import("node:readline/promises")
     const rl = createInterface({ input: process.stdin, output: process.stdout })
     return { ask: (question) => rl.question(question).catch(() => null), close: () => rl.close() }
   }
@@ -407,6 +616,11 @@ export class InstallCli {
   static async run(argv, io = {}) {
     const log = io.log ?? console.log
     const error = io.error ?? console.error
+    const problem = InstallNode.problem(io.node ?? process.versions.node)
+    if (problem !== null) {
+      error(problem)
+      return 1
+    }
     let options
     try {
       options = InstallCli.parse(argv)
@@ -418,14 +632,19 @@ export class InstallCli {
       log(InstallCli.USAGE)
       return 0
     }
-    const term = io.ask === undefined ? InstallCli.terminal() : { ask: io.ask, close: () => {} }
+    const cwd = io.cwd ?? process.cwd()
+    if (options.command === "uninstall") {
+      try {
+        return InstallCli.uninstall(options, { cwd, log, error })
+      } catch (e) {
+        error(e.message)
+        return 1
+      }
+    }
+    const term =
+      io.ask === undefined ? await InstallCli.terminal() : { ask: io.ask, close: () => {} }
     try {
-      return await InstallCli.install(options, {
-        cwd: io.cwd ?? process.cwd(),
-        log,
-        error,
-        ask: term.ask,
-      })
+      return await InstallCli.install(options, { cwd, log, error, ask: term.ask })
     } catch (e) {
       error(e.message)
       return 1

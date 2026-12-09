@@ -23,6 +23,22 @@ export class HousePresets {
     "manifest",
   ]
 
+  static NEXT_FILES = [
+    "proxy.*",
+    "middleware.*",
+    "instrumentation.*",
+    "instrumentation-client.*",
+    "next-env.d.ts",
+    "sentry.*",
+  ]
+
+  static NEXT_DIRS = [
+    "^\\[.+\\]$",
+    "^\\(.+\\)$",
+    "^_[a-z0-9]+(?:-[a-z0-9]+)*$",
+    "^@[a-z0-9]+(?:-[a-z0-9]+)*$",
+  ]
+
   static LAYERS = {
     base: {},
     library: {
@@ -37,23 +53,9 @@ export class HousePresets {
       naming: {
         reserved: [
           { under: "**/app", stems: HousePresets.NEXT_STEMS },
-          {
-            files: [
-              "proxy.*",
-              "middleware.*",
-              "instrumentation.*",
-              "instrumentation-client.*",
-              "next-env.d.ts",
-              "sentry.*",
-            ],
-          },
+          { files: HousePresets.NEXT_FILES },
         ],
-        dirPatterns: [
-          "^\\[.+\\]$",
-          "^\\(.+\\)$",
-          "^_[a-z0-9]+(?:-[a-z0-9]+)*$",
-          "^@[a-z0-9]+(?:-[a-z0-9]+)*$",
-        ],
+        dirPatterns: HousePresets.NEXT_DIRS,
       },
       privateFolders: [{ pattern: "^_[a-z0-9]", under: "**/app" }],
       libLayout: {

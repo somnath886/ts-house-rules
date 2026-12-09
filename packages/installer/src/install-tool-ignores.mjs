@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 export class InstallToolIgnores {
@@ -36,6 +36,10 @@ export class InstallToolIgnores {
     "prettier.config.cjs",
     "prettier.config.ts",
   ]
+
+  static PRETTIER_IGNORE = ".prettierignore"
+
+  static PRETTIER_LINE = ".claude/"
 
   static QUOTED = /["'`](?:\*\*\/)?\/?\.claude(?:\/(?:\*\*?)?)?["'`]/
 
@@ -98,15 +102,31 @@ export class InstallToolIgnores {
       (pkg !== null && pkg.prettier !== undefined) ||
       InstallToolIgnores.first(root, InstallToolIgnores.PRETTIER_CONFIGS) !== null
     if (!used) return null
-    const ignore = InstallToolIgnores.text(root, ".prettierignore")
+    const ignore = InstallToolIgnores.text(root, InstallToolIgnores.PRETTIER_IGNORE)
     if (ignore !== null && InstallToolIgnores.LINE.test(ignore)) return null
-    return ".prettierignore: add the line .claude/"
+    return `${InstallToolIgnores.PRETTIER_IGNORE}: add the line ${InstallToolIgnores.PRETTIER_LINE}`
+  }
+
+  static findings(root) {
+    const pkg = InstallToolIgnores.packageJson(root)
+    return {
+      eslint: InstallToolIgnores.eslint(root, pkg),
+      prettier: InstallToolIgnores.prettier(root, pkg),
+    }
   }
 
   static advice(root) {
-    const pkg = InstallToolIgnores.packageJson(root)
-    return [InstallToolIgnores.eslint(root, pkg), InstallToolIgnores.prettier(root, pkg)].filter(
-      (line) => line !== null,
-    )
+    const { eslint, prettier } = InstallToolIgnores.findings(root)
+    return [eslint, prettier].filter((line) => line !== null)
+  }
+
+  static applyPrettier(root) {
+    if (InstallToolIgnores.findings(root).prettier === null) return false
+    const file = join(root, InstallToolIgnores.PRETTIER_IGNORE)
+    const text = existsSync(file) ? readFileSync(file, "utf8") : ""
+    const eol = text.includes("\r\n") ? "\r\n" : "\n"
+    const gap = text.length > 0 && !text.endsWith("\n") ? eol : ""
+    writeFileSync(file, `${text}${gap}${InstallToolIgnores.PRETTIER_LINE}${eol}`)
+    return true
   }
 }

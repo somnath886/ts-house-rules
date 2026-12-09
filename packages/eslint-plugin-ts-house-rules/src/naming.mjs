@@ -26,13 +26,28 @@ export class HouseNaming {
     return HouseNaming.parts(fileName).suffixes.at(-1) === "config"
   }
 
+  static patterns(value) {
+    if (value === undefined || value === null) return []
+    return Array.isArray(value) ? value : [value]
+  }
+
+  static placed(dir, entry) {
+    const under = HouseNaming.patterns(entry.under)
+    const at = HouseNaming.patterns(entry.at)
+    if (under.length === 0 && at.length === 0) return true
+    return (
+      under.some((pattern) => HousePaths.within(dir, pattern)) ||
+      at.some((pattern) => HousePaths.matches(dir, pattern))
+    )
+  }
+
   static isReserved(rel, naming, component = false) {
     const name = path.posix.basename(rel)
     const { base } = HouseNaming.parts(rel)
     const dir = path.posix.dirname(rel)
     return naming.reserved.some((entry) => {
       if (entry.entry && component) return false
-      if (entry.under && !HousePaths.within(dir, entry.under)) return false
+      if (!HouseNaming.placed(dir, entry)) return false
       if (entry.stems && entry.stems.includes(base)) return true
       return Boolean(entry.files && entry.files.some((glob) => HousePaths.nameMatches(name, glob)))
     })

@@ -1,6 +1,6 @@
 ---
 name: new-api-endpoint
-description: Add an API endpoint with a zod contract end to end. Next App Router — contract in lib/shared/api/<area>.ts, route handler in app/api/<area>/<name>/route.ts (auth first, body safeParse, fixed error codes, ApiResponse envelope), client method on <Area>ApiService (the api-client kit) in lib/client/api/<area>.ts returning an AsyncResult that never rejects, and tests. Vite + React — contract in src/client/contracts/ beside the client in src/client/api/. Values in POST bodies, never query strings; upstream text never relayed. Use when the user asks to add or change an API route, endpoint, server call, API client method or request/response schema. If the project has its own skill for the same task, use that one instead.
+description: Add an API endpoint with a zod contract end to end, matching the project's existing auth gate, route wrapper and response envelope where it has them. By default, Next App Router — contract in lib/shared/api/<area>.ts, route handler in app/api/<area>/<name>/route.ts (auth first, body safeParse, fixed error codes, ApiResponse envelope), client method on <Area>ApiService (the api-client kit) in lib/client/api/<area>.ts returning an AsyncResult that never rejects, and tests; Vite + React — contract in src/client/contracts/ beside the client in src/client/api/. Values in POST bodies, never query strings; upstream text never relayed. Use when the user asks to add or change an API route, endpoint, server call, API client method or request/response schema. If the project has its own skill for the same task, use that one instead.
 argument-hint: "<area> <name> [GET|POST|PUT|PATCH|DELETE]"
 ---
 
@@ -32,13 +32,23 @@ userId, minRole)`"), and existing routes and server actions show it.
   `RouteAuth` or any second auth path beside an existing session, auth or
   access service; if the pattern the rules name does not exist yet, stop
   and ask instead of inventing a weaker one.
+- **Match the existing route shape.** Read one or two existing endpoints
+  end to end (the newest, or the one the project's rules point at) and
+  write the new one the same way. If handlers go through a wrapper (for
+  example a function that runs auth first, hands the handler the session
+  and the parsed body, and turns a returned `Result` into the response),
+  the new route goes through that wrapper and returns what it expects:
+  no hand-written auth call, body parsing or `Response` beside it. The
+  response envelope, status codes and error codes are the project's;
+  never a second envelope or wrapper. Where existing routes differ from
+  each other, ask which one is the pattern.
 - Find the existing plumbing and reuse it as is: the result type
-  (`Result`/`SchemaResult`, often `lib/shared/result.ts`), the response
-  envelope (`ApiResponse`, `lib/server/api-response.ts`), route auth
-  (`RouteAuth`, `lib/server/route-auth.ts`), the base client
+  (`Result`/`SchemaResult`, by default `lib/shared/result.ts`), the
+  response envelope (`ApiResponse`, `lib/server/api-response.ts`), route
+  auth (`RouteAuth`, `lib/server/route-auth.ts`), the base client
   (`BaseApiService`, `lib/client/api/base.ts` or `src/client/api/base.ts`)
-  and the existing `<area>` contract and service. Read one existing endpoint
-  end to end and match it.
+  and the existing `<area>` contract and service, wherever the project
+  keeps them.
 - Only when a piece is missing, create it (see Plumbing) and tell the user.
   `Result` and the client side come from the ts-house-rules kits; ask
   before installing them.
@@ -48,8 +58,9 @@ userId, minRole)`"), and existing routes and server actions show it.
 
 ## 1. Contract
 
-Next: `lib/shared/api/<area>.ts`. Vite: `src/client/contracts/<area>.ts`.
-Workspace with a server package: the shared contracts package.
+Where the project's contracts already live; by default, Next:
+`lib/shared/api/<area>.ts`, Vite: `src/client/contracts/<area>.ts`,
+workspace with a server package: the shared contracts package.
 
 ```ts
 import { z } from "zod"
@@ -94,7 +105,10 @@ export type NotesError = z.infer<typeof NotesContract.ERROR>
 ## 2. Route handler (Next)
 
 `app/api/<area>/<name>/route.ts`. The exported method functions are the
-framework's module-scope exception; everything else lives in classes.
+framework's module-scope exception; everything else lives in classes. The
+code below is the house default, for a project whose routes have no shape
+of their own yet. In a project with a route wrapper, keep the same order
+and guarantees but express them the wrapper's way.
 
 ```ts
 import type { NextRequest } from "next/server"
@@ -137,7 +151,8 @@ details on the server only (security §1).
 
 ## 3. Client
 
-Next: `lib/client/api/<area>.ts`. Vite: `src/client/api/<area>.ts`.
+Beside the project's existing API clients, in their shape; by default,
+Next: `lib/client/api/<area>.ts`, Vite: `src/client/api/<area>.ts`.
 
 ```ts
 import { ApiReader } from "@/lib/client/api/api-reader"
@@ -206,7 +221,8 @@ responses, and note in the contract's `.md` which service owns it.
 
 A sibling `.md` for each new source in the docs format (`docs-convention`),
 with `## Security` stating auth, the body-only values and the fixed errors.
-Run the tests, the typecheck, ESLint and the docs check, then
+Run the project's gate scripts as `package.json` names them (tests,
+typecheck, lint, and the docs check where it has one), then
 `house-security-review` on the diff. Report the files created and the endpoint's
 method, path, input, success shape and error codes.
 
@@ -220,10 +236,11 @@ no other pattern. Never beside an existing auth or access layer.
   `FetchApiTransport`, `FakeApiTransport` for tests) are the ts-house-rules
   kits. Install them instead of writing them, with the user's yes:
   `npx github:somnath886/ts-house-rules#<tag> install --with api-client`
-  (add `--kits-dir <app or package>` in a workspace). They land in
-  `lib/shared/result.ts` and `lib/client/api/` (Next), `src/shared/` and
-  `src/client/api/` (Vite), or a package's `src/` (library), each with its
-  `.md` and test, and later installs keep them up to date.
+  (add `--kits-dir <app or package>` in a workspace). By default they
+  land in `lib/shared/result.ts` and `lib/client/api/` (Next),
+  `src/shared/` and `src/client/api/` (Vite), or a package's `src/`
+  (library), each with its `.md` and test, and later installs keep them up
+  to date.
 - `ApiResponse` (server): `ok(data, status = 200)` and `error(error, status)`
   returning the envelope as JSON; with the `result` kit it is
   `Response.json(Result.ok(data), { status })`, since a `Result` serializes

@@ -34,6 +34,9 @@ describe("InstallManifest", () => {
     expect(InstallManifest.read(dir)).toEqual({
       ...manifest,
       hook: null,
+      settingsCreated: false,
+      skip: [],
+      declined: [],
       kits: null,
       kitsDir: null,
       kitFiles: {},
@@ -52,6 +55,36 @@ describe("InstallManifest", () => {
     expect(kitted.ignored).toEqual(["../escape.ts"])
     InstallManifest.write(dir, { ...manifest, hook: false })
     expect(InstallManifest.read(dir).hook).toBe(false)
+  })
+  it("round-trips the skipped names, the declined paths and who made settings.json", () => {
+    InstallManifest.write(dir, {
+      version: "1.0.0",
+      stacks: [],
+      settingsCreated: true,
+      skip: ["write-tests", "house-next"],
+      declined: ["skills/b/SKILL.md", "rules/house-vite.md"],
+      files: {},
+      kept: {},
+    })
+    const read = InstallManifest.read(dir)
+    expect(read.settingsCreated).toBe(true)
+    expect(read.skip).toEqual(["house-next", "write-tests"])
+    expect(read.declined).toEqual(["rules/house-vite.md", "skills/b/SKILL.md"])
+  })
+  it("drops skipped names and declined paths the installer could not have written", () => {
+    writeFileSync(
+      join(dir, InstallManifest.FILE),
+      JSON.stringify({
+        settingsCreated: "yes",
+        skip: ["ok-name", "../up", 3, "Caps"],
+        declined: ["skills/a/SKILL.md", "../CLAUDE.md", 7],
+      }),
+    )
+    const read = InstallManifest.read(dir)
+    expect(read.settingsCreated).toBe(false)
+    expect(read.skip).toEqual(["ok-name"])
+    expect(read.declined).toEqual(["skills/a/SKILL.md"])
+    expect(read.ignored).toEqual(["../CLAUDE.md", "7"])
   })
   it("drops malformed fields", () => {
     writeFileSync(join(dir, InstallManifest.FILE), JSON.stringify({ version: 1, files: [] }))

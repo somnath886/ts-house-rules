@@ -1,21 +1,30 @@
 {
   "name": "@ts-house-rules/docs-check",
-  "version": "0.2.0",
+  "version": "0.5.0",
   "description": "Checks that every TypeScript or JavaScript source has a sibling .md doc in the house format, with a ratcheting baseline.",
   "license": "MIT",
   "type": "module",
-  "bin": {
-    "house-docs-check": "./src/cli.mjs"
-  },
   "exports": {
     ".": "./src/index.mjs",
     "./cli": "./src/cli.mjs",
     "./package.json": "./package.json"
   },
+  "main": "./src/index.mjs",
+  "bin": {
+    "house-docs-check": "./src/cli.mjs"
+  },
   "files": [
     "src/**/*.mjs",
     "!src/**/*.test.mjs",
-    "README.md"
+    "src/**/*.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "docs",
+    "lint",
+    "typescript",
+    "conventions"
   ],
   "engines": {
     "node": ">=20.10"
@@ -25,20 +34,20 @@
     "test": "vitest run --root ../.. packages/docs-check"
   },
   "peerDependencies": {
-    "typescript": ">=5.0.0",
-    "typescript-eslint": "^8.0.0"
+    "typescript": ">=5.9.3 <6.1.0",
+    "typescript-eslint": "^8.69.0"
   },
-  "keywords": [
-    "docs",
-    "lint",
-    "typescript",
-    "conventions"
-  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "author": "somanc",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/somnath886/ts-house-rules.git",
     "directory": "packages/docs-check"
   },
-  "homepage": "https://github.com/somnath886/ts-house-rules#readme"
+  "homepage": "https://github.com/somnath886/ts-house-rules#readme",
+  "bugs": {
+    "url": "https://github.com/somnath886/ts-house-rules/issues"
+  }
 }

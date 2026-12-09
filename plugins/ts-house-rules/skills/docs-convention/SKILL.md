@@ -1,6 +1,6 @@
 ---
 name: docs-convention
-description: Write, rewrite or audit a source file's sibling .md doc in the house docs format (H1 and Layer line, one Constants block for exported consts, per export a description, a declaration code block, Parameters, Returns and Throws; Props for components). Use when the user asks to document a file, fix or audit docs, fix house-docs-check findings, or after creating or changing a source file whose doc must follow. Argument is a source path, a directory, or nothing (the files changed on the branch). If the project has its own skill for the same task, use that one instead.
+description: Write, rewrite or audit a source file's sibling .md doc. Where the project has its own docs checker or docs rule, writes in the project's format; otherwise in the house docs format (H1 and Layer line, one Constants block for exported consts, per export a description, a declaration code block, Parameters, Returns and Throws; Props for components). Use when the user asks to document a file, fix or audit docs, fix docs-check findings, or after creating or changing a source file whose doc must follow. Argument is a source path, a directory, or nothing (the files changed on the branch). If the project has its own skill for the same task, use that one instead.
 argument-hint: "[source-path | directory]"
 ---
 
@@ -9,7 +9,8 @@ argument-hint: "[source-path | directory]"
 Every source file has a sibling `<name>.md` (core rules §5). This skill sets
 what goes in it. The project's `.claude/rules/house-core.md` wins if they
 disagree; without one, read `${CLAUDE_SKILL_DIR}/../../rules/house-core.md`.
-`house-docs-check` enforces the mechanical parts (see Checks).
+Where the project runs `house-docs-check`, it enforces the mechanical parts
+of the house format (see Checks).
 
 **Project rules first.** The project's own rules (`.claude/rules/*.md`
 not named `house-*`, and `CLAUDE.md`) win over every `house-*.md` file and
@@ -21,7 +22,26 @@ never report the difference as a violation.
 `docs-convention <dir>` does every source under it; with no argument, audit
 the sources changed against the main branch and fix their docs.
 
-## The doc, top to bottom
+## Which format
+
+Decide this before writing a line. Read `package.json` scripts and the
+project's rules:
+
+- **The project has its own docs checker** (a `docs:check` script, or any
+  gate script, that checks docs and does not run `house-docs-check`) **or
+  its own docs rule: the project's format wins**, for every part of a doc,
+  exported consts included (a project may want a heading per const where
+  the house format wants one `## Constants` block; no doc passes both).
+  Learn the format from the checker (its source, config and README), the
+  project's rules, and two or three docs that pass it. Write and audit in
+  that format, and run the project's checker through its script. Do not
+  run `house-docs-check` on those docs, do not report a difference from
+  the house format as a problem, and do not convert a doc from one format
+  to the other unless the user asks for that migration.
+- **The project runs `house-docs-check`, or has no docs convention yet:**
+  the house format below.
+
+## The house format, top to bottom
 
 1. `# <file name>` (H1, with extension), then a `Layer:` paragraph: where
    the file sits (server, client, shared; the package), "framework-free"
@@ -130,21 +150,28 @@ Never throws.
 2. List the exports (values, types, classes and their public methods).
    Write the doc in the order above.
 3. Copy signatures from the source exactly (names, optional marks, types).
-4. Run `house-docs-check` (the project's `docs:check` script) and the
-   project's own Prettier on the doc (`pnpm exec prettier --write <doc>`
-   or `npm exec --no -- prettier --write <doc>`; never a bare `npx`,
-   which downloads a missing tool).
+4. Run the project's docs check through its script (`pnpm docs:check` or
+   the manager's equivalent; `house-docs-check` only where that script runs
+   it) and the project's own Prettier on the doc
+   (`pnpm exec prettier --write <doc>` or
+   `npm exec --no -- prettier --write <doc>`; never a bare `npx`, which
+   downloads a missing tool).
 
 ## Audit
 
-Report one row per problem, `file | export | problem`, where the problem is
-one of: no doc, orphan doc, no description, no code block, signature differs
-from source, parameter missing, parameter described but gone, no Returns, no
-Throws (parser/client/validator), const outside `## Constants`, fields
+Report one row per problem, `file | export | problem`. In a project with
+its own docs format, the problems are the ones its checker and rules
+define. In the house format, the problem is one of: no doc, orphan doc, no
+description, no code block, signature differs from source, parameter
+missing, parameter described but gone, no Returns, no Throws
+(parser/client/validator), const outside `## Constants`, fields
 copied from another file's type. Then fix them, unless the user asked for
 the report only.
 
 ## Checks
+
+These hold where the project has adopted `house-docs-check` (it is in a
+`package.json` script); elsewhere the project's own checker is the check.
 
 `house-docs-check` fails on a missing doc, an orphan doc, a stale or missing
 export heading, and the format problems above, printing one line per

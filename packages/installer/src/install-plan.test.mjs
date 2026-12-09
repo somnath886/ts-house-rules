@@ -100,6 +100,7 @@ describe("InstallPlan.build and apply", () => {
       orphaned: ["skills/one/ref/notes.md"],
       blocked: [],
       backedUp: [],
+      declined: [],
     })
     expect(existsSync(join(claude, "rules/house-next.md"))).toBe(false)
     expect(next.kept).toEqual({ "skills/one/SKILL.md": InstallManifest.hash("one v2") })
@@ -150,6 +151,112 @@ describe("InstallPlan.build and apply", () => {
     const { done } = InstallPlan.apply(claude, entries, new Map(), { version: "1", stacks: [] })
     expect(done.backedUp).toEqual([])
     expect(existsSync(join(claude, InstallPlan.BACKUP_DIR))).toBe(false)
+  })
+
+  it("never overwrites an earlier backup: the same copy is reused, a different one gets a suffix", () => {
+    const overwrite = (mine) => {
+      put(claude, "skills/one/SKILL.md", mine)
+      const entries = InstallPlan.build(
+        claude,
+        InstallPlan.sources(source, []),
+        InstallManifest.empty(),
+      )
+      const choices = new Map([["skills/one/SKILL.md", "overwrite"]])
+      return InstallPlan.apply(claude, entries, choices, { version: "1", stacks: [] }).done
+    }
+    const backup = (suffix) =>
+      join(claude, `${InstallPlan.backupPath("skills/one/SKILL.md")}${suffix}`)
+    expect(overwrite("first").backedUp).toEqual(["skills/one/SKILL.md"])
+    expect(overwrite("second").backedUp).toEqual(["skills/one/SKILL.md"])
+    expect(overwrite("first").backedUp).toEqual(["skills/one/SKILL.md"])
+    expect(overwrite("third").backedUp).toEqual(["skills/one/SKILL.md"])
+    expect(readFileSync(backup(""), "utf8")).toBe("first")
+    expect(readFileSync(backup(".1"), "utf8")).toBe("second")
+    expect(readFileSync(backup(".2"), "utf8")).toBe("third")
+    expect(existsSync(backup(".3"))).toBe(false)
+    expect(InstallPlan.backup(claude, "skills/one/SKILL.md")).toBe(
+      `${InstallPlan.backupPath("skills/one/SKILL.md")}.3`,
+    )
+  })
+
+  it("makes no backup when the project file already equals the shipped text", () => {
+    put(claude, "skills/one/SKILL.md", "one")
+    const entries = [
+      {
+        path: "skills/one/SKILL.md",
+        action: "conflict",
+        text: "one",
+        upstream: InstallManifest.hash("one"),
+      },
+    ]
+    const choices = new Map([["skills/one/SKILL.md", "overwrite"]])
+    const { done } = InstallPlan.apply(claude, entries, choices, { version: "1", stacks: [] })
+    expect(done.written).toEqual(["skills/one/SKILL.md"])
+    expect(done.backedUp).toEqual([])
+    expect(existsSync(join(claude, InstallPlan.BACKUP_DIR))).toBe(false)
+  })
+
+  it("treats a file deleted after an install as declined until it is restored", () => {
+    const sources = InstallPlan.sources(source, ["next"])
+    const options = { declinable: (path) => path !== "rules/house-core.md" }
+    const base = { version: "1", stacks: ["next"] }
+    const first = InstallPlan.build(claude, sources, InstallManifest.empty(), options)
+    const { manifest } = InstallPlan.apply(claude, first, new Map(), base, options)
+    for (const file of ["skills/one/SKILL.md", "rules/house-core.md", "rules/house-next.md"]) {
+      rmSync(join(claude, file))
+    }
+    const second = InstallPlan.build(claude, sources, manifest, options)
+    expect(actions(second)).toMatchObject({
+      "skills/one/SKILL.md": "declined",
+      "rules/house-next.md": "declined",
+      "rules/house-core.md": "create",
+      "skills/one/ref/notes.md": "same",
+    })
+    expect(second.filter((entry) => entry.action === "declined").map((e) => e.fresh)).toEqual([
+      true,
+      true,
+    ])
+    const applied = InstallPlan.apply(claude, second, new Map(), base, options)
+    expect(applied.done.declined).toEqual(["rules/house-next.md", "skills/one/SKILL.md"])
+    expect(applied.manifest.declined).toEqual(["rules/house-next.md", "skills/one/SKILL.md"])
+    expect(existsSync(join(claude, "skills/one/SKILL.md"))).toBe(false)
+    put(source, "skills/one/SKILL.md", "one v2")
+    const third = InstallPlan.build(
+      claude,
+      InstallPlan.sources(source, ["next"]),
+      applied.manifest,
+      options,
+    )
+    expect(third.filter((entry) => entry.action === "declined").map((e) => e.fresh)).toEqual([
+      false,
+      false,
+    ])
+    const quiet = InstallPlan.apply(claude, third, new Map(), base, options)
+    expect(quiet.done.declined).toEqual([])
+    expect(quiet.manifest.declined).toEqual(["rules/house-next.md", "skills/one/SKILL.md"])
+    const restored = InstallPlan.build(
+      claude,
+      InstallPlan.sources(source, ["next"]),
+      quiet.manifest,
+      { ...options, restore: (path) => path.startsWith("skills/one/") },
+    )
+    expect(actions(restored)).toMatchObject({
+      "skills/one/SKILL.md": "create",
+      "rules/house-next.md": "declined",
+    })
+    const back = InstallPlan.apply(claude, restored, new Map(), base, options)
+    expect(readFileSync(join(claude, "skills/one/SKILL.md"), "utf8")).toBe("one v2")
+    expect(back.manifest.declined).toEqual(["rules/house-next.md"])
+  })
+
+  it("re-creates a deleted file when nothing is declinable, as the kits plan does", () => {
+    const sources = InstallPlan.sources(source, [])
+    const first = InstallPlan.build(claude, sources, InstallManifest.empty())
+    const { manifest } = InstallPlan.apply(claude, first, new Map(), { version: "1", stacks: [] })
+    rmSync(join(claude, "skills/one/SKILL.md"))
+    expect(actions(InstallPlan.build(claude, sources, manifest))["skills/one/SKILL.md"]).toBe(
+      "create",
+    )
   })
 
   it("refuses to overwrite when the backup folder is a symlink", () => {

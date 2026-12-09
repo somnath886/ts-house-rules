@@ -5,6 +5,7 @@ project's ESLint and Prettier lack. Without them, `eslint .` and a lint-staged `
 report the installed hook (a project's naming rules reject the `.claude` folder name and abort
 the commit), and Prettier rewrites installed files in the project's style, so the next install
 sees them as changed and reports conflicts. It reads config files as text and never runs them.
+With `--apply-ignores` it adds the Prettier line itself; an ESLint config is never edited.
 
 ## `InstallToolIgnores`
 
@@ -15,6 +16,8 @@ class InstallToolIgnores {
   static FLAT_CONFIGS: string[]
   static LEGACY_CONFIGS: string[]
   static PRETTIER_CONFIGS: string[]
+  static PRETTIER_IGNORE: ".prettierignore"
+  static PRETTIER_LINE: ".claude/"
   static QUOTED: RegExp
   static LINE: RegExp
   static text(root: string, file: string): string | null
@@ -23,13 +26,17 @@ class InstallToolIgnores {
   static depends(pkg: Record<string, unknown> | null, name: string): boolean
   static eslint(root: string, pkg: Record<string, unknown> | null): string | null
   static prettier(root: string, pkg: Record<string, unknown> | null): string | null
+  static findings(root: string): { eslint: string | null; prettier: string | null }
   static advice(root: string): string[]
+  static applyPrettier(root: string): boolean
 }
 ```
 
 - `FLAT_CONFIGS`: the `eslint.config.*` names, checked in order.
 - `LEGACY_CONFIGS`: the `.eslintrc*` names.
 - `PRETTIER_CONFIGS`: the `.prettierrc*` and `prettier.config.*` names.
+- `PRETTIER_IGNORE`: the ignore file `applyPrettier` writes.
+- `PRETTIER_LINE`: the line it adds.
 - `QUOTED`: a quoted ignore pattern for the folder in a flat config (`".claude/**"`,
   `'/.claude/'`, `` `**/.claude` ``); a path inside it (`".claude/rules/x.md"`) or a comment does
   not count.
@@ -54,16 +61,25 @@ class InstallToolIgnores {
   not used (no dependency, config file or `prettier` key) or `.prettierignore` has `LINE`.
   - `root`: the project root.
   - `pkg`: from `packageJson`.
+- `findings(root)`: the line each tool lacks, or `null` for a tool that is fine or not used.
+  - `root`: the project root.
 - `advice(root)`: the lines from `eslint` and `prettier`, in that order.
+  - `root`: the project root.
+- `applyPrettier(root)`: appends `PRETTIER_LINE` to `.prettierignore` when `prettier` asks for
+  it, creating the file when it is missing and keeping its line endings; `false`, with nothing
+  written, when Prettier is not used or the line is already there.
   - `root`: the project root.
 
 ## Security
 
-Reads files only; never imports or runs the project's config, never writes.
+Never imports or runs the project's config. It writes one file, `.prettierignore`, and only
+through `applyPrettier`; it never writes an ESLint config or `.eslintignore`.
 
 ## Tests
 
 `install-tool-ignores.test.mjs`: no tool; both ignores missing (a comment naming
 `.claude/rules` does not count); the accepted ignore forms; legacy `.eslintignore` and
 `eslintIgnore`; Prettier found from a config file and a `prettier` key; `QUOTED`, `LINE` and the
-readers.
+readers; `findings` per tool; `applyPrettier` creating the file, appending to one with its line
+endings, doing nothing the second time or without Prettier, and never touching the ESLint
+config.

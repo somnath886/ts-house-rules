@@ -1,16 +1,32 @@
 # no-comments.mjs
 
 Layer: `eslint-plugin-ts-house-rules`, Node only. The `house/no-comments`
-rule: no comments in the code roots (sources and tests); rationale belongs in
-the sibling `.md`. The only exceptions are an `eslint-disable-next-line
-<rule>` or `@ts-expect-error` listed as its own item under
-`## Suppressions` in that `.md`. Rules under `suppressionPrefix` (`house/`)
-can never be suppressed. A shebang counts as a comment.
+rule: no comments in the comment roots (sources and tests); rationale belongs
+in the sibling `.md`. The comment roots are `commentRoots`, which default to
+`roots`; a project that names files everywhere but bans comments only in
+part of the tree sets them apart. The only exceptions are an
+`eslint-disable-next-line <rule>` or `@ts-expect-error` listed as its own
+item under `## Suppressions` in that `.md`. Rules under `suppressionPrefix`
+(`house/`) can never be suppressed, except the ones named in `suppressible`
+(`house/no-raw-html` by default), which still need their entry. A shebang
+counts as a comment.
+
+That lock does not follow `commentRoots`. In a root that is not a comment
+root, plain comments and suppressions of other rules are left alone, but a
+directive that would silence a `house/*` rule is still reported: one that
+names a locked rule, one that names no rule at all (`eslint-disable` and
+`eslint-disable-next-line` on their own silence every rule), and one that
+names a suppressible rule without its entry in the sibling `.md` or in a
+form other than `eslint-disable-next-line`. Outside the roots and the
+comment roots the rule does nothing.
 
 ## Constants
 
 - `noComments`: the ESLint rule; messages `comment`, `suppression` (a
-  directive the doc does not list) and `locked`.
+  directive the doc does not list), `locked`, and, in a root outside the
+  comment roots, `bare` (a directive that names no rule) and `form` (a
+  suppressible house rule disabled by anything but
+  `eslint-disable-next-line`).
 
 ```ts
 const noComments: import("eslint").Rule.RuleModule
@@ -27,17 +43,36 @@ class HouseCommentCheck {
     body: string,
     markdown: string | null,
     prefix: string,
+    suppressible?: string[],
+  ): { messageId: string; names: string[] } | null
+  static lockProblem(
+    body: string,
+    markdown: string | null,
+    prefix: string,
+    suppressible?: string[],
   ): { messageId: string; names: string[] } | null
   static body(comment: { type: string; value: string }): string
 }
 ```
 
-- `problem(body, markdown, prefix)`: `null` for an allowed directive, else
-  the message id and the directive's names (only the locked ones for
-  `locked`).
+- `problem(body, markdown, prefix, suppressible)`: `null` for an allowed
+  directive, else the message id and the directive's names (only the locked
+  ones for `locked`).
   - `body`: the comment text without delimiters.
   - `markdown`: the sibling doc, or `null`.
   - `prefix`: the locked rule prefix.
+  - `suppressible`: full rule names exempt from the lock; default `[]`.
+- `lockProblem(body, markdown, prefix, suppressible)`: the judgement for
+  a comment in a root that is not a comment root: `null` for a plain
+  comment, `@ts-expect-error` and a directive that names only rules outside
+  the prefix; `bare` for a disable directive with no rule name; `locked`
+  with the locked names; `form` for a suppressible rule in a directive
+  that is not `eslint-disable-next-line`; `suppression` for one the doc
+  does not list.
+  - `body`: the comment text without delimiters.
+  - `markdown`: the sibling doc, or `null`.
+  - `prefix`: the locked rule prefix.
+  - `suppressible`: full rule names exempt from the lock; default `[]`.
 - `body(comment)`: the comment's value, with `#!` restored for a shebang.
   - `comment`: an ESLint comment token.
 
@@ -46,10 +81,18 @@ Neither method throws.
 ## Security
 
 A file-level `/* eslint-disable */` silences this rule inside ESLint; the
-repo check, which ignores directives, still reports the comment.
+repo check, which ignores directives, still reports the comment, in the
+comment roots and in every other root. Without the lock across the roots,
+narrowing `commentRoots` would have made every `house/*` rule suppressible
+by a bare directive in the rest of the tree.
 
 ## Tests
 
 `no-comments.test.mjs`: every comment kind (line, block, JSDoc, JSX,
 shebang), listed, unlisted, partial and prose suppressions, locked rules, a
-custom prefix, files outside the roots and in private or skipped folders.
+custom prefix, files outside the roots and in private or skipped folders,
+comment roots narrower than the roots and outside them, a `coverage` folder
+once `skipDirs` is replaced, a listed, an unlisted and a re-locked
+`house/no-raw-html` directive, and, in a root outside the comment roots,
+plain comments and other rules' directives allowed and locked, bare,
+unlisted and wrong-form house directives reported.

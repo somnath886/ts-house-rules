@@ -8,6 +8,18 @@ that can only shrink.
 It works on any layout: a Next app, a Vite + React app, shadcn and Tailwind components, or a
 library workspace. Point it at the folders you want covered.
 
+## Install
+
+```sh
+pnpm add -D --save-exact @ts-house-rules/docs-check typescript typescript-eslint
+```
+
+(`npm install -D --save-exact`, `yarn add -D --exact`, `bun add -d --exact`.) `typescript`
+(`>=5.9.3 <6.1.0`) and `typescript-eslint` (`^8.69.0`) are peer dependencies; see
+[Requirements](#requirements). Run the bin through a `package.json` script or your package
+manager's exec (`pnpm exec house-docs-check`), never `npx house-docs-check`: the bin name is not
+a package name.
+
 ## The doc format
 
 ````md
@@ -209,10 +221,23 @@ each package its own run if packages keep their own config:
 ## Requirements
 
 - Node 20.10 or later.
-- Peer dependencies: `typescript-eslint` 8 (its parser reads sources and code blocks) and
-  `typescript` 5.
+- Peer dependencies: `typescript-eslint` `^8.69.0` (its parser reads sources and code blocks)
+  and `typescript` `>=5.9.3 <6.1.0`. The suite runs on TypeScript 5.9.3 with typescript-eslint
+  8.69.0 and on TypeScript 6.0.3 with typescript-eslint 8.75.0. TypeScript 7 is not supported:
+  typescript-eslint 8 does not accept it.
 
 ## Changes
+
+### 0.5.0
+
+- Published on npm (`pnpm add -D --save-exact @ts-house-rules/docs-check`); the git-dependency
+  form is no longer needed. The version now follows the repository's (0.2.0 → 0.5.0; there is no
+  0.3 or 0.4 of this package).
+- Peer ranges narrowed to what is tested: `typescript` `>=5.9.3 <6.1.0` (was `>=5.0.0`, which
+  also allowed TypeScript 7) and `typescript-eslint` `^8.69.0` (was `^8.0.0`). TypeScript 6.0 is
+  supported.
+- The tarball also carries each module's `.md` and the licence.
+- No change to the checks, the config or the baseline format.
 
 ### 0.2.0
 

@@ -47,6 +47,10 @@ variant maps go in `utils.ts`.
   Use the semantic utilities (`bg-background`, `text-muted-foreground`,
   `border-border`, `ring-ring`, `text-destructive`); no raw hex, `rgb()` or
   default-colour utilities (`text-gray-500`, `bg-blue-600`) in components.
+  This applies to new code and to the lines a change already touches.
+  Default-colour utilities already in a file are not a violation to chase
+  and not a reason to rewrite it: leave them unless the user asks for a
+  token migration.
 - Every token has a light and a dark value (`:root` and `.dark`); check both
   (the `verify-in-browser` skill screenshots both).
 - Merge classes with `cn(...)`, never string concatenation, so a caller's

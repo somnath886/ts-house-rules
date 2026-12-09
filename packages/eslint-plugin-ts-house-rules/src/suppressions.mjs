@@ -28,6 +28,17 @@ export class HouseSuppressions {
     return { kind: "eslint", names }
   }
 
+  static disables(body) {
+    const match = /^eslint-disable(-next-line|-line)?(?:\s+(.*))?$/s.exec(body.trim())
+    if (!match) return null
+    const names = ` ${match[2] ?? ""} `
+      .split(/\s--\s/)[0]
+      .split(",")
+      .map((name) => name.trim())
+      .filter(Boolean)
+    return { nextLine: match[1] === "-next-line", names }
+  }
+
   static entries(section) {
     if (typeof section !== "string") return []
     const names = []
@@ -44,14 +55,16 @@ export class HouseSuppressions {
     return names
   }
 
-  static locked(name, prefix) {
-    return name.startsWith(prefix)
+  static locked(name, prefix, suppressible = []) {
+    return name.startsWith(prefix) && !suppressible.includes(name)
   }
 
-  static allows(body, markdown, prefix) {
+  static allows(body, markdown, prefix, suppressible = []) {
     const directive = HouseSuppressions.directive(body)
     if (!directive) return false
-    if (directive.names.some((name) => HouseSuppressions.locked(name, prefix))) return false
+    if (directive.names.some((name) => HouseSuppressions.locked(name, prefix, suppressible))) {
+      return false
+    }
     const entries = HouseSuppressions.entries(HouseSuppressions.section(markdown))
     return directive.names.every((name) => entries.includes(name))
   }

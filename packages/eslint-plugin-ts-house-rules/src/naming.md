@@ -18,6 +18,8 @@ class HouseNaming {
   static isCode(fileName: string): boolean
   static isTest(fileName: string): boolean
   static isConfig(fileName: string): boolean
+  static patterns(value: string | string[] | undefined): string[]
+  static placed(dir: string, entry: object): boolean
   static isReserved(rel: string, naming: object, component?: boolean): boolean
   static dirOk(segment: string, naming: object): boolean
   static badDirs(rel: string, naming: object): string[]
@@ -42,9 +44,20 @@ Parameters: `rel` is root-relative POSIX, `naming` is the resolved
   - `fileName`: a file name or path.
 - `isConfig(fileName)`: the last qualifier is `config`.
   - `fileName`: a file name or path.
+- `patterns(value)`: a pattern option as a list: a string becomes a list of
+  one, a list stays, nothing becomes `[]`.
+  - `value`: an `under` or `at` value of a reserved entry.
+- `placed(dir, entry)`: whether a reserved entry applies in a directory:
+  anywhere when it sets neither `under` nor `at`; else when `dir` is within
+  one of its `under` patterns (that folder or any folder below it) or is
+  exactly one of its `at` patterns (the file sits directly in that folder;
+  `.` is the root).
+  - `dir`: the root-relative directory of the file.
+  - `entry`: a `naming.reserved` entry; `under` and `at` are read, each a
+    pattern or a list of patterns.
 - `isReserved(rel, naming, component)`: a `naming.reserved` entry matches:
   its `stems` hold the base name or its `files` globs match the file name,
-  and the directory is within its `under` pattern when one is set. An entry
+  and the entry is `placed` in the file's directory. An entry
   with `entry: true` (an app entry such as Vite's `main.tsx`) matches only
   while the file is not a component module; one that exports a component
   gets the normal component-case check.
@@ -84,7 +97,8 @@ Parameters: `rel` is root-relative POSIX, `naming` is the resolved
 
 ## Tests
 
-`naming.test.mjs`: name parts, file classes, reserved names, directory
-exceptions, an entry file reserved only while it exports no component,
+`naming.test.mjs`: name parts, file classes, reserved names, entries
+limited by `under` lists and by `at`, directory exceptions, an entry file
+reserved only while it exports no component,
 every problem kind, conversions, renames and the generated
 folder hint.

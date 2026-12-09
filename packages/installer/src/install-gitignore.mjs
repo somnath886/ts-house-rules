@@ -1,7 +1,13 @@
 import { execFileSync } from "node:child_process"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 
 export class InstallGitignore {
   static DIR = ".claude"
+
+  static FILE = ".gitignore"
+
+  static REPLACEMENT = "/.claude/*"
 
   static WHOLE_DIR = new Set([".claude", "**/.claude"])
 
@@ -67,5 +73,45 @@ export class InstallGitignore {
     const negations = [...new Set(ignored.map((entry) => InstallGitignore.negation(entry.path)))]
     lines.push("then add to .gitignore:", ...negations.map((negation) => `  ${negation}`))
     return lines
+  }
+
+  static plan(text, ignored) {
+    const eol = text.includes("\r\n") ? "\r\n" : "\n"
+    const lines = text.length === 0 ? [] : text.replace(/\r?\n$/, "").split(eol)
+    const rules = new Map()
+    for (const entry of ignored) {
+      if (InstallGitignore.wholeDir(entry.pattern)) {
+        rules.set(`${entry.source}:${entry.line}: ${entry.pattern}`, entry)
+      }
+    }
+    const replaced = []
+    const manual = []
+    for (const [rule, entry] of rules) {
+      const line = lines[entry.line - 1]
+      const ours = entry.source === InstallGitignore.FILE && line !== undefined
+      if (ours && line.trim() === entry.pattern) {
+        lines[entry.line - 1] = InstallGitignore.REPLACEMENT
+        replaced.push(rule)
+      } else manual.push(rule)
+    }
+    const present = new Set(lines.map((line) => line.trim()))
+    const negations = [...new Set(ignored.map((entry) => InstallGitignore.negation(entry.path)))]
+    const added = negations.filter((negation) => !present.has(negation))
+    const all = [...lines, ...added]
+    const changed = replaced.length > 0 || added.length > 0
+    return {
+      text: changed ? all.map((line) => `${line}${eol}`).join("") : text,
+      replaced,
+      added,
+      manual,
+    }
+  }
+
+  static apply(root, ignored) {
+    const file = join(root, InstallGitignore.FILE)
+    const text = existsSync(file) ? readFileSync(file, "utf8") : ""
+    const plan = InstallGitignore.plan(text, ignored)
+    if (plan.text !== text) writeFileSync(file, plan.text)
+    return plan
   }
 }

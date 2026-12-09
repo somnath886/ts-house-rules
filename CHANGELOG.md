@@ -1,0 +1,170 @@
+# Changelog
+
+Every part of this repository shares one version: the installer and the plugin
+(`ts-house-rules`), `eslint-plugin-ts-house-rules` and `@ts-house-rules/docs-check`.
+Each entry lists the changes a project sees, changed defaults first.
+
+## 0.5.0
+
+The first release on npm. Before it, the two check packages were at 0.2.0 and were installed as
+git dependencies; there is no 0.3 or 0.4 of either.
+
+### Changed defaults and behaviour (read before updating)
+
+- **`eslint-plugin-ts-house-rules`: `skipDirs` replaces.** A `skipDirs` list in the house config
+  or in a rule's options now replaces the built-in names (`node_modules`, `dist`, `build`,
+  `coverage`, `__snapshots__`, plus `.next` and `out` with the `next` preset) instead of being
+  added to them. A config that sets `skipDirs` must restate the defaults it still wants.
+- **`eslint-plugin-ts-house-rules`: `house/no-raw-html` can be suppressed.** A
+  `house/no-raw-html` directive listed under `## Suppressions` in the sibling doc is honoured by
+  default (`suppressible: ["house/no-raw-html"]`). Set `suppressible: []` to lock every
+  `house/*` rule as before.
+- **`eslint-plugin-ts-house-rules`: comments are baselined as a count per file**
+  (`comment <path> x<count>`), so moving a comment is no longer one new and one fixed entry.
+  A line-keyed baseline is still read, and the next `house-repo-check --update-baseline`
+  rewrites it.
+- **`eslint-plugin-ts-house-rules`: peer range** `eslint: ^9.39.0 || ^10.0.0` (was `^10.0.0`).
+- **`@ts-house-rules/docs-check`: peer ranges narrowed to what is tested**: `typescript`
+  `>=5.9.3 <6.1.0` (was `>=5.0.0`, which also allowed TypeScript 7) and `typescript-eslint`
+  `^8.69.0` (was `^8.0.0`).
+- **Installer: a shipped file you delete stays deleted.** It is recorded as declined and not
+  written again (it used to come back on the next install). `house-core.md` and
+  `house-security.md` are always written, and so is the hook script while the hook is
+  registered. `--restore <names>` brings a declined file back.
+- **Installer: backups are never overwritten.** A second, different copy of an overwritten file
+  goes to `.claude/ts-house-rules-backup/<path>.1` (then `.2`, …); no copy is made when the file
+  already equals the shipped text.
+- **Installer: Node 18 or later** (`engines.node` was `>=20.10`). On an older Node it says so
+  and stops before reading or writing anything.
+- **Commit-hygiene hook: more is refused, and two forms are now allowed.**
+  - `git stage` is treated as `git add`.
+  - `-u` and `--update` without a named path are refused, like `-A` and `--all`.
+  - `..`, a bare glob (`*`, `"*"`, `./*`, `'**/*'`), `"$PWD"`, `~+` and any path that resolves
+    to the working directory or above it are refused, like `.`.
+  - Commands are found inside `( … )`, `{ …; }`, a function body (`f() { …; }`,
+    `function f { …; }`), `bash -c` (also `bash -c -- …`), `sh -c`, `zsh -c`, `eval` and
+    `trap '…'`, after `env`, `time`, `sudo`, `command` and assignments, inside `if`, `for` and
+    `while`, and in a command substitution wherever it sits (`$( … )`, backticks, `<( … )`,
+    inside `${…}`, `$(( … ))` and the body of a heredoc whose delimiter is not quoted).
+  - A script a shell reads from the command is scanned: `bash`, `sh`, `zsh`, `dash` or `ksh`
+    fed by a heredoc, a here-string or a piped `echo`, `printf` or `cat <<EOF` (also with `-s`
+    or `/dev/stdin`), `source /dev/stdin`, `. <(echo …)`, and a `-c` or `eval` string that is
+    one `$(echo …)` or `$(printf …)`.
+  - The program name and its flags are read with their quotes and escapes removed: `g"i"t`,
+    `g''it`, `g\it`, `$'\x67it'` and `git add $'\x2dA'` are `git` and `-A`.
+  - New refusal, "write the git command literally": a program that comes from a shell
+    expansion with arguments that read like `git add`, `git stage` or `git commit` (`$G add
+-A`, `$(echo git) commit`; also `$PM add some-package` in a command that mentions git), a git
+    subcommand that comes from an expansion (`git $SUB`, `git "$@"`, `git $FLAGS status`), and
+    `… | xargs git` with no subcommand.
+  - `git add <paths> && git commit` in one command: named files are checked by name (a file
+    the same command makes with `touch`, a redirect, `tee` or `git mv` included), folders
+    and patterns are listed by git, and the command is refused with "stage and commit in two
+    calls" when the hook cannot know what the add stages (a path from a shell expansion,
+    `xargs`, `--pathspec-from-file`, an interactive add with no path, a folder after another
+    program has run, a new file made by any other program, another repository).
+  - `git mv <file> <new name> && git commit` and `git update-index <paths> && git commit`
+    check the new name and the paths like an add.
+  - `git commit <paths>` checks the tracked changes under those paths.
+  - `cd "$DIR" && git commit` and `git -C "$DIR" commit` are refused: the repository must be a
+    literal path (`$PWD` and `"$(git rev-parse --show-toplevel)"` are resolved by the hook).
+  - Now allowed: a dry run (`git add -n -A`, `git add --dry-run .`), which stages nothing;
+    0.4.0 refused it. The last of `-n`, `--dry-run` and `--no-dry-run` wins, so
+    `git add -n --no-dry-run -A` is refused.
+  - Now allowed: `-A` and `--all` with a named path (`git add -A src`), which stage what
+    `git add src` stages; 0.4.0 refused them. `-u <path>` and `--update <path>` stay allowed
+    (0.4.0 did not look at `-u`), and in a chain with a commit they are checked for the
+    tracked changes under the path.
+  - The hook needs Node 18 or later; on an older Node it says so and checks nothing.
+- **Package versions follow the repository's.** Both check packages go from 0.2.0 to 0.5.0, and
+  `housePlugin.meta.version` says the same.
+- **`pnpm check` in this repository now runs the typecheck.**
+
+### Installing
+
+- `eslint-plugin-ts-house-rules` and `@ts-house-rules/docs-check` are published on npm:
+  `pnpm add -D --save-exact eslint-plugin-ts-house-rules @ts-house-rules/docs-check`. The
+  git-dependency form (`github:…&path:/packages/…`) is no longer needed.
+- The installer is published as `ts-house-rules`: `npx ts-house-rules@0.5.0 install`.
+  `npx github:somnath886/ts-house-rules install` still works and unpacks the same files.
+- Both tarballs of the check packages hold sources, their `.md` docs, the README and the
+  licence; no tests and no configs.
+
+### `eslint-plugin-ts-house-rules`
+
+- ESLint 9.39 is supported beside ESLint 10, and TypeScript 6.0 beside 5.9 (the plugin never
+  imports `typescript`; typescript-eslint 8.75 parses TypeScript 6).
+- `commentRoots`: a separate scope for `house/no-comments` and the repo check's comment scan;
+  default `roots`.
+- `orphanTests`: `"free"` (default, as before), `"listed"` (only `naming.qualifiers` are
+  stripped from a test's name) or `"exact"` (a test needs a source with its exact base name).
+- Rule options are checked like the house config: an unknown `orphanTests` value or an unknown
+  name in `naming.replace` in a rule's options is an ESLint configuration error.
+- The `house/*` suppression lock holds in every root, also where `commentRoots` is narrower.
+  Only plain comments follow `commentRoots`: a directive that would silence a house rule
+  outside it (a locked name, no rule name at all, or `house/no-raw-html` without its
+  `## Suppressions` entry) is reported by `house/no-comments` and by the repo check.
+- The repo check lists the comment lines of a file in line order. A count-keyed comment
+  baseline cannot see one comment removed and another added in the same file; that is
+  documented as the accepted cost of counting.
+- `naming.replace` names the naming lists (`reserved`, `dirPatterns`, `qualifiers`,
+  `generated`) a config replaces instead of extends. A `naming.reserved` entry takes `at`
+  (files directly in those folders; `"."` is the root), and `under` and `at` accept a list.
+- `HousePresets.NEXT_FILES` and `NEXT_DIRS` are exported beside `NEXT_STEMS`, and
+  `HouseBaseline` is exported from the package entry.
+- With `suppressible: []`, the `house/no-raw-html` message points at a per-file ESLint config
+  override instead of a suppression that `house/no-comments` would refuse.
+
+### `@ts-house-rules/docs-check`
+
+- TypeScript 6.0 is supported. No change to the checks, the config or the baseline format.
+
+### Installer
+
+- `--skip <names>` leaves out skills (by folder name) and stack rule layers (`house-next`,
+  `house-vite`, `house-shadcn`, `house-library`); the list is remembered and printed on every
+  run. `--restore <names>` (or `--restore all`) undoes it.
+- `--apply-ignores` adds the `.gitignore` negation lines for the installed files (replacing a
+  rule of that file that excludes the whole `.claude` folder with `/.claude/*`) and the
+  `.claude/` line in `.prettierignore`. It never edits an ESLint config.
+- `uninstall` (with `--dry-run`) deletes the files the manifest lists that you have not changed,
+  removes the hook entry, and deletes the manifest. Changed files, kit files, backups and the
+  ignore lines stay, and it says so.
+- After a real install, when installed files are gitignored or ESLint or Prettier would process
+  `.claude/`, the last line of output is a one-line `warning:`.
+- The manifest gains `settingsCreated`, `skip` and `declined`.
+
+### Skills and rules
+
+- `setup` is rewritten: it maps the project's own conventions into `house.config.mjs`, installs
+  the packages from npm at exact versions after checking their source and peers, wires ESLint
+  with `HousePlugin.configure(house)`, dry-runs every check and decides rule by rule before
+  enabling anything, leaves the project's own docs checker in place, and reruns every gate that
+  passed before it started.
+- `typed-env`, `docs-convention`, `new-api-endpoint` and `house-security-review` start from what
+  the project already has (its env modules, docs format, route wrapper and response envelope)
+  and use the house layout only by default.
+- `house-next.md`: `server-only` is conditional, and an existing route shape and env module
+  come first. `house-shadcn.md`: the token-only colour rule applies to new and touched lines.
+  `house-core.md`: the checks apply where the project has installed them, the gates are the
+  project's own scripts, the commit rule lists every refused form, and `house/*` rules are
+  suppressed only where the config lists them as `suppressible`.
+- Corrected claims that no package enforced: a `jsx-a11y` preset (`a11y-audit`), a package
+  boundaries table (`house-library.md`, `lint-conventions`) and styling rules
+  (`house-core.md`).
+
+### This repository
+
+- `.github/workflows/ci.yml`: `pnpm check` on Node 22 and 24, the plugin and docs-check suites
+  on ESLint 9.39.5 and 10 with TypeScript 5.9.3 and 6.0.3, and a cold install of the packed
+  tarballs.
+- `packages/release` (private): the version, pack and cold-install checks. `RELEASING.md` has
+  the publish steps.
+- The root package is no longer `private`: it is the published installer, limited by its
+  `files` list.
+
+## 0.4.0
+
+- Opt-in source kits (`result`, `api-client`), copied by `install --with <kits>`.
+
+Earlier versions are in the git history.

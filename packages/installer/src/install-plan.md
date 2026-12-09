@@ -13,6 +13,7 @@ project's `.claude/` folder, and does it.
 | `remove`   | the last install wrote it, it is no longer shipped, and it is unchanged        | deleted, with any folder that leaves empty |
 | `orphan`   | the last install wrote it, it is no longer shipped, and the project changed it | left, and dropped from the manifest        |
 | `blocked`  | the path is not a shipped path, or a folder or file on it is a symlink         | left untouched, reported                   |
+| `declined` | an earlier install knew the file, the project deleted it, and it is declinable | not written; recorded in `declined`        |
 
 ## `InstallPlan`
 
@@ -28,6 +29,7 @@ class InstallPlan {
   static sources(sourceDir: string, stacks: string[]): Map<string, string>
   static linkFree(claudeDir: string, path: string): boolean
   static DEFAULTS: PlanOptions
+  static BACKUP_LIMIT: number
   static options(options: Partial<PlanOptions>): PlanOptions
   static safe(claudeDir: string, path: string, allowed?: (path: string) => boolean): boolean
   static read(claudeDir: string, path: string): string | null
@@ -40,7 +42,7 @@ class InstallPlan {
   static count(entries: { action: Action }[]): Partial<Record<Action, number>>
   static pruneEmpty(claudeDir: string, path: string): void
   static backupPath(path: string, prefix?: string): string
-  static backup(claudeDir: string, path: string, options?: BackupOptions): boolean
+  static backup(claudeDir: string, path: string, options?: BackupOptions): string | null
   static apply(
     claudeDir: string,
     entries: Entry[],
@@ -48,12 +50,15 @@ class InstallPlan {
     base: { version: string; stacks: string[] },
     options?: Partial<PlanOptions> & BackupOptions,
   ): { manifest: Manifest; done: Done }
+  static nothingDone(): Done
 }
 ```
 
 `Entry` is `{ path, action, text, upstream }`: `text` is the shipped contents and `upstream`
-their hash (both `null` for `remove` and `orphan`). `Action` is one of the table's actions.
-`Done` is `{ written, removed, skipped, orphaned, blocked, backedUp }`, each a list of paths. `Manifest` is from
+their hash (both `null` for `remove` and `orphan`); a `declined` entry also has `fresh`, `true`
+the first time the deletion is seen. `Action` is one of the table's actions.
+`Done` is `{ written, removed, skipped, orphaned, blocked, backedUp, declined }`, each a list of
+paths (`declined` holds only the fresh ones). `Manifest` is from
 [install-manifest.md](install-manifest.md).
 
 - `ALWAYS`: the rule files every project gets.
@@ -74,9 +79,15 @@ their hash (both `null` for `remove` and `orphan`). `Action` is one of the table
   - `claudeDir`: the project's `.claude` folder.
   - `path`: relative to it.
 - `DEFAULTS`: the `.claude/` plan: `allowed` is `InstallManifest.isShippedPath`, `removes` is
-  `true`, `normalize` is the identity and `backupUpdates` is `false`.
+  `true`, `normalize` is the identity, `backupUpdates` is `false`, and `declinable` and `restore`
+  accept no path.
+- `BACKUP_LIMIT`: how many copies of one file the backup folder may hold before an overwrite is
+  refused.
 - `options(options)`: `DEFAULTS` with `options` laid over them.
-  - `options`: `{ allowed, removes, normalize, backupUpdates }`, all optional. The kits plan
+  - `options`: `{ allowed, removes, normalize, backupUpdates, declinable, restore }`, all
+    optional. `declinable(path)` says whether a deleted file may stay deleted (the command line
+    passes every path except the mandatory rules and, while the hook is registered, the hook
+    script); `restore(path)` says a `--restore` names it, so it is written again. The kits plan
     passes `allowed` = the paths the kits can be copied to; `removes: false`, so a dropped kit's
     files are never deleted (project code imports them); `normalize` =
     `InstallKits.normalize`, so a file the project's formatter only reformatted counts as
@@ -93,7 +104,9 @@ their hash (both `null` for `remove` and `orphan`). `Action` is one of the table
   manifest file no longer shipped that still exists; any path that is not `safe` is `blocked`.
   With `removes: false` an unchanged file that is no longer shipped is an `orphan`, not a
   `remove`. Files are compared through `normalize`: one that differs from the shipped text only
-  in what `normalize` drops is `same` and is not rewritten.
+  in what `normalize` drops is `same` and is not rewritten. A shipped file that is missing, that
+  the manifest knows (`files`, `kept` or `declined`), that is `declinable` and not named by
+  `restore` is `declined`: the project deleted it, so it is not written again.
   - `claudeDir`: the base folder (`.claude/`, or the project root for kits).
   - `sources`: from `sources`, or `InstallKits.sources`.
   - `manifest`: the previous install's `files` and `kept` (or `kitFiles` and `kitKept`).
@@ -108,8 +121,11 @@ their hash (both `null` for `remove` and `orphan`). `Action` is one of the table
   - `path`: a shipped path.
   - `prefix`: put before `path` (`kits/` for kit files); empty by default.
 - `backup(claudeDir, path, options)`: copies the file at `path` to `backupPath(path, prefix)`
-  under the backup root, replacing an older backup; `false`, with nothing written, when a folder
-  on the backup path is a symlink.
+  under the backup root and returns where the copy is. An existing backup is never overwritten:
+  when one with the same bytes is already there it is reused, and otherwise the copy goes to the
+  first free name with a numeric suffix (`SKILL.md.1`, `SKILL.md.2`). `null`, with nothing
+  written, when a folder or file on the backup path is a symlink or `BACKUP_LIMIT` names are
+  taken.
   - `claudeDir`: the base folder of `path`.
   - `path`: a conflicting file about to be overwritten.
   - `options`: `{ backupRoot, backupPrefix }`; the root defaults to `claudeDir` and the prefix to
@@ -118,12 +134,15 @@ their hash (both `null` for `remove` and `orphan`). `Action` is one of the table
   and returns the new manifest and what was done. It checks `safe` again before every write and
   removal and leaves a failing entry in `blocked`. A conflict chosen for overwrite, and with
   `backupUpdates` an update, is backed up first (`backedUp`); when the backup cannot be written
-  the file is left and `blocked`.
+  the file is left and `blocked`. No backup is made when the project's file already equals the
+  shipped text. A `declined` entry is recorded in the manifest's `declined` and, when fresh, in
+  `done.declined`.
   - `claudeDir`: the project's `.claude` folder.
   - `entries`: from `build`.
   - `choices`: from `InstallPrompt.resolve`; a conflict with no choice is left.
   - `base`: the version and stacks to record.
   - `options`: the plan options and the backup options.
+- `nothingDone()`: a `Done` with every list empty.
 
 ## Security
 
@@ -135,5 +154,9 @@ without passing a symlink, checked when the plan is built and again when it is a
 `install-plan.test.mjs`: the source list; a first install; update, keep, remove and orphan on a
 reinstall; a declined file kept until the shipped version changes; an overwrite; empty folders
 pruned; a symlinked `skills/` folder left untouched; a `../` removal refused; an overwrite backed
-up, nothing backed up on creates and updates, and an overwrite refused when the backup folder is
-a symlink; comparison through `normalize` with a backed-up update; counts.
+up, nothing backed up on creates and updates, an earlier backup never overwritten (the same copy
+reused, a different one given a suffix), no backup when the file equals the shipped text, and an
+overwrite refused when the backup folder is a symlink; a deleted file declined, reported fresh
+once, kept declined across a new shipped version and written again on restore, with a mandatory
+file and a plan without `declinable` re-creating it; comparison through `normalize` with a
+backed-up update; counts.

@@ -22,8 +22,9 @@ Adds to `house-core.md` for a workspace of packages (`pnpm-workspace.yaml`,
 
 - Package directories are kebab-case and match the package name's last
   segment (`@scope/date-utils` → `packages/date-utils/`).
-- Each package states what it may import (the boundaries table in
-  `house.config.mjs`, enforced by ESLint). Typical tiers: framework-free
+- Each package states what it may import (in its README or the project's
+  rules; the `lint-conventions` skill audits it, and a project may enforce
+  it with a lint rule of its own). Typical tiers: framework-free
   core (zod only) ← API clients and contracts ← React widgets ← apps. A
   lower tier never imports a higher one; packages never import an app.
 - Framework-free packages use no React, `window`, `document` or storage, so
@@ -54,6 +55,6 @@ Adds to `house-core.md` for a workspace of packages (`pnpm-workspace.yaml`,
 ## 4. Checks per package
 
 Typecheck, lint and test each package on its own (`pnpm -r` or
-`pnpm --filter <name>`), and run the repo-wide checks (repo check, docs
-check) from the root. A package's tests use its public entry points the way
+`pnpm --filter <name>`), and run the repo-wide checks the project has
+(repo check, docs check) from the root. A package's tests use its public entry points the way
 a consumer would.

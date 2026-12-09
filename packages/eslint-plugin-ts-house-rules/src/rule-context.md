@@ -12,6 +12,7 @@ resolves them the same way.
 
 ```ts
 class HouseRuleContext {
+  static KEY_SCHEMAS: Record<string, object>
   static OPTIONS_SCHEMA: object[]
   static settings(context: object): object
   static root(context: object, settings?: object): string
@@ -25,11 +26,20 @@ class HouseRuleContext {
 }
 ```
 
-- `OPTIONS_SCHEMA`: one object option with exactly the `HouseSettings.KEYS`
-  (`root` must be a string); shared by every rule.
+- `KEY_SCHEMAS`: the JSON schema of the keys ESLint checks by value:
+  `root` is a string, `orphanTests` is one of `HouseSettings.ORPHAN_TESTS`,
+  and `naming` holds only `HouseSettings.NAMING_KEYS`, with `replace` a
+  list of `HouseSettings.NAMING_LISTS` names.
+- `OPTIONS_SCHEMA`: one object option with exactly the `HouseSettings.KEYS`,
+  each with its `KEY_SCHEMAS` entry or any value; shared by every rule. A
+  rule configured with an unknown mode or list name is an ESLint
+  configuration error, as it is a `defineHouseConfig` error in the house
+  config.
 - `settings(context)`: `HouseSettings.resolve` of the context's layers,
   config and options.
   - `context`: the ESLint rule context.
+  - Throws the `HouseSettings.options` errors when a caller that bypasses
+    the schema passes options the schema would refuse.
 - `root(context, settings)`: the `root` setting, else the ESLint `cwd`.
   - `context`: the ESLint rule context.
   - `settings`: resolved settings; default `settings(context)`.
@@ -37,9 +47,11 @@ class HouseRuleContext {
   path and whether it is `HouseScope.inTree`.
   - `context`: the ESLint rule context.
 
-None of the methods throws.
+`root` and `file` throw only what `settings` throws.
 
 ## Tests
 
-`rule-context.test.mjs`: the schema, the three settings sources, the root
-fallback and the file description inside and outside the root.
+`rule-context.test.mjs`: the schema, the values it limits, ESLint refusing
+a rule configured with an unknown mode or list name, the three settings
+sources, the root fallback and the file description inside and outside the
+root.

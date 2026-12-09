@@ -14,6 +14,8 @@ method is pure apart from the `TypeError` for an unknown preset name.
 class HousePresets {
   static CODE_FILES: string[]
   static NEXT_STEMS: string[]
+  static NEXT_FILES: string[]
+  static NEXT_DIRS: string[]
   static LAYERS: Record<string, object>
   static RULES: Record<string, string[]>
   static OVERRIDES: Record<string, object[]>
@@ -34,15 +36,24 @@ Static data:
 - `NEXT_STEMS`: the App Router file names (`page`, `layout`, `route`,
   `loading`, `error`, `not-found`, `global-error`, `template`, `default`,
   metadata files and the rest), exempt from component case under `**/app`.
+- `NEXT_FILES`: the file names Next and its tooling fix: `proxy.*`,
+  `middleware.*`, `instrumentation.*`, `instrumentation-client.*`,
+  `next-env.d.ts`, `sentry.*`.
+- `NEXT_DIRS`: regex sources for the App Router folder forms: `[param]`,
+  `(group)`, `_private`, `@slot`.
+
+  The three `NEXT_*` lists are what the `next` layer adds to
+  `naming.reserved` and `naming.dirPatterns`. A house config that replaces
+  those lists (`naming.replace`) restates them from here with its own
+  `under` and `at`.
+
 - `LAYERS`:
   - `base`: nothing beyond the core defaults (`src` as code and tested root).
   - `library`: roots `packages`, tested `packages/*/src`.
   - `next`: roots `app`, `components`, `lib`, `hooks`, `src`; tested `lib`,
     `hooks`, `src/lib`, `src/hooks`; skips `.next`, `out`; alias `@/` → root;
-    `NEXT_STEMS` under `**/app`; `proxy.*`, `middleware.*`,
-    `instrumentation.*`, `instrumentation-client.*`, `next-env.d.ts` and
-    `sentry.*` reserved; `[param]`, `(group)`, `_private` and `@slot`
-    directories; `_*` folders under `**/app` private; `lib/` layered into
+    `NEXT_STEMS` under `**/app`; `NEXT_FILES` reserved anywhere; the
+    `NEXT_DIRS` directories; `_*` folders under `**/app` private; `lib/` layered into
     `server`, `client`, `shared`.
   - `vite`: root `src`, tested `src/lib`, `src/hooks`; alias `@/` → `src`;
     `main.tsx`, `main.ts`, `main.jsx` and `main.js` reserved as entry files
@@ -87,6 +98,9 @@ Methods:
 ## Tests
 
 `presets.test.mjs`: names, layers, rule lists, the built configs, the
-shadcn raw-HTML override, and each
+shadcn raw-HTML override, each
 preset linted end to end through `Linter` (base, Next, Vite, shadcn,
-library, composed).
+library, composed), the exported Next lists, and a house config that
+tightens the Next naming and checks a tracked `coverage` folder. Messages
+are compared sorted, because their order for one position depends on the
+parser version.

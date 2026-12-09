@@ -29,9 +29,13 @@ version in `package.json`) and heed deprecation notices.
 - `lib/` has exactly three subdirectories: `server/`, `client/`, `shared/`
   (plus `lib/utils.ts` when the shadcn layer is present). Never put
   components in `lib/`.
-- Every `lib/server/` module imports `server-only` so a client import fails
-  the build. `lib/shared/` imports neither `server-only` nor browser
-  globals.
+- When the project depends on `server-only` (it is in `package.json`), a
+  `lib/server/` module imports it so a client import fails the build.
+  Leave it out of a module that also runs in plain Node (a script, a CLI, a
+  config file or a test imports it without the bundler): there the import
+  throws. When the project does not use the package, do what its existing
+  server modules do and do not add it on your own. `lib/shared/` imports
+  neither `server-only` nor browser globals.
 - Nothing outside a route's directory imports its `_components`. When a
   second route needs one, move it to `components/<package>/`.
 - `components/ui/` is for generic primitives only; feature composites, even
@@ -41,7 +45,18 @@ version in `package.json`) and heed deprecation notices.
 
 ## 2. API endpoints
 
-An endpoint is four parts (the `new-api-endpoint` skill scaffolds them):
+**The project's existing endpoints are the pattern.** When the project
+already has route handlers, read one or two end to end and copy their
+shape: the auth gate, the wrapper the handlers go through if there is one
+(for example a function that runs auth first and turns a returned `Result`
+into the response), the response envelope and status codes, the error
+codes, and where its contracts and clients live. Never add a second auth
+path, wrapper or envelope beside the project's own. The rest of this
+section is the house default, for a project with no endpoints yet and for
+any part an existing project does not have.
+
+By default an endpoint is four parts (the `new-api-endpoint` skill
+scaffolds them):
 
 | Part                                                                                                                                                                    | File                                                                                                |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -93,6 +108,9 @@ must be called and assigned to a module-scope `const`; the `middleware`/
 
 ## 5. Env
 
-Server env in `lib/server/env.ts`, public env (`NEXT_PUBLIC_*`, inlined at
-build time) in `lib/shared/public-env.ts`; both parsed with zod at startup
-(the `typed-env` skill). Never read `process.env` elsewhere.
+Env is read through the project's env modules: when the project already
+has modules that parse `process.env`, add a variable there, in their
+style. Only a project with none gets the house default: server env in
+`lib/server/env.ts`, public env (`NEXT_PUBLIC_*`, inlined at build time) in
+`lib/shared/public-env.ts`. Either way env is parsed with a schema at
+startup (the `typed-env` skill) and `process.env` is never read elsewhere.

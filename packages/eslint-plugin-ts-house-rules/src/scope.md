@@ -7,7 +7,8 @@ is defined once.
 ## `HouseScope`
 
 Classifies files (source, test, declaration) and decides whether a path is
-inside the checked tree, roots and tested roots. Pure path logic.
+inside the checked tree, roots, comment roots and tested roots. Pure path
+logic.
 
 ```ts
 class HouseScope {
@@ -22,6 +23,8 @@ class HouseScope {
   static inTree(rel: string, settings: object): boolean
   static inRoots(rel: string, settings: object): boolean
   static inScope(filePath: string, root: string, settings: object): boolean
+  static inCommentRoots(rel: string, settings: object): boolean
+  static inCommentScope(filePath: string, root: string, settings: object): boolean
   static isTested(filePath: string, root: string, settings: object): boolean
 }
 ```
@@ -47,15 +50,27 @@ class HouseScope {
     folder.
   - `settings`: resolved settings; `testExtensions` is read.
 - `inTree(rel, settings)`: inside the root, with no `skipDirs` segment and
-  outside every `privateDirs` pattern. The gate of the naming rules.
+  outside every `privateDirs` pattern. The gate of the naming rules. A
+  folder named `coverage` or `build` is in the tree once the config's
+  `skipDirs` leaves the name out.
   - `rel`: root-relative POSIX path.
   - `settings`: resolved settings.
 - `inRoots(rel, settings)`: `inTree` and within one of `settings.roots`.
   - `rel`: root-relative POSIX path.
   - `settings`: resolved settings.
 - `inScope(filePath, root, settings)`: a code file whose root-relative path
-  is `inRoots`. The gate of `no-comments` and of the repo check's comment
-  scan.
+  is `inRoots`.
+  - `filePath`: absolute or root-relative path.
+  - `root`: the repository root.
+  - `settings`: resolved settings.
+- `inCommentRoots(rel, settings)`: `inTree` and within one of
+  `settings.commentRoots` (the roots, unless the config sets them apart). A
+  comment root need not be one of the roots.
+  - `rel`: root-relative POSIX path.
+  - `settings`: resolved settings.
+- `inCommentScope(filePath, root, settings)`: a code file whose
+  root-relative path is `inCommentRoots`. The gate of `no-comments` and of
+  the repo check's comment scan.
   - `filePath`: absolute or root-relative path.
   - `root`: the repository root.
   - `settings`: resolved settings.
@@ -73,4 +88,6 @@ root-relative POSIX, `root` is the repository root, `settings` comes from
 ## Tests
 
 `scope.test.mjs`: file classes, base names, siblings, skipped, private and
-outside paths, roots and tested roots with a `*` pattern.
+outside paths, roots and tested roots with a `*` pattern, comment roots set
+apart from the roots, and a `coverage` folder checked once `skipDirs` is
+replaced.

@@ -38,6 +38,9 @@ matters is done by the API it calls.
 
 ## 2. API clients
 
+- When the project already has API clients, copy their shape (base class,
+  result type, where contracts live); what follows is the default for a
+  project with none.
 - `<Area>ApiService` in `src/client/api/<area>.ts` extends `BaseApiService`
   (`src/client/api/base.ts`, the `api-client` kit) and has one method per
   endpoint. Each method describes the call and how to read the answer
@@ -69,6 +72,6 @@ route imports, and `defineConfig` in config files.
 ## 5. Env
 
 Only `VITE_*` variables reach the app (`import.meta.env`), and all of them
-are public: a Vite app holds no secrets. Parse them once with zod in
-`src/client/env.ts` (the `typed-env` skill); never read `import.meta.env`
-elsewhere.
+are public: a Vite app holds no secrets. Parse them once with a schema in
+the project's env module (`src/client/env.ts` by default; the `typed-env`
+skill); never read `import.meta.env` elsewhere.

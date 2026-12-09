@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
@@ -100,5 +100,62 @@ describe("InstallGitignore helpers", () => {
   })
   it("advice is empty when nothing is ignored", () => {
     expect(InstallGitignore.advice([])).toEqual([])
+  })
+})
+
+describe("InstallGitignore.plan and apply", () => {
+  const entry = (path, pattern, line, source = ".gitignore") => ({ path, source, line, pattern })
+
+  it("appends the negations that are missing and changes nothing else", () => {
+    const text = "node_modules\n/.claude/*\n!/.claude/rules/\n"
+    const plan = InstallGitignore.plan(text, [
+      entry(".claude/hooks/commit-hygiene.mjs", "/.claude/*", 2),
+      entry(".claude/settings.json", "/.claude/*", 2),
+      entry(".claude/rules/house-core.md", "/.claude/*", 2),
+    ])
+    expect(plan).toEqual({
+      text: `${text}!/.claude/hooks/\n!/.claude/settings.json\n`,
+      replaced: [],
+      added: ["!/.claude/hooks/", "!/.claude/settings.json"],
+      manual: [],
+    })
+    expect(InstallGitignore.plan(text, []).text).toBe(text)
+  })
+  it("replaces a whole-folder rule of this .gitignore and leaves one from another file", () => {
+    const plan = InstallGitignore.plan("dist\r\n.claude/\r\nout", [
+      entry(".claude/settings.json", ".claude/", 2),
+      entry(".claude/hooks/commit-hygiene.mjs", ".claude/", 2),
+      entry(".claude/ts-house-rules.json", ".claude", 4, "../.gitignore"),
+    ])
+    expect(plan.text).toBe(
+      "dist\r\n/.claude/*\r\nout\r\n!/.claude/settings.json\r\n!/.claude/hooks/\r\n" +
+        "!/.claude/ts-house-rules.json\r\n",
+    )
+    expect(plan.replaced).toEqual([".gitignore:2: .claude/"])
+    expect(plan.manual).toEqual(["../.gitignore:4: .claude"])
+  })
+  it("apply writes the file once, makes the files committable and is a no-op afterwards", () => {
+    repo("/.claude/*\n!/.claude/rules/\n")
+    const first = InstallGitignore.apply(root, InstallGitignore.check(root, PATHS))
+    expect(first.added).toEqual([
+      "!/.claude/skills/",
+      "!/.claude/hooks/",
+      "!/.claude/settings.json",
+      "!/.claude/ts-house-rules.json",
+    ])
+    expect(InstallGitignore.check(root, PATHS)).toEqual([])
+    const text = readFileSync(join(root, ".gitignore"), "utf8")
+    const again = InstallGitignore.apply(root, InstallGitignore.check(root, PATHS))
+    expect(again.added).toEqual([])
+    expect(readFileSync(join(root, ".gitignore"), "utf8")).toBe(text)
+  })
+  it("apply fixes a .claude/ rule and creates no file when nothing is ignored", () => {
+    repo(".claude/\n")
+    InstallGitignore.apply(root, InstallGitignore.check(root, PATHS))
+    expect(InstallGitignore.check(root, PATHS)).toEqual([])
+    expect(InstallGitignore.check(root, [".claude/settings.local.json"])).toHaveLength(1)
+    rmSync(join(root, ".gitignore"))
+    InstallGitignore.apply(root, [])
+    expect(existsSync(join(root, ".gitignore"))).toBe(false)
   })
 })

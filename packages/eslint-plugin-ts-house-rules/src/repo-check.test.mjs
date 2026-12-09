@@ -173,6 +173,177 @@ describe("HouseRepoCheck on fixtures", () => {
   })
 })
 
+describe("HouseRepoCheck with the stricter options", () => {
+  const tracked = tree("tracked", {
+    ".gitignore": "/coverage/\n",
+    "coverage/lcov-report/Bad_Name.js": "// ignored report\nexport {}\n",
+    "src/a.ts": "export const a = 1\n",
+    "src/a.test.ts": "export {}\n",
+    "src/dev/coverage/allowlist.ts": "export const allowlist = 1\n",
+    "src/dev/coverage/allowlist.test.ts": "export {}\n",
+    "src/dev/coverage/badName.ts": "// a comment\nexport const bad = 1\n",
+    "src/dev/coverage/Bad_Dir/x.md": "# x\n",
+    "src/build/Step_One.mjs": "export const step = 1\n",
+    "src/build/Step_One.test.mjs": "export {}\n",
+    "src/node_modules/pkg/Bad_Name.js": "// vendored\nexport {}\n",
+  })
+  execFileSync("git", ["add", "."], { cwd: tracked })
+
+  it("skips folders named like build output by default", () => {
+    const loose = HouseSettings.resolve({ config: { roots: ["src", "coverage"] } })
+    expect(HouseRepoCheck.files(tracked, loose)).toContain("src/dev/coverage/badName.ts")
+    expect(run(tracked, loose)).toEqual([])
+  })
+
+  it("checks a tracked coverage or build folder once skipDirs is replaced", () => {
+    const strict = HouseSettings.resolve({
+      config: { roots: ["src", "coverage"], skipDirs: ["node_modules", "__snapshots__"] },
+    })
+    expect(strict.skipDirs).toEqual(["node_modules", "__snapshots__"])
+    expect(run(tracked, strict)).toEqual([
+      "case src/build/Step_One.test.mjs",
+      "comment src/dev/coverage/badName.ts:1",
+      "dir src/dev/coverage/Bad_Dir",
+      "kebab src/build/Step_One.mjs",
+      "kebab src/dev/coverage/badName.ts",
+      "missing-test src/dev/coverage/badName.ts",
+    ])
+  })
+
+  it("walks into such a folder outside git too, but never into node_modules", () => {
+    const plain = tree(
+      "plain-tracked",
+      {
+        "src/coverage/badName.ts": "export type A = 1\n",
+        "src/node_modules/pkg/Bad_Name.ts": "export type A = 1\n",
+      },
+      false,
+    )
+    const strict = HouseSettings.resolve({ config: { skipDirs: [] } })
+    expect(HouseRepoCheck.files(plain, strict)).toEqual(["src/coverage/badName.ts"])
+    expect(run(plain, strict)).toEqual(["kebab src/coverage/badName.ts"])
+    expect(HouseRepoCheck.files(plain, HouseSettings.resolve())).toEqual([])
+  })
+
+  it("scans plain comments only in the comment roots, even one outside the roots", () => {
+    const config = {
+      roots: ["packages", "apps", "tools", "tests"],
+      testedRoots: ["packages/*/src", "tools"],
+      commentRoots: ["packages/core", "apps", "vendor"],
+      naming: { qualifiers: ["parity"] },
+    }
+    const scoped = HouseSettings.resolve({ config })
+    expect(run(structure, scoped).filter((line) => line.startsWith("comment "))).toEqual([
+      "comment apps/web/src/lib/noted.ts:1",
+      "comment packages/core/src/plain-js.js:1",
+      "comment packages/views/src/locked.ts:1",
+    ])
+    expect(run(structure, scoped).filter((line) => !line.startsWith("comment "))).toEqual(
+      run(structure).filter((line) => !line.startsWith("comment ")),
+    )
+    expect(run(naming, scoped)).toEqual([...run(naming), "comment vendor/Bad_Name.ts:1"].sort())
+    const none = HouseSettings.resolve({ config: { ...config, commentRoots: [] } })
+    expect(run(structure, none).filter((line) => line.startsWith("comment "))).toEqual([
+      "comment packages/views/src/locked.ts:1",
+    ])
+  })
+
+  it("keeps the house rule lock in every root, whatever the comment roots are", () => {
+    const listed = "# doc\n\n## Suppressions\n\n- `house/no-raw-html` — static\n"
+    const locks = tree("locks", {
+      "src/ui/plain.ts": "// a note\n// eslint-disable-next-line no-console\nexport const a = 1\n",
+      "src/ui/plain.test.ts": "export {}\n",
+      "src/ui/locked.ts": "// eslint-disable-next-line house/sibling-test\nexport const a = 1\n",
+      "src/ui/whole.ts": "/* eslint-disable house/file-naming, no-console */\nexport const a = 1\n",
+      "src/ui/whole.test.ts": "export {}\n",
+      "src/ui/bare.ts": "export const a = 1\n/* eslint-disable */\nexport const b = 2\n",
+      "src/ui/bare.test.ts": "export {}\n",
+      "src/ui/raw.ts": "// eslint-disable-next-line house/no-raw-html\nexport const a = 1\n",
+      "src/ui/raw.md": listed,
+      "src/ui/raw.test.ts": "export {}\n",
+      "src/ui/unlisted.ts": "// eslint-disable-next-line house/no-raw-html\nexport const a = 1\n",
+      "src/ui/unlisted.test.ts": "export {}\n",
+      "src/ui/block.ts": "/* eslint-disable house/no-raw-html */\nexport const a = 1\n",
+      "src/ui/block.md": listed,
+      "src/ui/block.test.ts": "export {}\n",
+      "other/free.ts": "/* eslint-disable */\nexport const a = 1\n",
+    })
+    const scoped = HouseSettings.resolve({ config: { roots: ["src"], commentRoots: ["src/core"] } })
+    expect(run(locks, scoped)).toEqual([
+      "comment src/ui/bare.ts:2",
+      "comment src/ui/block.ts:1",
+      "comment src/ui/locked.ts:1",
+      "comment src/ui/unlisted.ts:1",
+      "comment src/ui/whole.ts:1",
+      "missing-test src/ui/locked.ts",
+    ])
+    const open = HouseSettings.resolve({
+      config: { roots: ["src"], commentRoots: [], suppressible: [] },
+    })
+    expect(run(locks, open).filter((line) => line.startsWith("comment "))).toEqual([
+      "comment src/ui/bare.ts:2",
+      "comment src/ui/block.ts:1",
+      "comment src/ui/locked.ts:1",
+      "comment src/ui/raw.ts:1",
+      "comment src/ui/unlisted.ts:1",
+      "comment src/ui/whole.ts:1",
+    ])
+  })
+
+  it("makes a qualified test an orphan in the listed and exact modes", () => {
+    const orphans = (orphanTests) =>
+      run(
+        structure,
+        HouseSettings.resolve({
+          config: {
+            roots: ["packages"],
+            testedRoots: ["packages/ui/src"],
+            commentRoots: [],
+            naming: { qualifiers: ["parity"] },
+            orphanTests,
+          },
+        }),
+      ).filter((line) => line.startsWith("orphan-test "))
+    expect(orphans("free")).toEqual([
+      "orphan-test packages/ui/src/Ghost.load.test.tsx",
+      "orphan-test packages/ui/src/Ghost.parity.test.tsx",
+      "orphan-test packages/ui/src/Ghost.test.tsx",
+    ])
+    expect(orphans("listed")).toEqual([
+      "orphan-test packages/ui/src/Ghost.load.test.tsx",
+      "orphan-test packages/ui/src/Ghost.parity.test.tsx",
+      "orphan-test packages/ui/src/Ghost.test.tsx",
+      "orphan-test packages/ui/src/Shell.load.test.tsx",
+      "orphan-test packages/ui/src/Shell.tz.parity.test.tsx",
+    ])
+    expect(orphans("exact")).toEqual([
+      "orphan-test packages/ui/src/Ghost.load.test.tsx",
+      "orphan-test packages/ui/src/Ghost.parity.test.tsx",
+      "orphan-test packages/ui/src/Ghost.test.tsx",
+      "orphan-test packages/ui/src/Shell.load.test.tsx",
+      "orphan-test packages/ui/src/Shell.parity.test.tsx",
+      "orphan-test packages/ui/src/Shell.tz.parity.test.tsx",
+    ])
+  })
+
+  it("honours a listed suppression of a suppressible house rule, and locks it again on request", () => {
+    const raw = tree("raw", {
+      "src/Raw.tsx":
+        "export const Raw = () => (\n  // eslint-disable-next-line house/no-raw-html\n  <div dangerouslySetInnerHTML={{ __html: '<b>static</b>' }} />\n)\n",
+      "src/Raw.md": "# Raw.tsx\n\n## Suppressions\n\n- `house/no-raw-html` — static\n",
+      "src/Raw.test.tsx": "export {}\n",
+      "src/Bare.tsx":
+        "export const Bare = () => (\n  // eslint-disable-next-line house/no-raw-html\n  <div dangerouslySetInnerHTML={{ __html: '<b>static</b>' }} />\n)\n",
+      "src/Bare.test.tsx": "export {}\n",
+    })
+    expect(run(raw, HouseSettings.resolve())).toEqual(["comment src/Bare.tsx:2"])
+    expect(run(raw, HouseSettings.resolve({ config: { suppressible: [] } }))).toEqual([
+      "comment src/Bare.tsx:2",
+      "comment src/Raw.tsx:2",
+    ])
+  })
+})
+
 describe("HouseRepoCheck helpers", () => {
   it("reports each bad directory as a path prefix", () => {
     expect(HouseRepoCheck.badDirPaths("packages/ui/src/Order_X/Deep_Dir/a.ts", settings)).toEqual([
@@ -224,6 +395,35 @@ describe("HouseRepoCheck helpers", () => {
     expect(HouseRepoCheck.qualifierPattern(plain)).toBeNull()
     expect(HouseRepoCheck.testHasSource(ui, "Shell.load", plain)).toBe(true)
     expect(HouseRepoCheck.hasSource(ui, "Shell", plain)).toBe(true)
+  })
+
+  it("strips only listed qualifiers, or none, in the stricter orphan modes", () => {
+    const ui = path.join(structure, "packages/ui/src")
+    const mode = (orphanTests) =>
+      HouseSettings.resolve({
+        config: { naming: { qualifiers: ["parity", "harness"] }, orphanTests },
+      })
+    const listed = mode("listed")
+    expect(HouseRepoCheck.sourceNamed(ui, "Shell")).toBe(true)
+    expect(HouseRepoCheck.sourceNamed(ui, "Shell.parity")).toBe(false)
+    expect(HouseRepoCheck.listedNames("Shell.harness.parity", listed)).toEqual([
+      "Shell.harness.parity",
+      "Shell.harness",
+      "Shell",
+    ])
+    expect(HouseRepoCheck.listedNames("Shell.load", listed)).toEqual(["Shell.load"])
+    expect(HouseRepoCheck.listedNames("Shell.parity", HouseSettings.resolve())).toEqual([
+      "Shell.parity",
+    ])
+    expect(HouseRepoCheck.testHasSource(ui, "Shell", listed)).toBe(true)
+    expect(HouseRepoCheck.testHasSource(ui, "Shell.parity", listed)).toBe(true)
+    expect(HouseRepoCheck.testHasSource(ui, "Shell.harness.parity", listed)).toBe(true)
+    expect(HouseRepoCheck.testHasSource(ui, "Shell.load", listed)).toBe(false)
+    expect(HouseRepoCheck.testHasSource(ui, "Shell.tz.parity", listed)).toBe(false)
+    const exact = mode("exact")
+    expect(HouseRepoCheck.testHasSource(ui, "Shell", exact)).toBe(true)
+    expect(HouseRepoCheck.testHasSource(ui, "Shell.parity", exact)).toBe(false)
+    expect(HouseRepoCheck.testHasSource(ui, "Shell.load", exact)).toBe(false)
   })
 
   it("adds the index and lib layout findings", () => {

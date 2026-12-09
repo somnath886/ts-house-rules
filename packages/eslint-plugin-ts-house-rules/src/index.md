@@ -7,6 +7,7 @@ re-exports.
 - `HousePresets` from `presets.mjs`.
 - `HouseSettings`, `defineHouseConfig` from `settings.mjs`.
 - `HouseRepoCheck` from `repo-check.mjs`.
+- `HouseBaseline` from `baseline.mjs`.
 - `HouseRepoCheckCli` from `cli.mjs`.
 
 ## Tests

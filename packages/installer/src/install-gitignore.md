@@ -3,21 +3,31 @@
 Layer: `@ts-house-rules/installer` `src/` (Node only). Finds the installed files that git
 ignores. A project may ignore `/.claude/*` and re-include only `rules/` and `skills/`; then the
 hook, `settings.json` and the manifest would stay on one machine, and teammates and CI would
-never get them. The installer reports them and never edits `.gitignore` itself.
+never get them. The installer reports them, and edits `.gitignore` only with `--apply-ignores`.
 
 ## `InstallGitignore`
 
-Asks git which paths are ignored and says how to re-include them.
+Asks git which paths are ignored, says how to re-include them, and makes that change when asked.
 
 ```ts
 class InstallGitignore {
   static DIR: ".claude"
+  static FILE: ".gitignore"
+  static REPLACEMENT: "/.claude/*"
   static WHOLE_DIR: Set<string>
   static check(root: string, paths: string[]): Ignored[] | null
   static parse(output: string): Ignored[]
   static wholeDir(pattern: string): boolean
   static negation(path: string): string
   static advice(ignored: Ignored[]): string[]
+  static plan(
+    text: string,
+    ignored: Ignored[],
+  ): { text: string; replaced: string[]; added: string[]; manual: string[] }
+  static apply(
+    root: string,
+    ignored: Ignored[],
+  ): { text: string; replaced: string[]; added: string[]; manual: string[] }
 }
 ```
 
@@ -25,6 +35,9 @@ class InstallGitignore {
 the file, line and pattern of the rule that ignores it.
 
 - `DIR`: the installed folder.
+- `FILE`: the ignore file `apply` edits, in the project root.
+- `REPLACEMENT`: the rule a whole-folder rule is replaced with, so single entries can be
+  re-included.
 - `WHOLE_DIR`: the patterns, without a leading or trailing `/`, that exclude the folder itself.
 - `check(root, paths)`: the ignored paths, from `git check-ignore --no-index -v -z --stdin`; `[]`
   when none is ignored or there are no paths, `null` outside a git repository or when git fails.
@@ -46,14 +59,31 @@ the file, line and pattern of the rule that ignores it.
   negations; empty when nothing is ignored.
   - `ignored`: from `check`.
 
+- `plan(text, ignored)`: the project's `.gitignore` with the ignored files re-included. A
+  whole-folder rule on a line of this file is replaced with `REPLACEMENT` (`replaced`); one that
+  comes from another file (a parent folder's `.gitignore`, the user's excludes) cannot be changed
+  here and is listed in `manual`. The negations of `advice` that are not yet lines of the file
+  are appended (`added`), after every existing rule so they win. Other lines and the file's line
+  endings are kept; with nothing to replace or add the text is returned unchanged.
+  - `text`: the current file, empty when there is none.
+  - `ignored`: from `check`.
+- `apply(root, ignored)`: writes `plan` to `.gitignore` when it changes the text, and returns
+  the plan. Running it again after a successful apply changes nothing, because `check` then
+  reports nothing.
+  - `root`: the project root.
+  - `ignored`: from `check`.
+
 ## Security
 
-Never writes a file. Calls git with array arguments, no shell, `core.fsmonitor` off and
-`--no-index`, so it reads only `.gitignore` files and the exclude settings.
+Writes one file, the project root's `.gitignore`, and only through `apply`. Calls git with array
+arguments, no shell, `core.fsmonitor` off and `--no-index`, so it reads only `.gitignore` files
+and the exclude settings.
 
 ## Tests
 
-`install-gitignore.test.mjs`: no repository and no paths; nothing ignored; front-v2's
-`/.claude/*` layout with its negations; a `.claude/` rule that must be replaced; a repository
-fsmonitor that never runs; negated matches skipped; whole-folder patterns; negation lines; empty
-advice.
+`install-gitignore.test.mjs`: no repository and no paths; nothing ignored; a `/.claude/*` layout
+with its negations; a `.claude/` rule that must be replaced; a repository fsmonitor that never
+runs; negated matches skipped; whole-folder patterns; negation lines; empty advice; a plan that
+appends only the missing negations, replaces a whole-folder rule of this file, keeps CRLF and
+leaves a rule from another file to the user; `apply` making the files committable, changing
+nothing the second time and creating no file when nothing is ignored.

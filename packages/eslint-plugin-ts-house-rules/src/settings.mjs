@@ -5,19 +5,30 @@ export class HouseSettings {
     "baseline",
     "roots",
     "testedRoots",
+    "commentRoots",
     "privateDirs",
     "skipDirs",
     "testExtensions",
+    "orphanTests",
     "aliases",
     "naming",
     "privateFolders",
     "libLayout",
     "suppressionPrefix",
+    "suppressible",
   ]
 
   static PASSTHROUGH_KEYS = ["docs", "commitHygiene"]
 
-  static NAMING_KEYS = ["componentCase", "qualifiers", "reserved", "dirPatterns", "generated"]
+  static NAMING_LISTS = ["qualifiers", "reserved", "dirPatterns", "generated"]
+
+  static NAMING_KEYS = ["componentCase", ...HouseSettings.NAMING_LISTS, "replace"]
+
+  static ORPHAN_TESTS = ["free", "listed", "exact"]
+
+  static CONFIG_LABEL = "house config"
+
+  static OPTIONS_LABEL = "house rule options"
 
   static CORE = {
     roots: [],
@@ -25,6 +36,7 @@ export class HouseSettings {
     privateDirs: [],
     skipDirs: ["node_modules", "dist", "build", "coverage", "__snapshots__"],
     testExtensions: [],
+    orphanTests: "free",
     aliases: {},
     naming: {
       componentCase: "pascal",
@@ -36,6 +48,7 @@ export class HouseSettings {
     privateFolders: [],
     libLayout: false,
     suppressionPrefix: "house/",
+    suppressible: ["house/no-raw-html"],
   }
 
   static DEFAULT_ROOTS = ["src"]
@@ -51,7 +64,15 @@ export class HouseSettings {
 
   static LAYER_ORDER = ["base", "library", "next", "vite", "shadcn"]
 
-  static REPLACED_BY_CONFIG = new Set(["roots", "testedRoots", "testExtensions", "privateFolders"])
+  static REPLACED_BY_CONFIG = new Set([
+    "roots",
+    "testedRoots",
+    "commentRoots",
+    "skipDirs",
+    "testExtensions",
+    "privateFolders",
+    "suppressible",
+  ])
 
   static cache = new Map()
 
@@ -92,26 +113,48 @@ export class HouseSettings {
     return index < 0 ? HouseSettings.LAYER_ORDER.length : index
   }
 
-  static define(config) {
-    if (!HouseSettings.isPlain(config)) {
-      throw new TypeError("house config: expected an object")
+  static validate(value, label, keys) {
+    if (!HouseSettings.isPlain(value)) {
+      throw new TypeError(`${label}: expected an object`)
     }
-    for (const key of Object.keys(config)) {
-      if (!HouseSettings.KEYS.includes(key) && !HouseSettings.PASSTHROUGH_KEYS.includes(key)) {
-        throw new TypeError(`house config: unknown key "${key}"`)
-      }
+    for (const key of Object.keys(value)) {
+      if (!keys.includes(key)) throw new TypeError(`${label}: unknown key "${key}"`)
     }
-    if (config.naming !== undefined) {
-      if (!HouseSettings.isPlain(config.naming)) {
-        throw new TypeError('house config: "naming" must be an object')
+    if (value.naming !== undefined) {
+      if (!HouseSettings.isPlain(value.naming)) {
+        throw new TypeError(`${label}: "naming" must be an object`)
       }
-      for (const key of Object.keys(config.naming)) {
+      for (const key of Object.keys(value.naming)) {
         if (!HouseSettings.NAMING_KEYS.includes(key)) {
-          throw new TypeError(`house config: unknown key "naming.${key}"`)
+          throw new TypeError(`${label}: unknown key "naming.${key}"`)
         }
       }
+      const replace = value.naming.replace ?? []
+      const lists = HouseSettings.NAMING_LISTS
+      if (!Array.isArray(replace) || replace.some((name) => !lists.includes(name))) {
+        throw new TypeError(
+          `${label}: "naming.replace" lists any of ${lists.map((name) => `"${name}"`).join(", ")}`,
+        )
+      }
     }
-    return config
+    const modes = HouseSettings.ORPHAN_TESTS
+    if (value.orphanTests !== undefined && !modes.includes(value.orphanTests)) {
+      throw new TypeError(
+        `${label}: "orphanTests" is one of ${modes.map((mode) => `"${mode}"`).join(", ")}`,
+      )
+    }
+    return value
+  }
+
+  static define(config) {
+    return HouseSettings.validate(config, HouseSettings.CONFIG_LABEL, [
+      ...HouseSettings.KEYS,
+      ...HouseSettings.PASSTHROUGH_KEYS,
+    ])
+  }
+
+  static options(options) {
+    return HouseSettings.validate(options, HouseSettings.OPTIONS_LABEL, HouseSettings.KEYS)
   }
 
   static layered(layers = {}) {
@@ -134,15 +177,24 @@ export class HouseSettings {
     )
   }
 
+  static apply(base, layer) {
+    const merged = HouseSettings.merge(base, layer, HouseSettings.REPLACED_BY_CONFIG)
+    const naming = HouseSettings.isPlain(layer.naming) ? layer.naming : {}
+    const replace = Array.isArray(naming.replace) ? naming.replace : []
+    for (const name of replace) {
+      if (!HouseSettings.NAMING_LISTS.includes(name)) continue
+      merged.naming[name] = Array.isArray(naming[name]) ? [...naming[name]] : []
+    }
+    return merged
+  }
+
   static resolve({ layers = {}, config = {}, options = {} } = {}) {
     const key = JSON.stringify([layers, config, options])
     const cached = HouseSettings.cache.get(key)
     if (cached) return cached
-    const replace = HouseSettings.REPLACED_BY_CONFIG
-    const merged = HouseSettings.merge(
-      HouseSettings.merge(HouseSettings.layered(layers), HouseSettings.own(config), replace),
-      options,
-      replace,
+    const merged = HouseSettings.apply(
+      HouseSettings.apply(HouseSettings.layered(layers), HouseSettings.own(config)),
+      HouseSettings.options(options),
     )
     const resolved = HouseSettings.normalize(merged)
     HouseSettings.cache.set(key, resolved)
@@ -158,6 +210,10 @@ export class HouseSettings {
       Object.keys(layout.layers).length > 0
     return {
       ...merged,
+      commentRoots: Array.isArray(merged.commentRoots) ? merged.commentRoots : merged.roots,
+      orphanTests: HouseSettings.ORPHAN_TESTS.includes(merged.orphanTests)
+        ? merged.orphanTests
+        : HouseSettings.ORPHAN_TESTS[0],
       naming: {
         ...merged.naming,
         dirRegexes: merged.naming.dirPatterns.map((source) => new RegExp(source)),

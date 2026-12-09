@@ -2,7 +2,8 @@
 
 This repo ships house rules for TypeScript + React projects: rules, skills
 and a hook for Claude Code (installed into a project's `.claude/` by the
-installer, or loaded as a plugin) and two npm packages. See `README.md` for what each part does.
+installer, or loaded as a plugin) and three npm packages: the installer
+and two checks. See `README.md` for what each part does.
 
 ## Layout
 
@@ -19,11 +20,24 @@ installer, or loaded as a plugin) and two npm packages. See `README.md` for what
   presets, `defineHouseConfig` and `house-repo-check`.
 - `packages/docs-check/`: `house-docs-check`.
 - `packages/installer/`: the `ts-house-rules` installer (the root
-  `package.json` `bin`, so `npx github:somnath886/ts-house-rules install`
-  runs it). It copies `rules/`, `skills/` and `scripts/commit-hygiene.mjs`
-  into a project's `.claude/`, merges the hook into `settings.json`, and
-  records hashes in `.claude/ts-house-rules.json`. A new file under
-  `skills/` ships automatically; a new rule or script needs `InstallPlan`.
+  `package.json` `bin`, so `npx ts-house-rules install` and
+  `npx github:somnath886/ts-house-rules install` both run it). It copies
+  `rules/`, `skills/` and `scripts/commit-hygiene.mjs` into a project's
+  `.claude/`, merges the hook into `settings.json`, and records hashes in
+  `.claude/ts-house-rules.json`. A new file under `skills/` ships
+  automatically; a new rule or script needs `InstallPlan`. `install-skip`
+  holds `--skip` / `--restore`, `install-uninstall` the `uninstall`
+  command, and `install-node` the Node check the bin runs first.
+- `packages/kits/`: the opt-in source kits the installer copies.
+- `packages/release/` (private): the release checks. `release-packages`
+  pins one version everywhere and what each published tarball holds;
+  `cold-install` installs the packed tarballs into fresh projects.
+- The root `package.json` is the published installer. Its `files` list is
+  what `npx` unpacks, from npm and from GitHub alike: the installer, the
+  kits, and the plugin's rules, skills, hook script and manifest. **A new
+  folder the installer reads from must be added to `files`**; the
+  `release-packages` test fails when a skill, rule or kit file is not
+  packed.
 
 A `CLAUDE.md` inside the plugin is never loaded; project guidance for
 users goes in the rule templates, and guidance for this repo goes here.
@@ -69,15 +83,27 @@ Then install into a scratch project of each stack the change covers
 run the changed skill there, and
 check the hook with a staged placeholder `.env` in a throwaway repository.
 
-The packages have their own tests (`pnpm test`, Vitest) and typecheck
-(`pnpm typecheck`).
+`pnpm check` runs the first four of these and the packages' own gates:
+format check, typecheck, the Vitest suites (`pnpm test`), the hook's `node:test`
+suite, lint with the repo check, the docs check, and plugin validation.
+`pnpm test:cold` (not part of `pnpm check`: it downloads from npm) packs
+the two check packages and installs them into fresh projects on the
+supported ESLint and TypeScript pairs. CI (`.github/workflows/ci.yml`) runs
+`pnpm check` on Node 22 and 24, the plugin and docs-check suites on ESLint
+9.39.5 and 10 with TypeScript 5.9.3 and 6.0.3, and the cold install.
 
 ## Versions
 
-Bump `version` in `plugins/ts-house-rules/.claude-plugin/plugin.json` (the
-installer records it in each project's manifest) for every released change
-to the rules, skills or hook (patch for wording, minor for a new skill or
-rule, major when a rule changes what projects must do).
+One version for everything: the root `package.json`, every
+`packages/*/package.json`, `plugins/ts-house-rules/.claude-plugin/plugin.json`
+(the installer records it in each project's manifest) and `meta.version` in
+the ESLint plugin, with a `## <version>` entry at the top of `CHANGELOG.md`
+that lists every user-visible change and every changed default.
+`packages/release/src/release-packages.test.mjs` fails while they disagree.
+Bump for every released change: patch for wording, minor for a new skill,
+rule or option, major when a rule changes what projects must do.
+`RELEASING.md` has the publish steps; never publish or tag without the
+owner.
 
 ## Commits
 

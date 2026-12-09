@@ -11,6 +11,8 @@ export class InstallManifest {
     /^skills\/[a-z0-9-]+(?:\/[A-Za-z0-9_.-]+)+$/,
   ]
 
+  static NAME = /^[a-z0-9][a-z0-9-]*$/
+
   static isRelativePath(path) {
     if (typeof path !== "string" || path.length === 0 || path.includes("\\")) return false
     const segments = path.split("/")
@@ -33,6 +35,9 @@ export class InstallManifest {
       version: null,
       stacks: null,
       hook: null,
+      settingsCreated: false,
+      skip: [],
+      declined: [],
       kits: null,
       kitsDir: null,
       files: {},
@@ -41,6 +46,11 @@ export class InstallManifest {
       kitKept: {},
       ignored: [],
     }
+  }
+
+  static names(value) {
+    if (!Array.isArray(value)) return []
+    return value.filter((name) => typeof name === "string" && InstallManifest.NAME.test(name))
   }
 
   static read(claudeDir) {
@@ -66,10 +76,18 @@ export class InstallManifest {
       return kept
     }
     const relative = (path) => InstallManifest.isRelativePath(path)
+    const declined = []
+    for (const path of Array.isArray(data.declined) ? data.declined : []) {
+      if (InstallManifest.isShippedPath(path)) declined.push(path)
+      else ignored.push(String(path))
+    }
     return {
       version: typeof data.version === "string" ? data.version : null,
       stacks: Array.isArray(data.stacks) ? data.stacks.filter((s) => typeof s === "string") : null,
       hook: typeof data.hook === "boolean" ? data.hook : null,
+      settingsCreated: data.settingsCreated === true,
+      skip: InstallManifest.names(data.skip),
+      declined,
       kits: Array.isArray(data.kits) ? data.kits.filter((k) => typeof k === "string") : null,
       kitsDir: typeof data.kitsDir === "string" ? data.kitsDir : null,
       files: map(data.files),
@@ -89,6 +107,9 @@ export class InstallManifest {
       version: manifest.version,
       stacks: manifest.stacks,
       hook: manifest.hook ?? null,
+      settingsCreated: manifest.settingsCreated === true,
+      skip: [...(manifest.skip ?? [])].sort(),
+      declined: [...(manifest.declined ?? [])].sort(),
       kits: manifest.kits ?? null,
       kitsDir: manifest.kitsDir ?? null,
       files: InstallManifest.sorted(manifest.files),

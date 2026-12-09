@@ -140,6 +140,17 @@ describe("InstallSettings.registered and decide", () => {
       record: false,
     })
   })
+  it("isEmpty is true only for an empty object or a blank file", () => {
+    expect(InstallSettings.isEmpty("{}\n")).toBe(true)
+    expect(InstallSettings.isEmpty("  ")).toBe(true)
+    expect(
+      InstallSettings.isEmpty(InstallSettings.remove(InstallSettings.merge(null).text).text),
+    ).toBe(true)
+    expect(InstallSettings.isEmpty('{"model":"x"}')).toBe(false)
+    expect(InstallSettings.isEmpty("[]")).toBe(false)
+    expect(InstallSettings.isEmpty("{ broken")).toBe(false)
+    expect(InstallSettings.isEmpty(null)).toBe(false)
+  })
   it("leaves settings.json alone when settings.local.json registers the hook", () => {
     expect(InstallSettings.decide({ ...base, local: true })).toMatchObject({
       want: "none",

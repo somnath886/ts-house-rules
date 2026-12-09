@@ -15,11 +15,15 @@ add to them and win on their own topic. The `ts-house-rules` skills
 follow these files; when a skill and a rules file disagree, the rules file
 wins.
 
-Three checks enforce them, each owning its part:
+Three checks can enforce them, each owning its part. They apply where the
+project has installed them (the `setup` skill): look in `package.json` and
+`eslint.config.*` before relying on one. A project may run only some of
+them, have turned a rule off or scoped it, or keep a checker of its own
+instead.
 
 - **ESLint** (`eslint.config.mjs`, the `house/*` rules of
   `eslint-plugin-ts-house-rules` and its stack presets): names, placement,
-  private imports, comments, sibling tests, styling.
+  private imports, comments, sibling tests, raw HTML.
 - **The repo check** (`house-repo-check`): one walk over the code roots for
   what ESLint does not see (directory names, `.md` names, ignored folders).
   It compares the tree with its naming baseline; a new violation fails, a
@@ -28,7 +32,12 @@ Three checks enforce them, each owning its part:
   baseline may only shrink.
 
 The code roots, aliases and project-specific exceptions live in
-`house.config.mjs` (`defineHouseConfig`).
+`house.config.mjs` (`defineHouseConfig`), when the project has one.
+
+**The gate is the project's own.** Run the gate scripts `package.json`
+names (`lint`, `typecheck`, `test`, `docs:check`, `check`, …), by those
+names, through the project's package manager. Never run a check the
+project has not installed, and never fetch one with `npx`.
 
 ## 1. Names
 
@@ -45,8 +54,11 @@ The code roots, aliases and project-specific exceptions live in
   `__snapshots__`.
 - **Dots**: only `.test` and `.d` (plus the qualifiers listed in
   `house.config.mjs` `naming.qualifiers`) may sit between the name and the
-  extension; a test may add one kebab qualifier
-  (`parser.edge-cases.test.ts`). Config files end in `.config.<ext>`.
+  extension. By default a test may add one kebab qualifier
+  (`parser.edge-cases.test.ts`); `orphanTests` in `house.config.mjs`
+  narrows that to the listed qualifiers (`"listed"`) or to none
+  (`"exact"`), so read it before naming a test. Config files end in
+  `.config.<ext>`.
 - **Names a tool requires stay as they are.** The stack layer lists them
   (framework entry files, `vite-env.d.ts`, `next-env.d.ts`, …).
 - **`index.ts(x)` only re-exports.** No components, registries or logic in
@@ -91,7 +103,9 @@ The code roots, aliases and project-specific exceptions live in
 ## 5. Docs and tests
 
 - **Every source file has a sibling `<name>.md`** in the docs format (the
-  `docs-convention` skill): an H1 of the file name, a `Layer:` paragraph,
+  `docs-convention` skill). A project with its own docs checker or docs
+  rule keeps its format, exported consts included. The house format, used
+  otherwise: an H1 of the file name, a `Layer:` paragraph,
   one `## Constants` section with one code block for every exported const,
   then one ``## `Export` `` section per other export holding a description,
   a declaration code block (no bodies; every public method of a class), and
@@ -105,7 +119,13 @@ The code roots, aliases and project-specific exceptions live in
 - **No comments in source or tests.** Rationale goes in the `.md`. The only
   exceptions are an `eslint-disable-next-line <rule>` or `@ts-expect-error`,
   each listed as its own item under `## Suppressions` in the sibling `.md`
-  (``- `rule` — reason``). `house/*` rules are never suppressed.
+  (``- `rule` — reason``). `house/*` rules are never suppressed, except
+  the ones the project's house config lists as `suppressible` (by default
+  only `house/no-raw-html`, with its listed reason). That lock holds in
+  every code root: where the project bans comments only in some folders
+  (`commentRoots`), plain comments are free elsewhere, but an
+  `eslint-disable` that names a `house/*` rule, or no rule at all, is
+  still reported there.
 - The docs baseline only shrinks: fix a doc, never add to the baseline.
 
 ## 6. Moving and renaming files
@@ -120,10 +140,24 @@ The code roots, aliases and project-specific exceptions live in
 
 ## 7. Commits
 
-- Stage files by name. Never `git add -A`, `git add .` or `git add --all`.
+- Stage files by name. Never `git add -A`, `--all`, `-u` or `--update`
+  without a named path, and never `.`, `..`, the repository's own path or
+  a bare glob (`git add "*"`); the same for `git stage`. Tracked changes
+  under a path (`git add -u <path>`) and a dry run (`-n`) are fine.
+- Write git commands literally: `git add <path>` and `git commit`, never a
+  program or a subcommand from a variable or a substitution (`$GIT add`,
+  `git $SUB`, `… | xargs git`), and a literal repository path (`cd <path>`,
+  `git -C <path>`; `$PWD` and `"$(git rev-parse --show-toplevel)"` are
+  understood). The hook refuses what it cannot read.
+- Stage and commit in two commands unless every staged path is a named
+  file: the hook checks what a `git add … && git commit` names (a file by
+  its name, also one the same command makes with `touch`, a redirect,
+  `tee` or `git mv`) and asks for two calls when it cannot tell what the
+  add stages, for example a folder added after another program has run.
 - Review `git diff --cached --name-only` before every commit: no secrets
   (`.env*`, keys, credentials), no real-data samples (`mocks/`, `.har`,
   exports). The `ts-house-rules` commit-hygiene hook refuses both; its data
   globs are `commitHygiene.blocked` in `house.config.mjs`.
-- Run the gates before committing: typecheck, lint, tests, the repo check
-  and the docs check.
+- Run the gates before committing, as the project's `package.json` scripts
+  name them: typecheck, lint, tests, and the repo check and docs check
+  where the project has them.

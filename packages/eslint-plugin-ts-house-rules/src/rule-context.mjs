@@ -3,11 +3,28 @@ import { HouseScope } from "./scope.mjs"
 import { HouseSettings } from "./settings.mjs"
 
 export class HouseRuleContext {
+  static KEY_SCHEMAS = {
+    root: { type: "string" },
+    orphanTests: { enum: HouseSettings.ORPHAN_TESTS },
+    naming: {
+      type: "object",
+      properties: Object.fromEntries(
+        HouseSettings.NAMING_KEYS.map((key) => [
+          key,
+          key === "replace"
+            ? { type: "array", items: { enum: HouseSettings.NAMING_LISTS }, uniqueItems: true }
+            : {},
+        ]),
+      ),
+      additionalProperties: false,
+    },
+  }
+
   static OPTIONS_SCHEMA = [
     {
       type: "object",
       properties: Object.fromEntries(
-        HouseSettings.KEYS.map((key) => [key, key === "root" ? { type: "string" } : {}]),
+        HouseSettings.KEYS.map((key) => [key, HouseRuleContext.KEY_SCHEMAS[key] ?? {}]),
       ),
       additionalProperties: false,
     },

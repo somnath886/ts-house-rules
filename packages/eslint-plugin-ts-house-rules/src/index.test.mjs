@@ -5,6 +5,7 @@ describe("index", () => {
   it("exports the plugin as default and the public classes by name", () => {
     expect(plugin).toBe(api.housePlugin)
     expect(Object.keys(api).sort()).toEqual([
+      "HouseBaseline",
       "HousePlugin",
       "HousePresets",
       "HouseRepoCheck",

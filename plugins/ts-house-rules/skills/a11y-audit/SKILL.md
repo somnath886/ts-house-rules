@@ -44,8 +44,9 @@ For each component in scope:
 - **Overflow**: data text wraps (`break-all-text`); fixed widths and
   `whitespace-nowrap` on content that can grow.
 
-ESLint's `jsx-a11y` rules (in the house presets) catch part of this; run
-them first and do not repeat their findings by hand.
+ESLint's `jsx-a11y` rules catch part of this where the project's config
+has them (the house presets do not add them); run the project's lint
+first and do not repeat its findings by hand.
 
 ## 2. Check in a browser
 

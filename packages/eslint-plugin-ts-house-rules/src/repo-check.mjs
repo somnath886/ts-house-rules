@@ -73,15 +73,32 @@ export class HouseRepoCheck {
     return new RegExp(`\\.(?:${words.map((word) => word.replace(/[^a-z0-9-]/gi, "")).join("|")})$`)
   }
 
-  static hasSource(dir, base, settings) {
-    const pattern = HouseRepoCheck.qualifierPattern(settings)
-    const names = pattern ? [base, base.replace(pattern, "")] : [base]
-    return names.some((name) =>
-      HouseScope.SOURCE_EXTENSIONS.some((ext) => fs.existsSync(path.join(dir, `${name}${ext}`))),
+  static sourceNamed(dir, name) {
+    return HouseScope.SOURCE_EXTENSIONS.some((ext) =>
+      fs.existsSync(path.join(dir, `${name}${ext}`)),
     )
   }
 
+  static hasSource(dir, base, settings) {
+    const pattern = HouseRepoCheck.qualifierPattern(settings)
+    const names = pattern ? [base, base.replace(pattern, "")] : [base]
+    return names.some((name) => HouseRepoCheck.sourceNamed(dir, name))
+  }
+
+  static listedNames(base, settings) {
+    const pattern = HouseRepoCheck.qualifierPattern(settings)
+    const names = [base]
+    while (pattern && pattern.test(names.at(-1))) names.push(names.at(-1).replace(pattern, ""))
+    return names
+  }
+
   static testHasSource(dir, base, settings) {
+    if (settings.orphanTests === "exact") return HouseRepoCheck.sourceNamed(dir, base)
+    if (settings.orphanTests === "listed") {
+      return HouseRepoCheck.listedNames(base, settings).some((name) =>
+        HouseRepoCheck.sourceNamed(dir, name),
+      )
+    }
     const pattern = HouseRepoCheck.qualifierPattern(settings)
     const plain = pattern ? base.replace(pattern, "") : base
     const names = [base, plain.replace(HouseRepoCheck.QUALIFIER, "")]
@@ -130,10 +147,13 @@ export class HouseRepoCheck {
         found.push(`missing-test ${rel}`)
       }
     }
+    const everyComment = HouseScope.inCommentRoots(rel, settings)
+    if (!everyComment && !HouseScope.inRoots(rel, settings)) return found
+    const check = everyComment ? HouseCommentCheck.problem : HouseCommentCheck.lockProblem
     const markdown = HouseSuppressions.readDoc(siblings.doc)
     const prefix = settings.suppressionPrefix
     for (const comment of HouseRepoCheck.comments(text, program)) {
-      if (HouseSuppressions.allows(comment.body, markdown, prefix)) continue
+      if (check(comment.body, markdown, prefix, settings.suppressible) === null) continue
       found.push(`comment ${rel}:${comment.line}`)
     }
     return found
@@ -143,11 +163,14 @@ export class HouseRepoCheck {
     const dirs = new Set()
     const found = []
     for (const rel of files) {
-      if (!HouseScope.inRoots(rel, settings)) continue
-      for (const dir of HouseRepoCheck.badDirPaths(rel, settings)) dirs.add(dir)
-      found.push(...HouseRepoCheck.layout(rel, settings))
+      const named = HouseScope.inRoots(rel, settings)
+      if (!named && !HouseScope.inCommentRoots(rel, settings)) continue
+      if (named) {
+        for (const dir of HouseRepoCheck.badDirPaths(rel, settings)) dirs.add(dir)
+        found.push(...HouseRepoCheck.layout(rel, settings))
+      }
       if (!HouseNaming.isCode(rel)) {
-        if (rel.endsWith(".md")) found.push(...HouseRepoCheck.naming(rel, null, settings))
+        if (named && rel.endsWith(".md")) found.push(...HouseRepoCheck.naming(rel, null, settings))
         continue
       }
       const file = path.join(root, rel)
@@ -159,7 +182,7 @@ export class HouseRepoCheck {
         found.push(`parse ${rel}`)
         continue
       }
-      found.push(...HouseRepoCheck.naming(rel, program, settings))
+      if (named) found.push(...HouseRepoCheck.naming(rel, program, settings))
       if (HouseScope.isCode(file)) {
         found.push(...HouseRepoCheck.structure(root, rel, text, program, settings))
       }

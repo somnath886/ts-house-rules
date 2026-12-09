@@ -29,14 +29,17 @@ parsing, `typed-env`.
    `use-price.ts`). Convert and confirm if needed.
 2. **Pick the layer** by where the code runs:
 
-   | Stack   | Server only                           | Browser only  | Both / pure              |
-   | ------- | ------------------------------------- | ------------- | ------------------------ |
-   | Next    | `lib/server/` (imports `server-only`) | `lib/client/` | `lib/shared/`            |
-   | Vite    | (none: no server)                     | `src/client/` | `src/shared/`            |
-   | Library | the package whose tier allows it      |               | a framework-free package |
+   | Stack   | Server only                      | Browser only  | Both / pure              |
+   | ------- | -------------------------------- | ------------- | ------------------------ |
+   | Next    | `lib/server/` (Next layer §1)    | `lib/client/` | `lib/shared/`            |
+   | Vite    | (none: no server)                | `src/client/` | `src/shared/`            |
+   | Library | the package whose tier allows it |               | a framework-free package |
 
-   Hooks go in `hooks/` (Next) or `src/hooks/` (Vite). Never create another
-   top-level `lib/` subdirectory. If the choice is unclear, ask.
+   These are the default places; the stack layer and the project's own
+   rules say where they really are. A server module imports `server-only`
+   only where the Next layer §1 says so. Hooks go in `hooks/` (Next) or
+   `src/hooks/` (Vite). Never create another top-level `lib/`
+   subdirectory. If the choice is unclear, ask.
 
 3. **Write a class**, static methods unless it holds live state:
 
@@ -62,5 +65,6 @@ parsing, `typed-env`.
    upstream responses.
 6. **Test**: a colocated `<name>.test.ts` (skip only for a types-only file)
    with invented data (see `write-tests`).
-7. **Run** the test, the typecheck, ESLint on the new files and the docs
-   check. Report the files created and the class scaffolded.
+7. **Run** the test, the typecheck, ESLint on the new files and the
+   project's docs check where it has one. Report the files created and the
+   class scaffolded.

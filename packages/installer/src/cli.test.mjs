@@ -74,7 +74,11 @@ describe("InstallCli gitignore check", () => {
       "  !/.claude/settings.json",
       "  !/.claude/ts-house-rules.json",
     ])
-    expect(lines.at(-1)).toMatch(/^Next: fix \.gitignore as shown above/)
+    expect(lines.at(-2)).toMatch(/^Next: fix \.gitignore as shown above/)
+    expect(lines.at(-1)).toBe(
+      "warning: git ignores 3 installed file(s): fix the ignores listed above, or rerun with " +
+        "--apply-ignores (it edits .gitignore and .prettierignore, never an ESLint config)",
+    )
     expect(readFileSync(join(project, ".gitignore"), "utf8")).toBe(
       "/.claude/*\n!/.claude/rules/\n!/.claude/skills/\n",
     )
@@ -101,7 +105,8 @@ describe("InstallCli lint and format ignores", () => {
     )
     expect(lines).toContain("  .prettierignore: add the line .claude/")
     expect(await run(["install", "--stacks", ""])).toBe(0)
-    expect(lines.at(-1)).toMatch(/^Next: fix the lint and format ignores as shown above/)
+    expect(lines.at(-2)).toMatch(/^Next: fix the lint and format ignores as shown above/)
+    expect(lines.at(-1)).toMatch(/^warning: ESLint and Prettier would process \.claude\/: fix/)
     expect(readFileSync(join(project, "eslint.config.mjs"), "utf8")).toBe("export default []\n")
     expect(existsSync(join(project, ".prettierignore"))).toBe(false)
   })
@@ -383,6 +388,347 @@ describe("InstallCli hook opt-out", () => {
   })
 })
 
+describe("InstallCli --skip and --restore", () => {
+  const claude = () => join(project, ".claude")
+  const manifest = () => InstallManifest.read(claude())
+  beforeEach(() => {
+    put(source, "skills/two/SKILL.md", "two")
+    put(source, "skills/two/notes.md", "notes")
+  })
+
+  it("leaves out a skipped skill and rule layer, remembers them and shows them in a dry run", async () => {
+    expect(await run(["install", "--skip", "two,house-next", "--dry-run"])).toBe(0)
+    expect(lines).toContain("skipped: house-next, two (--restore <names> installs them again)")
+    expect(lines.some((line) => line.includes("skills/two/"))).toBe(false)
+    expect(existsSync(claude())).toBe(false)
+    expect(await run(["install", "--skip", "two,house-next"])).toBe(0)
+    expect(existsSync(join(claude(), "skills/two"))).toBe(false)
+    expect(existsSync(join(claude(), "rules/house-next.md"))).toBe(false)
+    expect(existsSync(join(claude(), "skills/one/SKILL.md"))).toBe(true)
+    expect(manifest().skip).toEqual(["house-next", "two"])
+    expect(manifest().stacks).toEqual(["next"])
+    expect(await run(["install", "--dry-run"])).toBe(0)
+    expect(lines).toContain("skipped: house-next, two (--restore <names> installs them again)")
+    expect(lines.some((line) => line.includes("  new "))).toBe(false)
+    expect(await run(["install"])).toBe(0)
+    expect(existsSync(join(claude(), "skills/two"))).toBe(false)
+    expect(manifest().skip).toEqual(["house-next", "two"])
+  })
+  it("removes an installed skill when it is skipped later, leaving a file changed here", async () => {
+    expect(await run(["install"])).toBe(0)
+    put(project, ".claude/skills/two/notes.md", "my notes")
+    expect(await run(["install", "--skip", "two"])).toBe(0)
+    expect(lines).toContain("  remove         .claude/skills/two/SKILL.md")
+    expect(lines).toContain("  left (yours, skipped) .claude/skills/two/notes.md")
+    expect(existsSync(join(claude(), "skills/two/SKILL.md"))).toBe(false)
+    expect(readFileSync(join(claude(), "skills/two/notes.md"), "utf8")).toBe("my notes")
+    expect(await run(["install", "--skip", "one"])).toBe(0)
+    expect(manifest().skip).toEqual(["one", "two"])
+  })
+  it("--restore takes a remembered name that is no longer shipped off the list", async () => {
+    expect(await run(["install", "--skip", "two"])).toBe(0)
+    rmSync(join(source, "skills/two"), { recursive: true })
+    expect(await run(["install"])).toBe(0)
+    expect(manifest().skip).toEqual(["two"])
+    expect(await run(["install", "--restore", "two"])).toBe(0)
+    expect(manifest().skip).toEqual([])
+  })
+  it("--restore installs a skipped name again, and all of them with all", async () => {
+    expect(await run(["install", "--skip", "one,two,house-next"])).toBe(0)
+    expect(await run(["install", "--restore", "two"])).toBe(0)
+    expect(readFileSync(join(claude(), "skills/two/SKILL.md"), "utf8")).toBe("two")
+    expect(manifest().skip).toEqual(["house-next", "one"])
+    expect(await run(["install", "--restore", "all"])).toBe(0)
+    expect(manifest().skip).toEqual([])
+    expect(existsSync(join(claude(), "rules/house-next.md"))).toBe(true)
+    expect(existsSync(join(claude(), "skills/one/SKILL.md"))).toBe(true)
+  })
+  it("keeps house-core and house-security mandatory and rejects unknown names", async () => {
+    expect(await run(["install", "--skip", "house-core"])).toBe(1)
+    expect(lines.at(-1)).toMatch(/house-core cannot be skipped/)
+    expect(await run(["install", "--skip", "house-security,one"])).toBe(1)
+    expect(await run(["install", "--skip", "nope"])).toBe(1)
+    expect(lines.at(-1)).toMatch(/--skip: unknown skill or rule layer: nope/)
+    expect(await run(["install", "--restore", "nope"])).toBe(1)
+    expect(await run(["install", "--skip", "one", "--restore", "one"])).toBe(1)
+    expect(lines.at(-1)).toMatch(/named by both --skip and --restore/)
+    expect(existsSync(claude())).toBe(false)
+  })
+  it("treats a file deleted after an install as declined, reports it once and restores it", async () => {
+    expect(await run(["install"])).toBe(0)
+    rmSync(join(claude(), "skills/two"), { recursive: true })
+    rmSync(join(claude(), "rules/house-next.md"))
+    rmSync(join(claude(), "rules/house-core.md"))
+    expect(await run(["install", "--dry-run"])).toBe(0)
+    expect(lines).toContain(
+      "declined: house-next, two (deleted here; --restore <names> brings them back)",
+    )
+    expect(lines).toContain("  declined (deleted here) .claude/skills/two/SKILL.md")
+    expect(lines).toContain("  new            .claude/rules/house-core.md")
+    expect(await run(["install"])).toBe(0)
+    expect(lines).toContain("  declined (deleted here) .claude/rules/house-next.md")
+    expect(lines).toContain("done: 1 written, 0 removed, 0 kept as yours, 0 left, 3 declined")
+    expect(lines.some((line) => line.startsWith("house-next, two: deleted here"))).toBe(true)
+    expect(existsSync(join(claude(), "skills/two"))).toBe(false)
+    expect(readFileSync(join(claude(), "rules/house-core.md"), "utf8")).toBe("core")
+    expect(manifest().declined).toEqual([
+      "rules/house-next.md",
+      "skills/two/SKILL.md",
+      "skills/two/notes.md",
+    ])
+    put(source, "skills/two/SKILL.md", "two v2")
+    expect(await run(["install"])).toBe(0)
+    expect(lines.some((line) => line.includes("declined"))).toBe(false)
+    expect(lines.at(-2)).toBe("done: 0 written, 0 removed, 0 kept as yours, 0 left")
+    expect(existsSync(join(claude(), "skills/two"))).toBe(false)
+    expect(await run(["install", "--dry-run"])).toBe(0)
+    expect(lines).toContain(
+      "declined: house-next, two (deleted here; --restore <names> brings them back)",
+    )
+    expect(lines.some((line) => line.includes("declined (deleted here)"))).toBe(false)
+    expect(await run(["install", "--restore", "two"])).toBe(0)
+    expect(readFileSync(join(claude(), "skills/two/SKILL.md"), "utf8")).toBe("two v2")
+    expect(manifest().declined).toEqual(["rules/house-next.md"])
+    expect(await run(["install", "--restore", "all"])).toBe(0)
+    expect(readFileSync(join(claude(), "rules/house-next.md"), "utf8")).toBe("next")
+    expect(manifest().declined).toEqual([])
+  })
+  it("writes a deleted hook script again while the hook is registered, and declines it when off", async () => {
+    expect(await run(["install"])).toBe(0)
+    rmSync(join(claude(), "hooks/commit-hygiene.mjs"))
+    expect(await run(["install"])).toBe(0)
+    expect(readFileSync(join(claude(), "hooks/commit-hygiene.mjs"), "utf8")).toBe("hook")
+    expect(await run(["install", "--no-hook"])).toBe(0)
+    rmSync(join(claude(), "hooks/commit-hygiene.mjs"))
+    expect(await run(["install"])).toBe(0)
+    expect(existsSync(join(claude(), "hooks/commit-hygiene.mjs"))).toBe(false)
+    expect(manifest().declined).toEqual(["hooks/commit-hygiene.mjs"])
+    expect(await run(["install", "--hook"])).toBe(0)
+    expect(readFileSync(join(claude(), "hooks/commit-hygiene.mjs"), "utf8")).toBe("hook")
+    expect(manifest().declined).toEqual([])
+  })
+})
+
+describe("InstallCli uninstall", () => {
+  const claude = () => join(project, ".claude")
+  const uninstall = (argv = []) => {
+    lines = []
+    return InstallCli.run(["uninstall", ...argv], {
+      cwd: project,
+      log: (line) => lines.push(line),
+      error: (line) => lines.push(`error: ${line}`),
+      ask: null,
+    })
+  }
+
+  it("removes what it installed, the settings file it made and the manifest", async () => {
+    expect(await run(["install"])).toBe(0)
+    expect(InstallManifest.read(claude()).settingsCreated).toBe(true)
+    expect(await uninstall(["--dry-run"])).toBe(0)
+    expect(lines).toContain("  remove         .claude/rules/house-core.md")
+    expect(lines).toContain(
+      "  remove         .claude/settings.json (the installer created it and only the hook is in it)",
+    )
+    expect(lines.at(-1)).toBe("dry run: nothing removed")
+    expect(existsSync(join(claude(), "rules/house-core.md"))).toBe(true)
+    expect(existsSync(join(claude(), InstallManifest.FILE))).toBe(true)
+    expect(await uninstall()).toBe(0)
+    expect(lines).toContain("done: 5 removed, 0 left")
+    expect(existsSync(claude())).toBe(false)
+    expect(await uninstall()).toBe(1)
+    expect(lines.at(-1)).toMatch(/^error: nothing to uninstall/)
+    expect(await run(["install"])).toBe(0)
+    expect(lines.at(-2)).toBe("done: 5 written, 0 removed, 0 kept as yours, 0 left")
+  })
+  it("leaves changed files, the project's own files and settings, and says where the backups are", async () => {
+    put(
+      project,
+      ".claude/settings.json",
+      JSON.stringify({ permissions: { allow: ["Bash(ls:*)"] } }),
+    )
+    put(project, ".claude/rules/conventions.md", "ours")
+    put(project, ".claude/skills/one/SKILL.md", "our own skill")
+    expect(await run(["install", "--overwrite"])).toBe(0)
+    expect(InstallManifest.read(claude()).settingsCreated).toBe(false)
+    put(project, ".claude/rules/house-core.md", "core, edited here")
+    expect(await uninstall()).toBe(0)
+    expect(lines).toContain("  left (changed here) .claude/rules/house-core.md")
+    expect(lines).toContain("  hook removed   .claude/settings.json")
+    expect(lines).toContain("  left           .claude/ts-house-rules-backup/")
+    expect(lines).toContain("done: 4 removed, 1 left")
+    expect(lines.at(-1)).toBe(
+      "the copies earlier installs made are still in .claude/ts-house-rules-backup/; nothing was " +
+        "restored from it (your own version of skills/one/SKILL.md is there)",
+    )
+    expect(JSON.parse(readFileSync(join(claude(), "settings.json"), "utf8"))).toEqual({
+      permissions: { allow: ["Bash(ls:*)"] },
+    })
+    expect(readFileSync(join(claude(), "rules/house-core.md"), "utf8")).toBe("core, edited here")
+    expect(readFileSync(join(claude(), "rules/conventions.md"), "utf8")).toBe("ours")
+    expect(existsSync(join(claude(), "skills/one"))).toBe(false)
+    expect(readFileSync(join(claude(), "ts-house-rules-backup/skills/one/SKILL.md"), "utf8")).toBe(
+      "our own skill",
+    )
+    expect(existsSync(join(claude(), InstallManifest.FILE))).toBe(false)
+  })
+  it("keeps a settings.json it created once the project put something else in it", async () => {
+    expect(await run(["install"])).toBe(0)
+    const file = join(claude(), "settings.json")
+    const settings = JSON.parse(readFileSync(file, "utf8"))
+    writeFileSync(file, JSON.stringify({ ...settings, model: "placeholder" }))
+    expect(await run(["install"])).toBe(0)
+    expect(InstallManifest.read(claude()).settingsCreated).toBe(true)
+    expect(await uninstall()).toBe(0)
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ model: "placeholder" })
+  })
+  it("leaves the files the project kept as its own and the kit files", async () => {
+    const kits = mkdtempSync(join(tmpdir(), "install-cli-kits-"))
+    try {
+      put(kits, "result.ts", "export class Result {}\n")
+      put(project, ".claude/skills/one/SKILL.md", "mine")
+      expect(await run(["install", "--keep", "--with", "result", "--kits-source", kits])).toBe(0)
+      expect(await uninstall()).toBe(0)
+      expect(lines).toContain("  left (yours)   .claude/skills/one/SKILL.md")
+      expect(lines).toContain("  left (kit file) lib/shared/result.ts")
+      expect(readFileSync(join(claude(), "skills/one/SKILL.md"), "utf8")).toBe("mine")
+      expect(existsSync(join(project, "lib/shared/result.ts"))).toBe(true)
+      expect(lines.some((line) => line.startsWith("the 1 kit file(s) stay"))).toBe(true)
+    } finally {
+      rmSync(kits, { recursive: true, force: true })
+    }
+  })
+  it("never follows a symlinked folder or a tampered manifest out of .claude", async () => {
+    const outside = mkdtempSync(join(tmpdir(), "install-cli-victim-"))
+    try {
+      expect(await run(["install"])).toBe(0)
+      put(outside, "one/SKILL.md", "one")
+      put(project, "CLAUDE.md", "mine")
+      rmSync(join(claude(), "skills"), { recursive: true })
+      symlinkSync(outside, join(claude(), "skills"))
+      const file = join(claude(), InstallManifest.FILE)
+      const data = JSON.parse(readFileSync(file, "utf8"))
+      data.files["../CLAUDE.md"] = InstallManifest.hash("mine")
+      writeFileSync(file, JSON.stringify(data))
+      expect(await uninstall()).toBe(0)
+      expect(lines).toContain("  refused (symlink) .claude/skills/one/SKILL.md")
+      expect(readFileSync(join(outside, "one/SKILL.md"), "utf8")).toBe("one")
+      expect(readFileSync(join(project, "CLAUDE.md"), "utf8")).toBe("mine")
+    } finally {
+      rmSync(outside, { recursive: true, force: true })
+    }
+  })
+})
+
+describe("InstallCli --apply-ignores", () => {
+  const gitignore = () => readFileSync(join(project, ".gitignore"), "utf8")
+  beforeEach(() => {
+    execFileSync("git", ["init", "-q"], { cwd: project })
+    put(
+      project,
+      "package.json",
+      JSON.stringify({ devDependencies: { next: "16.0.0", prettier: "3" } }),
+    )
+    put(project, "eslint.config.mjs", "export default []\n")
+    put(project, ".gitignore", "node_modules\n/.claude/*\n!/.claude/rules/\n!/.claude/skills/\n")
+  })
+
+  it("adds the .gitignore negations and the .prettierignore line, and nothing on a rerun", async () => {
+    expect(await run(["install", "--stacks", "", "--apply-ignores", "--dry-run"])).toBe(0)
+    expect(lines).toContain("--apply-ignores would make these changes:")
+    expect(lines).toContain("  .gitignore: add !/.claude/hooks/")
+    expect(lines).toContain("  .prettierignore: add the line .claude/")
+    expect(existsSync(join(project, ".prettierignore"))).toBe(false)
+    expect(await run(["install", "--stacks", "", "--apply-ignores"])).toBe(0)
+    const applied =
+      "node_modules\n/.claude/*\n!/.claude/rules/\n!/.claude/skills/\n" +
+      "!/.claude/hooks/\n!/.claude/settings.json\n!/.claude/ts-house-rules.json\n"
+    expect(gitignore()).toBe(applied)
+    expect(readFileSync(join(project, ".prettierignore"), "utf8")).toBe(".claude/\n")
+    expect(readFileSync(join(project, "eslint.config.mjs"), "utf8")).toBe("export default []\n")
+    expect(lines.at(-2)).toMatch(
+      /^Next: fix the lint and format ignores as shown above, then commit \.claude\/ and \.gitignore and \.prettierignore \(/,
+    )
+    const byHand =
+      "warning: ESLint would process .claude/: fix what is listed above by hand " +
+      "(--apply-ignores never edits an ESLint config)"
+    expect(lines.at(-1)).toBe(byHand)
+    expect(await run(["install", "--stacks", ""])).toBe(0)
+    expect(lines.at(-1)).toBe(byHand)
+    expect(await run(["install", "--stacks", "", "--apply-ignores"])).toBe(0)
+    expect(gitignore()).toBe(applied)
+    expect(readFileSync(join(project, ".prettierignore"), "utf8")).toBe(".claude/\n")
+    expect(lines.some((line) => line.includes("these changes"))).toBe(false)
+    put(project, "eslint.config.mjs", 'export default [{ ignores: [".claude/**"] }]\n')
+    expect(await run(["install", "--stacks", ""])).toBe(0)
+    expect(lines.at(-1)).toMatch(/^Next: commit \.claude\//)
+  })
+  it("replaces a rule that excludes the whole folder, and keeps the other lines", async () => {
+    put(project, ".gitignore", "node_modules\n.claude/\ndist\n")
+    put(project, ".prettierignore", "dist\n")
+    expect(await run(["install", "--stacks", "", "--apply-ignores"])).toBe(0)
+    expect(gitignore().split("\n").slice(0, 3)).toEqual(["node_modules", "/.claude/*", "dist"])
+    expect(gitignore()).toContain("!/.claude/rules/\n")
+    expect(readFileSync(join(project, ".prettierignore"), "utf8")).toBe("dist\n.claude/\n")
+    expect(lines.some((line) => line.startsWith("warning: git ignores"))).toBe(false)
+    const once = gitignore()
+    expect(await run(["install", "--stacks", "", "--apply-ignores"])).toBe(0)
+    expect(gitignore()).toBe(once)
+    lines = []
+    const code = await InstallCli.run(["uninstall"], {
+      cwd: project,
+      log: (line) => lines.push(line),
+      error: (line) => lines.push(line),
+      ask: null,
+    })
+    expect(code).toBe(0)
+    expect(lines.some((line) => line.startsWith("the .claude lines in .gitignore"))).toBe(true)
+    expect(gitignore()).toBe(once)
+  })
+  it("writes no ignore file when a conflict stops the install", async () => {
+    put(project, ".claude/skills/one/SKILL.md", "mine")
+    const before = gitignore()
+    expect(await run(["install", "--stacks", "", "--apply-ignores"])).toBe(1)
+    expect(gitignore()).toBe(before)
+    expect(existsSync(join(project, ".prettierignore"))).toBe(false)
+  })
+})
+
+describe("InstallCli Node check", () => {
+  it("stops with a clear message on a Node older than it needs", async () => {
+    lines = []
+    const code = await InstallCli.run(["install", "--source", source], {
+      cwd: project,
+      log: (line) => lines.push(line),
+      error: (line) => lines.push(`error: ${line}`),
+      ask: null,
+      node: "16.20.2",
+    })
+    expect(code).toBe(1)
+    expect(lines).toEqual([
+      "error: ts-house-rules needs Node 18 or later; this is Node 16.20.2. Nothing was read or " +
+        "written. Switch to a newer Node and run it again.",
+    ])
+    expect(existsSync(join(project, ".claude"))).toBe(false)
+  })
+  it("says the same from the bin before loading the command line", () => {
+    const bin = fileURLToPath(new URL("../bin/ts-house-rules.mjs", import.meta.url))
+    const fake =
+      "data:text/javascript,Object.defineProperty(process,'versions',{value:{...process.versions,node:'14.21.3'}})"
+    let failure = null
+    try {
+      execFileSync(process.execPath, ["--import", fake, bin, "install", "--dir", project], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      })
+    } catch (error) {
+      failure = error
+    }
+    expect(failure.status).toBe(1)
+    expect(failure.stderr).toMatch(/needs Node 18 or later; this is Node 14\.21\.3/)
+    expect(existsSync(join(project, ".claude"))).toBe(false)
+  })
+})
+
 describe("InstallCli manifest safety", () => {
   it("never deletes a file outside .claude named by a tampered manifest", async () => {
     const outside = mkdtempSync(join(tmpdir(), "install-cli-victim-"))
@@ -419,11 +765,13 @@ describe("InstallCli manifest safety", () => {
 describe("InstallCli.parse", () => {
   it("reads the optional install command, switches and values", () => {
     expect(InstallCli.parse(["install", "--stacks", "next", "--keep", "--dry-run"])).toEqual({
+      command: "install",
       overwrite: false,
       keep: true,
       dryRun: true,
       hookOn: false,
       hookOff: false,
+      applyIgnores: false,
       help: false,
       stacks: "next",
       dir: null,
@@ -431,8 +779,29 @@ describe("InstallCli.parse", () => {
       with: null,
       kitsDir: null,
       kitsSource: null,
+      skip: null,
+      restore: null,
     })
     expect(InstallCli.parse(["-h"]).help).toBe(true)
+    expect(InstallCli.parse(["--skip", "a,b", "--restore", "c", "--apply-ignores"])).toMatchObject({
+      command: "install",
+      skip: "a,b",
+      restore: "c",
+      applyIgnores: true,
+    })
+    expect(InstallCli.parse(["uninstall", "--dry-run", "--dir", "x"])).toMatchObject({
+      command: "uninstall",
+      dryRun: true,
+      dir: "x",
+    })
+  })
+  it("accepts only --dry-run, --dir and --help for uninstall", () => {
+    for (const flag of ["--keep", "--overwrite", "--no-hook", "--apply-ignores"]) {
+      expect(() => InstallCli.parse(["uninstall", flag])).toThrow("usage:")
+    }
+    expect(() => InstallCli.parse(["uninstall", "--skip", "one"])).toThrow("usage:")
+    expect(() => InstallCli.parse(["uninstall", "--stacks", "next"])).toThrow("usage:")
+    expect(InstallCli.parse(["uninstall", "-h"]).help).toBe(true)
   })
   it("rejects unknown flags, missing values and --overwrite with --keep", () => {
     expect(() => InstallCli.parse(["--nope"])).toThrow("usage:")

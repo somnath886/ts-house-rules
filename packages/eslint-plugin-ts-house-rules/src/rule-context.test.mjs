@@ -1,5 +1,7 @@
 import path from "node:path"
+import { Linter } from "eslint"
 import { describe, expect, it } from "vitest"
+import { housePlugin } from "./plugin.mjs"
 import { HouseRuleContext } from "./rule-context.mjs"
 
 const root = path.resolve("/work/repo")
@@ -17,6 +19,45 @@ describe("HouseRuleContext", () => {
     expect(schema.additionalProperties).toBe(false)
     expect(schema.properties.root).toEqual({ type: "string" })
     expect(Object.keys(schema.properties)).toContain("libLayout")
+    expect(Object.keys(schema.properties)).toEqual(
+      expect.arrayContaining(["commentRoots", "orphanTests", "suppressible", "skipDirs"]),
+    )
+  })
+
+  it("limits orphanTests and naming.replace to the values the config accepts", () => {
+    const { properties } = HouseRuleContext.OPTIONS_SCHEMA[0]
+    expect(properties.orphanTests).toEqual({ enum: ["free", "listed", "exact"] })
+    expect(properties.naming.additionalProperties).toBe(false)
+    expect(properties.naming.properties.replace.items).toEqual({
+      enum: ["qualifiers", "reserved", "dirPatterns", "generated"],
+    })
+    expect(Object.keys(properties.naming.properties)).toEqual(
+      expect.arrayContaining(["componentCase", "qualifiers", "reserved", "replace"]),
+    )
+    expect(HouseRuleContext.KEY_SCHEMAS.root).toEqual({ type: "string" })
+    expect(() =>
+      HouseRuleContext.settings(context({ options: [{ orphanTests: "loose" }] })),
+    ).toThrow('house rule options: "orphanTests" is one of')
+    expect(() =>
+      HouseRuleContext.settings(context({ options: [{ naming: { replace: ["stems"] } }] })),
+    ).toThrow('house rule options: "naming.replace" lists any of')
+  })
+
+  it("makes ESLint refuse a rule configured with an unknown mode or list name", () => {
+    const lint = (options) =>
+      new Linter({ configType: "flat" }).verify(
+        "export {}\n",
+        [{ plugins: { house: housePlugin }, rules: { "house/sibling-test": ["error", options] } }],
+        "src/a.js",
+      )
+    expect(() => lint({ orphanTests: "nope" })).toThrow(
+      'Value "nope" should be equal to one of the allowed values',
+    )
+    expect(() => lint({ naming: { replace: ["stems"] } })).toThrow(
+      'Value "stems" should be equal to one of the allowed values',
+    )
+    expect(() => lint({ naming: { casing: "x" } })).toThrow('Unexpected property "casing"')
+    expect(lint({ orphanTests: "exact", naming: { replace: ["reserved"] }, roots: [] })).toEqual([])
   })
 
   it("resolves settings from shared layers, the config and the rule options", () => {
@@ -30,7 +71,7 @@ describe("HouseRuleContext", () => {
     )
     expect(settings.roots).toEqual(["app"])
     expect(settings.suppressionPrefix).toBe("acme/")
-    expect(settings.skipDirs).toContain("generated")
+    expect(settings.skipDirs).toEqual(["generated"])
   })
 
   it("roots at the configured root or the ESLint cwd", () => {

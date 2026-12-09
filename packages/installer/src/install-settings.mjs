@@ -102,6 +102,16 @@ export class InstallSettings {
     return InstallSettings.serialize(settings, text)
   }
 
+  static isEmpty(text) {
+    if (text === null) return false
+    try {
+      const settings = text.trim().length === 0 ? {} : JSON.parse(text)
+      return InstallSettings.isObject(settings) && Object.keys(settings).length === 0
+    } catch {
+      return false
+    }
+  }
+
   static registered(text) {
     if (text === null) return false
     try {

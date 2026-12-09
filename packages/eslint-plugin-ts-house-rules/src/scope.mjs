@@ -55,6 +55,16 @@ export class HouseScope {
     return HouseScope.inRoots(HousePaths.relative(filePath, root), settings)
   }
 
+  static inCommentRoots(rel, settings) {
+    if (!HouseScope.inTree(rel, settings)) return false
+    return settings.commentRoots.some((dir) => HousePaths.within(rel, dir))
+  }
+
+  static inCommentScope(filePath, root, settings) {
+    if (!HouseScope.isCode(filePath)) return false
+    return HouseScope.inCommentRoots(HousePaths.relative(filePath, root), settings)
+  }
+
   static isTested(filePath, root, settings) {
     if (!HouseScope.inScope(filePath, root, settings)) return false
     const rel = HousePaths.relative(filePath, root)
