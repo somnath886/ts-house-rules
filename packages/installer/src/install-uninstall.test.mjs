@@ -31,7 +31,27 @@ const manifest = (extra = {}) => ({
   kept: { "skills/mine/SKILL.md": InstallManifest.hash("shipped") },
   ...extra,
 })
-const hooked = () => InstallSettings.merge(null).text
+const hooked = () =>
+  `${JSON.stringify(
+    {
+      hooks: {
+        PreToolUse: [
+          {
+            matcher: "Bash",
+            hooks: [
+              {
+                type: "command",
+                command: `node "$CLAUDE_PROJECT_DIR/${InstallSettings.SCRIPT}"`,
+                timeout: 30,
+              },
+            ],
+          },
+        ],
+      },
+    },
+    null,
+    2,
+  )}\n`
 
 beforeEach(() => {
   claude = join(mkdtempSync(join(tmpdir(), "install-uninstall-")), ".claude")
@@ -89,13 +109,36 @@ describe("InstallUninstall.settings", () => {
     expect(kept.action).toBe("write")
     expect(JSON.parse(kept.text)).toEqual({ model: "x" })
   })
-  it("reports a broken file and a hook in settings.local.json", () => {
-    put("settings.json", "{ broken")
+  it("reports a broken file that names the hook and a hook in settings.local.json", () => {
+    put("settings.json", `{ "broken": "${InstallSettings.SCRIPT}"`)
     put("settings.local.json", hooked())
     const plan = InstallUninstall.settings(claude, manifest())
     expect(plan.action).toBe("error")
     expect(plan.error).toMatch(/not valid JSON/)
     expect(plan.local).toBe(true)
+    put("settings.json", "{ broken")
+    expect(InstallUninstall.settings(claude, manifest()).action).toBe("none")
+  })
+  it("leaves settings alone for a manifest that never registered the hook", () => {
+    put("settings.json", hooked())
+    put("settings.local.json", hooked())
+    expect(InstallUninstall.settings(claude, manifest({ hook: false }))).toMatchObject({
+      action: "none",
+      local: false,
+    })
+  })
+  it("refuses a symlinked settings.json that names the hook", () => {
+    const outside = mkdtempSync(join(tmpdir(), "install-uninstall-out-"))
+    try {
+      writeFileSync(join(outside, "settings.json"), hooked())
+      symlinkSync(join(outside, "settings.json"), join(claude, "settings.json"))
+      const plan = InstallUninstall.settings(claude, manifest())
+      expect(plan).toMatchObject({ action: "error", error: "it is a symlink" })
+      InstallUninstall.apply(claude, [], plan)
+      expect(readFileSync(join(outside, "settings.json"), "utf8")).toBe(hooked())
+    } finally {
+      rmSync(outside, { recursive: true, force: true })
+    }
   })
 })
 

@@ -122,7 +122,7 @@ names them (see [Stricter naming](#stricter-naming)).
 | `suppressionPrefix` | Rules that can never be suppressed, apart from those in `suppressible`: a prefix or a list of prefixes (`["house/", "extra/"]`); default `house/`. `[]` locks nothing; `""` locks every rule.                                                                        |
 | `suppressible`      | Rules under the prefixes that a listed `## Suppressions` entry may still suppress (full names, from any prefix); default `house/no-raw-html`. `[]` locks every rule under the prefixes.                                                                              |
 | `docs`              | Not used here: read by the `@ts-house-rules/docs` package. Passed through unvalidated.                                                                                                                                                                               |
-| `commitHygiene`     | Not used here: read by the plugin's commit hook (`{ blocked: string[] }`). Passed through unvalidated.                                                                                                                                                               |
+| `commitHygiene`     | Not used here: read by the commit hook, shelved since 0.6.1 (`{ blocked: string[] }`). Passed through unvalidated.                                                                                                                                                   |
 
 Patterns are root-relative segments where `*` matches inside one segment and
 `**` any number of segments (`packages/*/src`, `**/app`). Any other key is

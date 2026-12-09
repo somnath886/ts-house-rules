@@ -22,7 +22,6 @@ Builds and applies the plan. Paths are relative to `.claude/`, with `/` separato
 ```ts
 class InstallPlan {
   static ALWAYS: ["core", "security", "agents"]
-  static HOOK: { from: "scripts/commit-hygiene.mjs"; to: "hooks/commit-hygiene.mjs" }
   static BACKUP_DIR: "ts-house-rules-backup"
   static walk(dir: string): string[]
   static posix(file: string): string
@@ -64,7 +63,6 @@ paths (`declined` holds only the fresh ones). `Manifest` is from
 
 - `ALWAYS`: the rule files every install writes. `house-agents` among them can be skipped
   (`InstallSkip.OPTIONAL_RULES`).
-- `HOOK`: where the hook script is in the plugin folder and where it goes in `.claude/`.
 - `BACKUP_DIR`: the folder in `.claude/` that keeps the project's copy of every file an install
   overwrote. The installer never removes it and never records it in the manifest.
 - `walk(dir)`: every file under `dir`, recursively.
@@ -73,7 +71,9 @@ paths (`declined` holds only the fresh ones). `Manifest` is from
   - `file`: a relative path.
 - `sources(sourceDir, stacks)`: the files to install, keyed by their path in `.claude/`:
   `rules/house-<name>.md` for `ALWAYS` and each stack, every file under `skills/`,
-  `agents/<name>.md` for each of `agentNames`, and the hook script.
+  `agents/<name>.md` for each of `agentNames`. The shelved commit-hygiene script is not one of
+  them, so `build` plans a `remove` (or an `orphan`, when changed here) for the copy an older
+  install wrote.
   - `sourceDir`: the plugin folder (`plugins/ts-house-rules`).
   - `stacks`: from `InstallStacks`.
 - `agentNames(sourceDir)`: the agent definitions this copy ships: the kebab-case `.md` files
@@ -91,8 +91,7 @@ paths (`declined` holds only the fresh ones). `Manifest` is from
 - `options(options)`: `DEFAULTS` with `options` laid over them.
   - `options`: `{ allowed, removes, normalize, backupUpdates, declinable, restore }`, all
     optional. `declinable(path)` says whether a deleted file may stay deleted (the command line
-    passes every path except the mandatory rules and, while the hook is registered, the hook
-    script); `restore(path)` says a `--restore` names it, so it is written again. The kits plan
+    passes every path except the mandatory rules); `restore(path)` says a `--restore` names it, so it is written again. The kits plan
     passes `allowed` = the paths the kits can be copied to; `removes: false`, so a dropped kit's
     files are never deleted (project code imports them); `normalize` =
     `InstallKits.normalize`, so a file the project's formatter only reformatted counts as
@@ -156,8 +155,9 @@ without passing a symlink, checked when the plan is built and again when it is a
 
 ## Tests
 
-`install-plan.test.mjs`: the source list; the agent names (top-level kebab-case files only, none
-without the folder); a first install; update, keep, remove and orphan on a
+`install-plan.test.mjs`: the source list, without the shelved hook script; the agent names
+(top-level kebab-case files only, none without the folder); the hook script a 0.6.0 install
+wrote removed, and left as an orphan when changed here; a first install; update, keep, remove and orphan on a
 reinstall; a declined file kept until the shipped version changes; an overwrite; empty folders
 pruned; a symlinked `skills/` folder left untouched; a `../` removal refused; an overwrite backed
 up, nothing backed up on creates and updates, an earlier backup never overwritten (the same copy

@@ -101,5 +101,5 @@ class ReleasePackages {
 tarball names and targets; manifest and file problems on invented lists; each real package
 packed with no problem, no test, no config and no `node_modules`; every tracked skill, rule and
 kit file present in the installer tarball; and an install from the packed, extracted installer
-that writes exactly the files an install from the repository writes (rules, skills, hook,
-settings, manifest and both kits).
+that writes exactly the files an install from the repository writes (rules, skills, agents,
+manifest and both kits).

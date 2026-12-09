@@ -1,8 +1,8 @@
 {
   "name": "@ts-house-rules/installer",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
-  "description": "Installs the ts-house-rules rules, skills and commit-hygiene hook into a project's own .claude directory, asking before it replaces a file the project changed.",
+  "description": "Installs the ts-house-rules rules, skills and agents into a project's own .claude directory, asking before it replaces a file the project changed.",
   "license": "MIT",
   "type": "module",
   "bin": {

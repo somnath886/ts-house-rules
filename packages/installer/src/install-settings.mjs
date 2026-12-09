@@ -5,29 +5,33 @@ export class InstallSettings {
 
   static SCRIPT = ".claude/hooks/commit-hygiene.mjs"
 
+  static HOOK_FILE = "hooks/commit-hygiene.mjs"
+
   static COMMAND = 'node "$CLAUDE_PROJECT_DIR/.claude/hooks/commit-hygiene.mjs"'
 
-  static TIMEOUT = 30
+  static SHELVED =
+    "commit-hygiene hook removed: it is shelved since 0.6.1, after reviews found ways around it " +
+    "and an unsafe code path in it, so ts-house-rules no longer installs it"
+
+  static SHELVED_LEFT =
+    "the commit-hygiene hook is shelved since 0.6.1 and ts-house-rules no longer installs it; " +
+    "what is listed above still names it, so remove that by hand"
 
   static isObject(value) {
     return value !== null && typeof value === "object" && !Array.isArray(value)
   }
 
-  static entry() {
-    return {
-      matcher: "Bash",
-      hooks: [
-        { type: "command", command: InstallSettings.COMMAND, timeout: InstallSettings.TIMEOUT },
-      ],
-    }
-  }
-
   static isOurs(hook) {
     return (
       InstallSettings.isObject(hook) &&
+      hook.type === "command" &&
       typeof hook.command === "string" &&
-      hook.command.includes(InstallSettings.SCRIPT)
+      hook.command.trim() === InstallSettings.COMMAND
     )
+  }
+
+  static mentions(text) {
+    return typeof text === "string" && text.includes(InstallSettings.SCRIPT)
   }
 
   static parse(text) {
@@ -66,37 +70,29 @@ export class InstallSettings {
       .find((hook) => InstallSettings.isOurs(hook))
   }
 
-  static serialize(settings, text) {
-    const merged = `${JSON.stringify(settings, null, 2)}\n`
-    return { text: merged, changed: merged !== text }
+  static indent(text) {
+    const match = typeof text === "string" ? /^[{[][^\n]*\r?\n([ \t]+)\S/.exec(text) : null
+    return match === null ? 2 : match[1]
   }
 
-  static merge(text) {
-    const settings = InstallSettings.parse(text)
-    const ours = InstallSettings.ours(settings)
-    if (ours === undefined) {
-      settings.hooks.PreToolUse.push(InstallSettings.entry())
-    } else {
-      ours.type = "command"
-      ours.command = InstallSettings.COMMAND
-      if (typeof ours.timeout !== "number" || ours.timeout <= 0) {
-        ours.timeout = InstallSettings.TIMEOUT
-      }
-    }
-    return InstallSettings.serialize(settings, text)
+  static serialize(settings, text) {
+    const eol = typeof text === "string" && text.includes("\r\n") ? "\r\n" : "\n"
+    const json = JSON.stringify(settings, null, InstallSettings.indent(text))
+    const merged = `${json.split("\n").join(eol)}${eol}`
+    return { text: merged, changed: merged !== text }
   }
 
   static remove(text) {
     const settings = InstallSettings.parse(text)
     if (InstallSettings.ours(settings) === undefined) return { text, changed: false }
     const pre = settings.hooks.PreToolUse
+    const emptied = new Set()
     for (const group of InstallSettings.groups(settings)) {
+      const before = group.hooks.length
       group.hooks = group.hooks.filter((hook) => !InstallSettings.isOurs(hook))
+      if (before > 0 && group.hooks.length === 0) emptied.add(group)
     }
-    settings.hooks.PreToolUse = pre.filter(
-      (group) =>
-        !InstallSettings.isObject(group) || !Array.isArray(group.hooks) || group.hooks.length > 0,
-    )
+    settings.hooks.PreToolUse = pre.filter((group) => !emptied.has(group))
     if (settings.hooks.PreToolUse.length === 0) delete settings.hooks.PreToolUse
     if (Object.keys(settings.hooks).length === 0) delete settings.hooks
     return InstallSettings.serialize(settings, text)
@@ -119,28 +115,5 @@ export class InstallSettings {
     } catch {
       return false
     }
-  }
-
-  static decide({ flag, previous, registered, local }) {
-    if (flag === "off") return { want: "remove", record: false, note: null }
-    if (local && !registered) {
-      return {
-        want: "none",
-        record: true,
-        note: `registered in .claude/${InstallSettings.LOCAL_FILE}`,
-      }
-    }
-    if (flag === "on") return { want: "add", record: true, note: null }
-    if (registered) return { want: "add", record: true, note: null }
-    const installedBefore =
-      previous.hook === true || (previous.hook === null && previous.version !== null)
-    if (previous.hook === false || installedBefore) {
-      return {
-        want: "none",
-        record: false,
-        note: "not in settings.json (removed or turned off); run with --hook to add it back",
-      }
-    }
-    return { want: "add", record: true, note: null }
   }
 }

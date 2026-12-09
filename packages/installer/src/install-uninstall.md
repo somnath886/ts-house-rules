@@ -42,12 +42,14 @@ null; error: string | null; local: boolean }`. `Manifest` is from
   - `claudeDir`: the project's `.claude` folder.
   - `manifest`: the manifest being uninstalled.
 - `settings(claudeDir, manifest)`: what to do with `settings.json`: `write` it without the
-  installer's hook (`InstallSettings.remove`), `delete` it when the manifest says the installer
-  created it and nothing but the hook is in it, `none` when there is no file or no hook, or
-  `error` with the reason when the file cannot be parsed. `local` is whether
-  `settings.local.json` registers the hook; that file is never changed.
+  commit-hygiene hook an install up to 0.6.0 registered (`InstallSettings.remove`), `delete` it
+  when the manifest says the installer created it and nothing but the hook is in it, `none` when
+  there is no file or no hook, or `error` with the reason when a file that names the hook cannot
+  be parsed or is a symlink (never written through). A manifest with `hook: false` (0.6.1 on, or
+  an older `--no-hook`) never registered it, so the plan is `none` whatever the file holds.
+  `local` is whether `settings.local.json` names the hook; that file is never changed.
   - `claudeDir`: the project's `.claude` folder.
-  - `manifest`: for `settingsCreated`.
+  - `manifest`: for `hook` and `settingsCreated`.
 - `ignoreLinesLeft(root)`: whether the project's `.gitignore` still re-includes the manifest
   (`!/.claude/ts-house-rules.json`), the sign that `--apply-ignores` lines stay behind.
   - `root`: the project root.
@@ -73,5 +75,6 @@ a symlink, so a tampered manifest or a symlinked folder cannot point a removal o
 `install-uninstall.test.mjs`: unchanged files removed, changed and kept ones left, missing ones
 skipped; a symlinked folder blocked and its target untouched; the settings plan for no file, no
 hook, a file the installer made, one the project made, one with other settings, a broken one
-and a hook in `settings.local.json`; the leftover ignore lines; files deleted, folders pruned,
+that names the hook (and one that does not, left alone), a hook in `settings.local.json`, a
+manifest with `hook: false`, and a symlinked file refused with its target unchanged; the leftover ignore lines; files deleted, folders pruned,
 the manifest and an emptied `.claude/` removed.

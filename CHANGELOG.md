@@ -4,6 +4,45 @@ Every part of this repository shares one version: the installer and the plugin
 (`ts-house-rules`), `eslint-plugin-ts-house-rules` and `@ts-house-rules/docs`.
 Each entry lists the changes a project sees, changed defaults first.
 
+## 0.6.1
+
+The commit-hygiene hook is shelved: three reviews found commands that commit a blocked file
+without being refused, git failures and timeouts that let a commit through, and a way for a
+repository to make the hook run a program. Fixing it is postponed, so this release stops
+shipping it. The check packages change only their version.
+
+### Changed defaults and behaviour (read before updating)
+
+- **The installer no longer installs the hook.** A fresh install copies no
+  `.claude/hooks/commit-hygiene.mjs`, writes nothing to `.claude/settings.json` and records
+  `hook: false` in the manifest.
+- **Upgrading removes it.** Rerunning the installer over a 0.3–0.6 install deletes
+  `.claude/hooks/commit-hygiene.mjs` when it is unchanged since the install (with `.claude/hooks/`
+  when that leaves it empty), drops it from the manifest, and removes the hook entry from
+  `.claude/settings.json`: only a `PreToolUse` command hook whose command is exactly the one the
+  installer registered (`node "$CLAUDE_PROJECT_DIR/.claude/hooks/commit-hygiene.mjs"`), plus a
+  group, `PreToolUse` list or `hooks` object that this removal empties. Every other hook and
+  setting is kept, as are the file's indent and line endings. A `settings.json` the installer
+  created and that held only the hook is deleted. This runs once, on the upgrade: the manifest
+  then says `hook: false`, so a hook the project registers again later, or its own copy of the
+  script on a first install, is never touched. A hook script changed in the project is left in
+  place and reported (`left (yours, no longer shipped)`), as is one the project kept as its own.
+  A command that only mentions the script, a hook in `settings.local.json`, and a `settings.json`
+  that does not parse or is a symlink are named, never edited. The output says in one line that
+  the hook was removed and why. `uninstall` still removes the hook file and entry of an older
+  install, and leaves `settings.json` alone for a 0.6.1 one.
+- **`--hook` is refused** (exit 2) and **`--no-hook` is accepted and does nothing**, so scripts
+  that pass it keep working. `--restore commit-hygiene` is now an unknown name.
+- **The plugin no longer registers the hook**: `hooks/hooks.json` is gone, so plugin users stop
+  running it after they update the plugin.
+- **The hook script is no longer published** in the `ts-house-rules` package. It stays in the
+  repository (`plugins/ts-house-rules/scripts/`) with its doc and tests for later work.
+- **Rules and skills:** `house-core.md` section 7 keeps its commit rules (stage by name, review
+  the staged diff) but no longer says a hook enforces them. The `setup` skill no longer offers the
+  hook or writes `commitHygiene` into a new `house.config.mjs`, and says the hook is shelved;
+  `typed-env` no longer cites it. The house config's `commitHygiene.blocked` key is still
+  accepted, and is unused until the hook returns.
+
 ## 0.6.0
 
 Two additive options; no default changes and nothing a project must do. The installer, the

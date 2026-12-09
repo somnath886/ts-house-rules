@@ -25,7 +25,7 @@ Three promises hold from the first step to the last:
 the plugin). With no argument, detect the stacks and confirm them with the
 user.
 
-The rules, the skills and the commit-hygiene hook are copied into the
+The rules, the skills and the agents are copied into the
 project's `.claude/` by the installer,
 `npx github:somnath886/ts-house-rules#<tag> install`, which records what it
 wrote in `.claude/ts-house-rules.json`. Always pin it to a release tag
@@ -35,9 +35,9 @@ runs whatever the default branch holds that day. The rule files are `house-core.
 `house-security.md` (always), `house-agents.md` (always, skippable), and the stack layers `house-next.md`,
 `house-vite.md`, `house-shadcn.md`, `house-library.md`. Its options:
 
-- The hook is opt-out: ask whether the user wants it, and pass `--no-hook`
-  if not (a hook removed from `settings.json` later stays removed; `--hook`
-  adds it back).
+- The commit-hygiene hook is shelved: the installer does not install it,
+  and an install over an older one removes the hook script and its
+  `settings.json` entry. Do not register it by hand; `--hook` is refused.
 - `--skip <names>` leaves out the named skills (by folder name), agents
   (`haiku-lookup`, `sonnet-writer`, `opus-engineer`, `fable-engineer`),
   stack rule layers (`house-next`, `house-vite`, `house-shadcn`,
@@ -196,7 +196,6 @@ export default defineHouseConfig({
   presets: ["next", "shadcn"],
   roots: ["app", "components", "hooks", "lib"],
   docs: { roots: ["app", "components", "hooks", "lib"] },
-  commitHygiene: { blocked: ["mocks/**", "**/*.har"] },
 })
 ```
 
@@ -220,11 +219,9 @@ export default defineHouseConfig({
   root in Next, `@/` → `src` in Vite). An unknown key is an error.
 - `docs` configures `house-docs check` and `house-docs build`; leave it
   out when the docs check is not adopted (step 6).
-- `commitHygiene.blocked` lists the globs (relative to the repo root) the
-  commit-hygiene hook refuses to commit, replacing the default `mocks/**`
-  and `**/*.har`. Write it as an array of string literals: the hook reads
-  the file as text and never runs it. Ask the user which folders hold real
-  data samples and add them.
+- `commitHygiene.blocked` is still accepted but unused while the
+  commit-hygiene hook is shelved; leave it out of a new config and leave
+  an existing one alone.
 
 ## 6. Dry run, then decide rule by rule
 
@@ -327,12 +324,12 @@ Show each change and ask.
    them missing: `globalIgnores([".claude/**"])` in the flat config by
    hand; the `.prettierignore` and `.gitignore` lines with the installer's
    `--apply-ignores`, after showing the lines it printed (for example
-   `!/.claude/hooks/`, `!/.claude/settings.json`,
-   `!/.claude/ts-house-rules.json`, or replacing a `.claude/` rule with
-   `/.claude/*`). Without them, the project's naming rules fail on the
-   installed hook, a lint-staged `eslint --fix` aborts the commit, Prettier
-   rewrites installed files so the next install reports them as conflicts,
-   and the hook, `settings.json` and the manifest stay on one machine.
+   `!/.claude/agents/`, `!/.claude/ts-house-rules.json`, or replacing a
+   `.claude/` rule with `/.claude/*`). Without them, the project's naming
+   rules fail on the installed files, a lint-staged `eslint --fix` aborts
+   the commit, Prettier rewrites installed files so the next install
+   reports them as conflicts, and the agents and the manifest stay on one
+   machine.
    ESLint only warns about an ignored file passed by name, so if
    lint-staged runs it with `--max-warnings 0`, add `--no-warn-ignored`
    there too.
@@ -342,8 +339,8 @@ Show each change and ask.
    name is taken (the project's own `docs:check`), theirs stays and the
    house check gets another name or none. Add a check to the project's
    aggregate gate (`check`, CI, a git hook) only with the user's yes.
-4. `.gitignore`: make sure `.env*` (with `!.env.example`) and the
-   `commitHygiene.blocked` folders are ignored.
+4. `.gitignore`: make sure `.env*` (with `!.env.example`) and the folders
+   that hold real data samples (ask the user which) are ignored.
 
 ## 8. Prove nothing went red
 

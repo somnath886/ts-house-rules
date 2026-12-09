@@ -67,9 +67,12 @@ describe("InstallSkip", () => {
     expect(() => InstallSkip.checkSkip(["commit-hygiene"], available())).toThrow("--skip: unknown")
     expect(() => InstallSkip.checkSkip(["all"], available())).toThrow("--skip: unknown")
   })
-  it("checkRestore also accepts all, the hook script and the mandatory rules", () => {
-    const names = ["all", "commit-hygiene", "house-core", "a11y-audit", "house-next"]
+  it("checkRestore also accepts all and the mandatory rules, and no longer the shelved hook", () => {
+    const names = ["all", "house-core", "a11y-audit", "house-next"]
     expect(InstallSkip.checkRestore(names, available())).toEqual(names)
+    expect(() => InstallSkip.checkRestore(["commit-hygiene"], available())).toThrow(
+      "--restore: unknown skill, agent or rule layer: commit-hygiene",
+    )
     expect(() => InstallSkip.checkRestore(["nope"], available())).toThrow(
       "--restore: unknown skill, agent or rule layer: nope",
     )

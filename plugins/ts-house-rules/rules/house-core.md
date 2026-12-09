@@ -148,17 +148,12 @@ project has not installed, and never fetch one with `npx`.
 - Write git commands literally: `git add <path>` and `git commit`, never a
   program or a subcommand from a variable or a substitution (`$GIT add`,
   `git $SUB`, `… | xargs git`), and a literal repository path (`cd <path>`,
-  `git -C <path>`; `$PWD` and `"$(git rev-parse --show-toplevel)"` are
-  understood). The hook refuses what it cannot read.
+  `git -C <path>`), so a reader can tell what is staged and where.
 - Stage and commit in two commands unless every staged path is a named
-  file: the hook checks what a `git add … && git commit` names (a file by
-  its name, also one the same command makes with `touch`, a redirect,
-  `tee` or `git mv`) and asks for two calls when it cannot tell what the
-  add stages, for example a folder added after another program has run.
+  file, so the staged list can be reviewed before the commit.
 - Review `git diff --cached --name-only` before every commit: no secrets
   (`.env*`, keys, credentials), no real-data samples (`mocks/`, `.har`,
-  exports). The `ts-house-rules` commit-hygiene hook refuses both; its data
-  globs are `commitHygiene.blocked` in `house.config.mjs`.
+  exports). No hook checks this: the review is the check.
 - Run the gates before committing, as the project's `package.json` scripts
   name them: typecheck, lint, tests, and the repo check and docs check
   where the project has them.

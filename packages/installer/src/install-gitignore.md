@@ -2,7 +2,7 @@
 
 Layer: `@ts-house-rules/installer` `src/` (Node only). Finds the installed files that git
 ignores. A project may ignore `/.claude/*` and re-include only `rules/` and `skills/`; then the
-hook, `settings.json` and the manifest would stay on one machine, and teammates and CI would
+agents and the manifest would stay on one machine, and teammates and CI would
 never get them. The installer reports them, and edits `.gitignore` only with `--apply-ignores`.
 
 ## `InstallGitignore`
@@ -52,7 +52,7 @@ the file, line and pattern of the rule that ignores it.
   must be replaced, not negated.
   - `pattern`: a matched pattern.
 - `negation(path)`: the `.gitignore` line that re-includes the path's top folder or file under
-  `.claude/`: `!/.claude/hooks/`, `!/.claude/settings.json`.
+  `.claude/`: `!/.claude/agents/`, `!/.claude/ts-house-rules.json`.
   - `path`: an ignored path.
 - `advice(ignored)`: the lines to print: for each whole-folder rule, `first replace the rule
 <file>:<line>: <pattern> with /.claude/*`, then `then add to .gitignore:` and the unique

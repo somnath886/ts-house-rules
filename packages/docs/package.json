@@ -1,6 +1,6 @@
 {
   "name": "@ts-house-rules/docs",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Sibling .md docs for every TypeScript or JavaScript source: a check (the house format or per-export headings, with a ratcheting baseline) and a static docs site built from the same docs, for an app or a monorepo of packages.",
   "license": "MIT",
   "type": "module",

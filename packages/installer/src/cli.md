@@ -1,8 +1,8 @@
 # cli.mjs
 
 Layer: `@ts-house-rules/installer` `src/` (Node only; `bin/ts-house-rules.mjs` runs it, and so
-does running this file directly, `isMain`). Installs the rules, skills and commit-hygiene hook
-into a project's own `.claude/` folder, so they live in the repository and load for everyone who
+does running this file directly, `isMain`). Installs the rules, skills and agents into a
+project's own `.claude/` folder, so they live in the repository and load for everyone who
 clones it, and uninstalls them again. It refuses a folder that is not a project root
 (`projectProblem`) and a Node older than `InstallNode.MIN`.
 
@@ -29,17 +29,43 @@ node ../ts-house-rules/packages/installer/bin/ts-house-rules.mjs install --dir .
 - A shipped file the project **deleted** after an install is taken as declined: the install does
   not write it again, records it in the manifest's `declined`, and reports it once (`declined
 (deleted here)` per file, then a line naming what was left out). Later installs say nothing; a
-  dry run lists the names as `declined: …`. The mandatory rules are always written again, and so
-  is the hook script while the hook is registered.
+  dry run lists the names as `declined: …`. The mandatory rules are always written again.
 - `--restore <names>` brings names back: it takes them off the skip list and writes their
-  declined files again. `--restore all` does it for everything; `commit-hygiene` names the hook
-  script.
+  declined files again. `--restore all` does it for everything.
+
+## The shelved commit-hygiene hook
+
+Up to 0.6.0 the installer copied `.claude/hooks/commit-hygiene.mjs` and registered it in
+`settings.json`. The hook is shelved, so an install now copies and registers nothing, and over an
+older install it takes the hook out:
+
+- the script goes the way of any file no longer shipped (`InstallPlan.build`): deleted when its
+  hash matches the manifest (`remove`, with `.claude/hooks/` when that leaves it empty), left and
+  reported when the project changed it (`left (yours, no longer shipped)`); either way the
+  manifest forgets it, also from `kept` and `declined`. A script the manifest does not list as
+  installed (kept as the project's own, or never recorded) is left and reported as
+  `left (yours)`;
+- `settingsPlan` removes the installer's own entry (exactly the command it registered,
+  `InstallSettings.remove`) and keeps every other hook and setting, with the file's indent and
+  line endings; a `settings.json` the installer created that held only the hook is deleted. The
+  settings file is written before any file of the plan is touched, so a write that fails changes
+  nothing;
+- this happens only while upgrading (`migrating`: a manifest with a version whose `hook` is not
+  `false`). After the upgrade the manifest says `hook: false`, so a hook the project registers
+  again, or its own copy of the script, is never touched, and a first install touches neither;
+- a command that only mentions the script, `settings.local.json`, a symlinked `settings.json`
+  and an unparsable one that names the script are reported (`by hand`, `refused (symlink)`,
+  `not changed`), never edited;
+- when the script or the entry was removed, one line says the hook was removed and why
+  (`InstallSettings.SHELVED`); when something was only reported, `InstallSettings.SHELVED_LEFT`
+  says to remove it by hand. A dry run prints the same lines;
+- the manifest records `hook: false`; `--no-hook` is accepted and ignored, `--hook` is refused.
 
 ## Uninstall
 
 `ts-house-rules uninstall` deletes every file the manifest lists whose hash still matches,
 leaves and reports the ones the project changed (`left (changed here)`) and the project's own
-files at shipped paths (`left (yours)`), removes the hook from `settings.json`, deletes
+files at shipped paths (`left (yours)`), removes an older install's hook from `settings.json`, deletes
 `settings.json` only when the manifest says the installer created it and nothing else is in it,
 deletes the manifest, and removes `.claude/` when it ends up empty. It restores nothing from
 `.claude/ts-house-rules-backup/` and says that the folder is there. Kit files stay: the
@@ -68,6 +94,8 @@ class InstallCli {
   static USAGE: string
   static COMMANDS: string[]
   static UNINSTALL_FLAGS: string[]
+  static RETIRED: ["--no-hook"]
+  static HOOK_SHELVED: string
   static SOURCE: string
   static KITS_SOURCE: string
   static VALUES: Map<string, string>
@@ -78,19 +106,16 @@ class InstallCli {
   static version(source: string): string
   static diff(claudeDir: string, entry: Entry, log: (line: string) => void): void
   static chooseStacks(options: Options, manifest: Manifest, root: string, io: Io): Promise<Stack[]>
-  static settingsPlan(
-    claudeDir: string,
-    options: Options,
-    previous: Manifest,
-  ): {
-    file: string
-    text: string | null
-    changed: boolean
-    error: string | null
-    want: "add" | "remove" | "none"
-    record: boolean | null
-    note: string | null
-  }
+  static migrating(previous: Manifest): boolean
+  static settingsPlan(claudeDir: string, previous: Manifest): SettingsPlan
+  static hookLeft(claudeDir: string, entries: Entry[], previous: Manifest): boolean
+  static hookNotice(entries: Entry[], settings: SettingsPlan, strayHook: boolean): string | null
+  static reportHook(
+    entries: Entry[],
+    settings: SettingsPlan,
+    log: (line: string) => void,
+    strayHook: boolean,
+  ): void
   static display(entry: Entry): string
   static kitPlan(root: string, options: Options, previous: Manifest, sourceDir: string): KitPlan
   static reportKits(plan: KitPlan, log: (line: string) => void): void
@@ -110,9 +135,10 @@ class InstallCli {
   static isQuiet(entry: Entry): boolean
   static report(
     entries: Entry[],
-    settings: { changed: boolean; error: string | null },
+    settings: SettingsPlan,
     log: (line: string) => void,
     skip?: string[],
+    strayHook?: boolean,
   ): void
   static gitignored(root: string, entries: Entry[]): Ignored[]
   static reportIgnored(ignored: Ignored[], log: (line: string) => void): void
@@ -135,9 +161,14 @@ class InstallCli {
 }
 ```
 
-`Options` is `{ command, overwrite, keep, dryRun, hookOn, hookOff, applyIgnores, help, stacks,
-dir, source, with, kitsDir, kitsSource, skip, restore }`, where `command` is `"install"` or
-`"uninstall"`. `ToolFindings` is `{ eslint: string | null; prettier: string | null }`, from
+`Options` is `{ command, overwrite, keep, dryRun, applyIgnores, help, stacks, dir, source, with,
+kitsDir, kitsSource, skip, restore }`, where `command` is `"install"` or `"uninstall"`.
+`SettingsPlan` is `{ file, text, changed, remove, local, linked, leftover, error }`: the
+`settings.json` path, its text with the hook's entry taken out, whether that differs, whether to
+delete the file instead, whether `settings.local.json` names the hook, whether `settings.json` is
+a symlink that names it (left alone), whether the text still names the script after the removal,
+and why the file cannot be changed (`null` when it can, or when an unparsable file does not name
+the hook). `ToolFindings` is `{ eslint: string | null; prettier: string | null }`, from
 `InstallToolIgnores.findings`. `KitPlan` is `{ kits, kitsDir, layout, entries, manifest, options,
 ignored, missing }`, from `kitPlan`. `Done` is from [install-plan.md](install-plan.md). `Io` is
 `{ cwd, log, error, ask }`, where `ask` is `null` without a terminal. `Entry` and `Action` are
@@ -151,20 +182,22 @@ from [install-plan.md](install-plan.md), `Manifest` from
 - `USAGE`: the usage lines, one per command, printed for `--help` and on bad arguments.
 - `COMMANDS`: `install` (the default) and `uninstall`.
 - `UNINSTALL_FLAGS`: the only flags `uninstall` accepts.
+- `RETIRED`: install flags that are still accepted and do nothing (`--no-hook`).
+- `HOOK_SHELVED`: the error `--hook` gets: the hook is shelved and no longer installed.
 - `SOURCE`: the plugin folder in this repository, `plugins/ts-house-rules`.
 - `KITS_SOURCE`: the kits folder in this repository, `packages/kits/src`.
 - `VALUES`: the flags that take a value (`--stacks`, `--dir`, `--source`, `--with`,
   `--kits-dir`, `--kits-source`, `--skip`, `--restore`), each with its option key.
-- `SWITCHES`: `--overwrite`, `--keep`, `--dry-run`, `--hook`, `--no-hook`, `--apply-ignores`,
-  `--help` and `-h`, each with its option key.
+- `SWITCHES`: `--overwrite`, `--keep`, `--dry-run`, `--apply-ignores`, `--help` and `-h`, each
+  with its option key.
 - `LABELS`: the word printed before each path in the report (`refused (symlink)` for a blocked
   entry, `declined (deleted here)` for a declined one).
 - `SKIPPED_LABEL`: the label of a file the project changed whose name is now skipped.
 - `parse(argv)`: the options; a leading `install` is optional, and `uninstall` selects the
   other command.
   - `argv`: the arguments after the script.
-  - Throws `USAGE` on an unknown flag, a flag without its value, `--overwrite` with `--keep`,
-    `--hook` with `--no-hook`, or a flag `uninstall` does not accept.
+  - Throws `USAGE` on an unknown flag, a flag without its value, `--overwrite` with `--keep`, or
+    a flag `uninstall` does not accept; throws `HOOK_SHELVED` on `--hook`.
 - `version(source)`: the plugin version from `.claude-plugin/plugin.json`.
   - `source`: the plugin folder.
 - `diff(claudeDir, entry, log)`: shows `git diff --no-index` between the project's file and the
@@ -178,12 +211,36 @@ from [install-plan.md](install-plan.md), `Manifest` from
   - `manifest`: the previous install's manifest.
   - `root`: the project root.
   - `io`: its `ask` confirms the detected stacks.
-- `settingsPlan(claudeDir, options, previous)`: the new `settings.json` after
-  `InstallSettings.decide` (hook added, removed or left out), what to record as the manifest's
-  `hook`, and a note when it is left out; or the reason the file cannot be changed.
-  - `claudeDir`: the project's `.claude` folder.
-  - `options`: from `parse`, for `--hook` and `--no-hook`.
+- `migrating(previous)`: whether this install upgrades one that registered the hook: the manifest
+  has a version and its `hook` is not `false`.
   - `previous`: the previous install's manifest.
+- `settingsPlan(claudeDir, previous)`: the `SettingsPlan` that takes an older install's hook out
+  of `settings.json` (`InstallSettings.remove`); `remove` is set when the manifest says the
+  installer created the file and nothing else is left in it. Plans nothing unless `migrating`,
+  and never writes through a symlinked `settings.json`.
+  - `claudeDir`: the project's `.claude` folder.
+  - `previous`: the previous install's manifest.
+- `hookLeft(claudeDir, entries, previous)`: while `migrating`, whether
+  `.claude/hooks/commit-hygiene.mjs` exists, has no plan entry (the manifest does not list it as
+  installed) and is reachable without a symlink; such a script is reported and left.
+  - `claudeDir`: the project's `.claude` folder.
+  - `entries`: from `InstallPlan.build`.
+  - `previous`: the previous install's manifest.
+- `hookNotice(entries, settings, strayHook)`: `InstallSettings.SHELVED` when the plan removes
+  the script or changes `settings.json`; else `InstallSettings.SHELVED_LEFT` when something that
+  names the hook is left (a changed or symlinked script, a stray one, `settings.local.json`, a
+  leftover, symlinked or unparsable `settings.json`); else `null`.
+  - `entries`: from `InstallPlan.build`.
+  - `settings`: from `settingsPlan`.
+  - `strayHook`: from `hookLeft`.
+- `reportHook(entries, settings, log, strayHook)`: the hook lines of the report: `left (yours)`
+  for a stray script; `remove` or `hook removed` for `settings.json`; `by hand` for a leftover
+  mention; `refused (symlink)`; `not changed` for an unparsable file that names the hook;
+  `by hand` for `settings.local.json`; then `hookNotice`.
+  - `entries`: from `InstallPlan.build`.
+  - `settings`: from `settingsPlan`.
+  - `log`: prints one line.
+  - `strayHook`: from `hookLeft`.
 - `display(entry)`: how a plan entry is printed: its own `display` (a kit file's path from the
   project root) or `.claude/<path>`.
   - `entry`: a plan entry.
@@ -226,15 +283,15 @@ from [install-plan.md](install-plan.md), `Manifest` from
 - `isQuiet(entry)`: whether an entry is not printed: an unchanged file, or a declined one that
   was already reported.
   - `entry`: a plan entry.
-- `report(entries, settings, log, skip)`: one line per entry that is not quiet, one for the
-  settings (`hook` or `hook removed`), and `hook left out` with the reason when it is.
+- `report(entries, settings, log, skip, strayHook)`: one line per entry that is not quiet, then
+  `reportHook`.
   - `entries`: from `InstallPlan.build`.
   - `settings`: from `settingsPlan`.
   - `log`: prints one line.
   - `skip`: the skip list, for `label`.
+  - `strayHook`: from `hookLeft`.
 - `gitignored(root, entries)`: the files the install leaves in `.claude/` (every entry except
-  `remove`, `orphan`, `blocked` and `declined`, plus `settings.json` and the manifest) that git
-  ignores, from
+  `remove`, `orphan`, `blocked` and `declined`, plus the manifest) that git ignores, from
   `InstallGitignore.check`; empty outside a git repository.
   - `root`: the project root.
   - `entries`: from `InstallPlan.build`.
@@ -272,7 +329,8 @@ from [install-plan.md](install-plan.md), `Manifest` from
   - `io`: the working folder and the printers.
   - Throws on a missing folder, a folder with no manifest, or a broken manifest.
 - `install(options, io)`: the whole install: stacks, the skip list, plan, report, the conflict
-  choices, then the writes, the settings merge, the manifest and the ignores. Without a terminal and without `--overwrite`
+  choices, then the writes, the old hook's removal from `settings.json`, the manifest and the
+  ignores. Without a terminal and without `--overwrite`
   or `--keep`, any conflict stops it before anything is written.
   - `options`: from `parse`.
   - `io`: the working folder, the printers and `ask`.
@@ -284,8 +342,9 @@ from [install-plan.md](install-plan.md), `Manifest` from
     and never edits those files either.
   - After an install that overwrote files, says they were copied to
     `.claude/ts-house-rules-backup/`.
-  - Records in the manifest whether it created `settings.json` (`settingsCreated`), the skip
-    list and the declined files.
+  - Records in the manifest `hook: false`, whether an earlier install created the
+    `settings.json` that is still there (`settingsCreated`), the skip list and the declined
+    files.
   - Ends a real install with the `ignoreWarning` line when there is one.
 - `terminal()`: a readline `ask` when standard input is a terminal, else `null`.
   `node:readline/promises` is imported here, on use, so the Node check in `run` is reached on a
@@ -297,8 +356,8 @@ from [install-plan.md](install-plan.md), `Manifest` from
   - `io`: `cwd` defaults to `process.cwd()`, `log` and `error` to the console, `ask` to
     `terminal()`, and `node` to `process.versions.node`.
 - `projectProblem(root)`: why `root` is not a folder to install into, or `null`. Refused: the
-  home folder (its `.claude` holds the user's own settings, and a hook registered there would
-  point at a script other projects lack), the filesystem root, and a folder with neither a
+  home folder (its `.claude` holds the user's own settings, rules and skills for every project),
+  the filesystem root, and a folder with neither a
   `package.json` nor a `.git` (for example a project's `src/`). `install` checks it first, so
   even a dry run writes nothing.
   - `root`: the resolved target folder, which exists.
@@ -311,9 +370,9 @@ from [install-plan.md](install-plan.md), `Manifest` from
 ## Tests
 
 `cli.test.mjs`: parsing and rejection; the usage; a first install of the detected stacks with
-the hook and the manifest; agents installed, skipped by name with `house-agents`, and restored; stacks asked, remembered and changed; a dry run; conflicts refused
+the manifest; agents installed, skipped by name with `house-agents`, and restored; stacks asked, remembered and changed; a dry run; conflicts refused
 without a terminal, kept, kept silently, then overwritten after a new version; quit; a broken
-`settings.json`; a missing folder, an unknown stack and a broken manifest; a dry run from the
+`settings.json` left alone without a word; a missing folder, an unknown stack and a broken manifest; a dry run from the
 real plugin folder; the bin run through a symlink; a tampered manifest naming files outside
 `.claude/` deletes nothing; kits copied, updated, conflicted with a backup, never deleted, with
 the axios transport only for axios projects, `--kits-dir` in a workspace, a tampered kit entry
@@ -325,13 +384,23 @@ Prettier line, replacing a whole-folder rule, changing nothing on a rerun or whe
 stops the install, and never touching the ESLint config; `--skip` leaving out a skill and a rule
 layer, remembered, shown in dry runs, removing an installed skill and leaving a changed file;
 `--restore` by name and `all`; the mandatory rules and unknown names refused; a deleted file
-declined, reported once, shown in dry runs and restored, with the mandatory rules and a
-registered hook's script written again; `uninstall` removing what was installed with the
-settings file it made, leaving changed and own files, other settings, kit files and the backup
-folder, refusing other flags, a symlinked folder and a tampered manifest; an older Node stopped
-with a message, from `run` and from the bin; `--overwrite`
-keeping a backup copy and saying where; the hook registered and recorded on a first install,
-removed by `--no-hook` with other settings kept, left out after that and after a hand removal
-until `--hook`, a changed timeout kept, and not added when `settings.local.json` has it; the
-home folder, the filesystem root and a folder that is not a project refused with nothing
+declined, reported once, shown in dry runs and restored, with the mandatory rules written again;
+`uninstall` removing what was installed, leaving changed and own files, other settings, kit
+files and the backup folder, refusing other flags, a symlinked folder and a tampered manifest;
+an older Node stopped with a message, from `run` and from the bin; `--overwrite` keeping a backup
+copy and saying where; the home folder, the filesystem root and a folder that is not a project refused with nothing
 written; `isMain`, and `src/cli.mjs` run directly.
+
+`cli.hook-shelved.test.mjs`: a fresh install with no hook script, no `settings.json` and
+`hook: false`; `--hook` refused and `--no-hook` a no-op; an upgrade from a 0.6.0 install (dry
+run, then for real) removing the script, its `.claude/hooks/` folder, the hook's entry and the
+manifest entry while every other hook and setting stays, and saying why once, then nothing on a
+rerun; a `settings.json` the installer created deleted, one the project made emptied; a script
+changed here left and reported once; a hook the project registers again after the upgrade, and
+its own hook on a first install, left alone and unmentioned; compound commands, an already
+empty group and other events kept, with the leftover mention reported; a symlinked
+`settings.json` refused and its target unchanged; a `settings.json` that cannot be written
+leaving every file as it was; a script kept as the project's own left; a declined script
+forgotten; `settings.local.json` and an unparsable `settings.json` that name the hook reported
+and untouched; `uninstall` of a 0.6.0 install removing the script, the entry and a
+`settings.json` only the hook was in.

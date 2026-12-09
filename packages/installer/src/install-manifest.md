@@ -6,10 +6,10 @@ can tell a file the project changed from one it never touched.
 
 ```json
 {
-  "version": "0.6.0",
+  "version": "0.6.1",
   "stacks": ["next", "shadcn"],
-  "hook": true,
-  "settingsCreated": true,
+  "hook": false,
+  "settingsCreated": false,
   "skip": ["a11y-audit", "house-shadcn"],
   "declined": ["skills/typed-env/SKILL.md"],
   "files": { "rules/house-core.md": "<sha256 of what was written>" },
@@ -42,17 +42,19 @@ class InstallManifest {
 settingsCreated: boolean; skip: string[]; declined: string[]; kits: string[] | null; kitsDir:
 string | null; files: Record<string, string>; kept: Record<string, string>; kitFiles:
 Record<string, string>; kitKept: Record<string, string>; ignored: string[] }`.
-`hook` is whether the commit-hygiene hook is on (`null` before 0.3.7 or when it could not be
-decided). `settingsCreated` is whether an install created `.claude/settings.json` (so an
-uninstall may delete it once only the hook is left in it); manifests written before this field
-read as `false`. `skip` is the names `--skip` left out; `declined` is the shipped paths the
+`hook` is whether the commit-hygiene hook is on: `false` from 0.6.1 on, which shelves the hook
+(`null` before 0.3.7 or when it could not be decided). `settingsCreated` is whether an install
+up to 0.6.0 created `.claude/settings.json` (so an install or uninstall may delete it once only
+the hook is left in it); manifests written before this field read as `false`, and no install
+sets it any more. `skip` is the names `--skip` left out; `declined` is the shipped paths the
 project deleted after an install, which later installs do not write again. `kits` and `kitsDir` are the opted-in kits and the folder they went to; `kitFiles` and
 `kitKept` are like `files` and `kept` for the kit files, keyed by their path from the project
 root. `ignored` is never written.
 
 - `FILE`: the file name inside `.claude/`.
-- `SHIPPED`: the path shapes an install writes: `rules/house-<name>.md`, `skills/<name>/...`,
-  `agents/<name>.md` and `hooks/commit-hygiene.mjs`.
+- `SHIPPED`: the path shapes an install writes: `rules/house-<name>.md`, `skills/<name>/...` and
+  `agents/<name>.md`, plus `hooks/commit-hygiene.mjs`, which installs up to 0.6.0 wrote: it
+  stays accepted so a later install or an uninstall can remove that file.
 - `NAME`: the shape of a skill, agent or rule-layer name in `skip`.
 - `isRelativePath(path)`: whether `path` is a non-empty `/`-separated relative path with no
   empty, `.` or `..` segment and no backslash. Kit file keys must pass it; the CLI then keeps only

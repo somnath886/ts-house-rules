@@ -1,7 +1,13 @@
 # commit-hygiene.mjs
 
+**Status: shelved in 0.6.1, not installed.** Reviews found bypasses and a
+program-execution path in this hook. The plugin no longer registers it, the
+installer no longer copies it (and removes it from older installs), and the
+published package no longer contains it. It stays here, with its tests, for
+the fix round; everything below describes the script as it is.
+
 Layer: `plugins/ts-house-rules/scripts` (node, no dependencies). The
-PreToolUse hook the plugin registers for the Bash tool. It refuses blanket
+PreToolUse hook the plugin registered for the Bash tool up to 0.6.0. It refuses blanket
 staging, a commit whose files look like secrets or real-data samples, and a
 command whose staging it cannot read, and lets every other command through.
 It reads the command's text; it never runs the command.

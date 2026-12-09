@@ -14,8 +14,6 @@ import { InstallManifest } from "./install-manifest.mjs"
 export class InstallPlan {
   static ALWAYS = ["core", "security", "agents"]
 
-  static HOOK = { from: "scripts/commit-hygiene.mjs", to: "hooks/commit-hygiene.mjs" }
-
   static BACKUP_DIR = "ts-house-rules-backup"
 
   static walk(dir) {
@@ -47,7 +45,6 @@ export class InstallPlan {
       const file = `agents/${name}.md`
       sources.set(file, readFileSync(join(sourceDir, file), "utf8"))
     }
-    sources.set(InstallPlan.HOOK.to, readFileSync(join(sourceDir, InstallPlan.HOOK.from), "utf8"))
     return sources
   }
 

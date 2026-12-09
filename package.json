@@ -1,7 +1,7 @@
 {
   "name": "ts-house-rules",
-  "version": "0.6.0",
-  "description": "House rules for TypeScript + React projects: an installer that copies rules, skills and a commit-hygiene hook for Claude Code into a project's own .claude folder.",
+  "version": "0.6.1",
+  "description": "House rules for TypeScript + React projects: an installer that copies rules, skills and agents for Claude Code into a project's own .claude folder.",
   "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@10.34.5",
@@ -17,7 +17,6 @@
     "plugins/ts-house-rules/rules",
     "plugins/ts-house-rules/agents",
     "plugins/ts-house-rules/skills",
-    "plugins/ts-house-rules/scripts/commit-hygiene.mjs",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"

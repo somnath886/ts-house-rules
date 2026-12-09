@@ -2,7 +2,7 @@
 
 Layer: `@ts-house-rules/installer` `src/` (Node only). Says which ignores of `.claude/` the
 project's ESLint and Prettier lack. Without them, `eslint .` and a lint-staged `eslint --fix`
-report the installed hook (a project's naming rules reject the `.claude` folder name and abort
+report the installed files (a project's naming rules reject the `.claude` folder name and abort
 the commit), and Prettier rewrites installed files in the project's style, so the next install
 sees them as changed and reports conflicts. It reads config files as text and never runs them.
 With `--apply-ignores` it adds the Prettier line itself; an ESLint config is never edited.

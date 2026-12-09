@@ -28,13 +28,18 @@ export class InstallCli {
 
   static USAGE =
     "usage: ts-house-rules [install] [--stacks <list>] [--skip <names>] [--restore <names>] " +
-    "[--overwrite | --keep] [--hook | --no-hook] [--apply-ignores] [--dry-run] " +
+    "[--overwrite | --keep] [--apply-ignores] [--dry-run] " +
     "[--with <kits>] [--kits-dir <dir>] [--dir <project>] [--source <plugin dir>]\n" +
     "       ts-house-rules uninstall [--dry-run] [--dir <project>]"
 
   static COMMANDS = ["install", "uninstall"]
 
   static UNINSTALL_FLAGS = ["--dry-run", "--dir", "--help", "-h"]
+
+  static RETIRED = ["--no-hook"]
+
+  static HOOK_SHELVED =
+    "--hook: the commit-hygiene hook is shelved since 0.6.1 and ts-house-rules no longer installs it"
 
   static SOURCE = resolve(
     dirname(fileURLToPath(import.meta.url)),
@@ -58,8 +63,6 @@ export class InstallCli {
     ["--overwrite", "overwrite"],
     ["--keep", "keep"],
     ["--dry-run", "dryRun"],
-    ["--hook", "hookOn"],
-    ["--no-hook", "hookOff"],
     ["--apply-ignores", "applyIgnores"],
     ["--help", "help"],
     ["-h", "help"],
@@ -85,8 +88,6 @@ export class InstallCli {
       overwrite: false,
       keep: false,
       dryRun: false,
-      hookOn: false,
-      hookOff: false,
       applyIgnores: false,
       help: false,
       stacks: null,
@@ -104,6 +105,8 @@ export class InstallCli {
       if (options.command === "uninstall" && !InstallCli.UNINSTALL_FLAGS.includes(flag)) {
         throw new Error(InstallCli.USAGE)
       }
+      if (flag === "--hook") throw new Error(InstallCli.HOOK_SHELVED)
+      if (InstallCli.RETIRED.includes(flag)) continue
       if (InstallCli.SWITCHES.has(flag)) {
         options[InstallCli.SWITCHES.get(flag)] = true
         continue
@@ -116,7 +119,6 @@ export class InstallCli {
       i += 1
     }
     if (options.overwrite && options.keep) throw new Error(InstallCli.USAGE)
-    if (options.hookOn && options.hookOff) throw new Error(InstallCli.USAGE)
     return options
   }
 
@@ -149,26 +151,103 @@ export class InstallCli {
     return InstallPrompt.stacks(detected, { ask: io.ask, parse: InstallStacks.parse })
   }
 
-  static settingsPlan(claudeDir, options, previous) {
+  static migrating(previous) {
+    return previous.version !== null && previous.hook !== false
+  }
+
+  static settingsPlan(claudeDir, previous) {
     const file = join(claudeDir, InstallSettings.FILE)
     const read = (path) => (existsSync(path) ? readFileSync(path, "utf8") : null)
-    const text = read(file)
-    const decision = InstallSettings.decide({
-      flag: options.hookOff ? "off" : options.hookOn ? "on" : null,
-      previous,
-      registered: InstallSettings.registered(text),
-      local: InstallSettings.registered(read(join(claudeDir, InstallSettings.LOCAL_FILE))),
-    })
-    const base = { file, want: decision.want, record: decision.record, note: decision.note }
-    try {
-      if (decision.want === "add") return { ...base, ...InstallSettings.merge(text), error: null }
-      if (decision.want === "remove") {
-        return { ...base, ...InstallSettings.remove(text), error: null }
-      }
-      return { ...base, text, changed: false, error: null }
-    } catch (error) {
-      return { ...base, text: null, changed: false, error: error.message, record: null }
+    const base = {
+      file,
+      text: null,
+      changed: false,
+      remove: false,
+      local: false,
+      linked: false,
+      leftover: false,
+      error: null,
     }
+    if (!InstallCli.migrating(previous)) return base
+    const local = InstallSettings.mentions(read(join(claudeDir, InstallSettings.LOCAL_FILE)))
+    const text = read(file)
+    if (!InstallPlan.linkFree(claudeDir, InstallSettings.FILE)) {
+      return { ...base, local, linked: InstallSettings.mentions(text) }
+    }
+    try {
+      const result = InstallSettings.remove(text)
+      const remove =
+        result.changed && previous.settingsCreated && InstallSettings.isEmpty(result.text)
+      const leftover = !remove && InstallSettings.mentions(result.text)
+      return { ...base, ...result, remove, local, leftover }
+    } catch (error) {
+      return { ...base, text, local, error: InstallSettings.mentions(text) ? error.message : null }
+    }
+  }
+
+  static hookLeft(claudeDir, entries, previous) {
+    const path = InstallSettings.HOOK_FILE
+    if (!InstallCli.migrating(previous)) return false
+    if (entries.some((entry) => entry.path === path)) return false
+    return InstallPlan.linkFree(claudeDir, path) && existsSync(join(claudeDir, path))
+  }
+
+  static hookNotice(entries, settings, strayHook) {
+    const hookEntry = (actions) =>
+      entries.some(
+        (entry) => entry.path === InstallSettings.HOOK_FILE && actions.includes(entry.action),
+      )
+    if (hookEntry(["remove"]) || settings.changed) return InstallSettings.SHELVED
+    const left =
+      hookEntry(["orphan", "blocked"]) ||
+      strayHook ||
+      settings.local ||
+      settings.linked ||
+      settings.leftover ||
+      settings.error !== null
+    return left ? InstallSettings.SHELVED_LEFT : null
+  }
+
+  static reportHook(entries, settings, log, strayHook) {
+    const line = (label, text) => log(`  ${label.padEnd(14)} ${text}`)
+    const settingsPath = `.claude/${InstallSettings.FILE}`
+    if (strayHook) {
+      line(
+        "left (yours)",
+        `.claude/${InstallSettings.HOOK_FILE} (not the copy the installer recorded; delete it ` +
+          "unless you run it yourself)",
+      )
+    }
+    if (settings.changed && settings.remove) {
+      line("remove", `${settingsPath} (the installer created it and only the hook was in it)`)
+    } else if (settings.changed) {
+      line("hook removed", settingsPath)
+    }
+    if (settings.leftover) {
+      line(
+        "by hand",
+        `${settingsPath} still names ${InstallSettings.SCRIPT}; remove that hook there`,
+      )
+    }
+    if (settings.linked) {
+      line("refused (symlink)", `${settingsPath} names the hook; remove it there by hand`)
+    }
+    if (settings.error !== null) {
+      line("not changed", `${settingsPath}: ${settings.error}; remove the hook there by hand`)
+    }
+    if (settings.local) {
+      line("by hand", `.claude/${InstallSettings.LOCAL_FILE} names the hook; remove it there`)
+    }
+    const notice = InstallCli.hookNotice(entries, settings, strayHook)
+    if (notice !== null) log(notice)
+  }
+
+  static report(entries, settings, log, skip = [], strayHook = false) {
+    for (const entry of entries) {
+      if (InstallCli.isQuiet(entry)) continue
+      log(`  ${InstallCli.label(entry, skip).padEnd(14)} ${InstallCli.display(entry)}`)
+    }
+    InstallCli.reportHook(entries, settings, log, strayHook)
   }
 
   static skipPlan(options, previous, source) {
@@ -193,23 +272,6 @@ export class InstallCli {
 
   static isQuiet(entry) {
     return entry.action === "same" || (entry.action === "declined" && !entry.fresh)
-  }
-
-  static report(entries, settings, log, skip = []) {
-    for (const entry of entries) {
-      if (InstallCli.isQuiet(entry)) continue
-      log(`  ${InstallCli.label(entry, skip).padEnd(14)} ${InstallCli.display(entry)}`)
-    }
-    if (settings.changed) {
-      const label = settings.want === "remove" ? "hook removed" : "hook"
-      log(`  ${label.padEnd(14)} .claude/${InstallSettings.FILE}`)
-    }
-    if (settings.note !== null && settings.note !== undefined) {
-      log(`  ${"hook left out".padEnd(14)} ${settings.note}`)
-    }
-    if (settings.error !== null) {
-      log(`  ${"not merged".padEnd(14)} .claude/${InstallSettings.FILE}: ${settings.error}`)
-    }
   }
 
   static display(entry) {
@@ -289,7 +351,7 @@ export class InstallCli {
     const paths = entries
       .filter((entry) => !["remove", "orphan", "blocked", "declined"].includes(entry.action))
       .map((entry) => InstallCli.display(entry))
-    paths.push(`.claude/${InstallSettings.FILE}`, `.claude/${InstallManifest.FILE}`)
+    paths.push(`.claude/${InstallManifest.FILE}`)
     return InstallGitignore.check(root, paths) ?? []
   }
 
@@ -324,7 +386,7 @@ export class InstallCli {
 
   static reportTools(advice, log) {
     if (advice.length === 0) return
-    log("ESLint or Prettier would check the installed hook and skills; add these ignores:")
+    log("ESLint or Prettier would check the installed rules and skills; add these ignores:")
     for (const line of advice) log(`  ${line}`)
   }
 
@@ -414,11 +476,9 @@ export class InstallCli {
     const stacks = await InstallCli.chooseStacks(options, previous, root, io)
     const version = InstallCli.version(source)
     const { skip, restored } = InstallCli.skipPlan(options, previous, source)
-    const settings = InstallCli.settingsPlan(claudeDir, options, previous)
+    const settings = InstallCli.settingsPlan(claudeDir, previous)
     const planOptions = {
-      declinable: (path) =>
-        !InstallSkip.isMandatory(path) &&
-        (path !== InstallPlan.HOOK.to || settings.record === false),
+      declinable: (path) => !InstallSkip.isMandatory(path),
       restore: (path) => InstallSkip.restores(restored, path),
     }
     const sources = InstallSkip.filter(InstallPlan.sources(source, stacks), skip)
@@ -440,7 +500,8 @@ export class InstallCli {
       const names = InstallSkip.names(declined.map((entry) => entry.path))
       io.log(`declined: ${names.join(", ")} (deleted here; --restore <names> brings them back)`)
     }
-    InstallCli.report(entries, settings, io.log, skip)
+    const strayHook = InstallCli.hookLeft(claudeDir, entries, previous)
+    InstallCli.report(entries, settings, io.log, skip, strayHook)
     InstallCli.reportKits(kitPlan, io.log)
     const installed = [...entries, ...kitPlan.entries]
     const ignored = InstallCli.gitignored(root, installed)
@@ -479,14 +540,13 @@ export class InstallCli {
       return 1
     }
     mkdirSync(claudeDir, { recursive: true })
-    const base = { version, stacks, hook: settings.record, skip }
+    if (settings.changed && settings.remove) rmSync(settings.file)
+    else if (settings.changed) writeFileSync(settings.file, settings.text)
+    const base = { version, stacks, hook: false, skip }
     const { manifest, done } = InstallPlan.apply(claudeDir, entries, choices, base, planOptions)
     const kitDone = InstallCli.applyKits(root, claudeDir, kitPlan, choices, manifest)
     for (const key of Object.keys(done)) done[key].push(...kitDone[key])
-    const settingsExisted = existsSync(settings.file)
-    if (settings.changed) writeFileSync(settings.file, settings.text)
-    manifest.settingsCreated =
-      existsSync(settings.file) && (settingsExisted ? previous.settingsCreated : true)
+    manifest.settingsCreated = existsSync(settings.file) && previous.settingsCreated
     InstallManifest.write(claudeDir, manifest)
     const ignoreFiles = options.applyIgnores ? InstallCli.applyIgnores(root, ignored) : []
     io.log(
@@ -506,12 +566,6 @@ export class InstallCli {
       io.log(
         `the ${done.backedUp.length} file(s) you overwrote are copied to ` +
           `.claude/${InstallPlan.BACKUP_DIR}/; delete that folder when you no longer need them`,
-      )
-    }
-    if (settings.error !== null && settings.want === "add") {
-      io.log(
-        `add the commit-hygiene hook to .claude/${InstallSettings.FILE} by hand: ` +
-          JSON.stringify({ hooks: { PreToolUse: [InstallSettings.entry()] } }),
       )
     }
     const left = options.applyIgnores ? InstallCli.gitignored(root, installed) : ignored

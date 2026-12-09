@@ -37,7 +37,7 @@ afterEach(() => {
 })
 
 describe("InstallPlan.sources", () => {
-  it("takes the always rules, the chosen stacks, every skill file, the agents and the hook", () => {
+  it("takes the always rules, the chosen stacks, every skill file and the agents, not the hook", () => {
     expect([...InstallPlan.sources(source, ["next"]).keys()]).toEqual([
       "rules/house-core.md",
       "rules/house-security.md",
@@ -46,7 +46,6 @@ describe("InstallPlan.sources", () => {
       "skills/one/SKILL.md",
       "skills/one/ref/notes.md",
       "agents/helper.md",
-      "hooks/commit-hygiene.mjs",
     ])
   })
   it("takes only top-level kebab-case agent files, and none when the folder is missing", () => {
@@ -61,6 +60,26 @@ describe("InstallPlan.sources", () => {
 })
 
 describe("InstallPlan.build and apply", () => {
+  it("removes the hook script a 0.6.0 install wrote, and leaves one changed here", () => {
+    const sources = InstallPlan.sources(source, [])
+    const recorded = { "hooks/commit-hygiene.mjs": InstallManifest.hash("hook") }
+    const manifest = { ...InstallManifest.empty(), version: "0.6.0", files: recorded }
+    put(claude, "hooks/commit-hygiene.mjs", "hook")
+    const entries = InstallPlan.build(claude, sources, manifest)
+    expect(actions(entries)["hooks/commit-hygiene.mjs"]).toBe("remove")
+    const applied = InstallPlan.apply(claude, entries, new Map(), { version: "2", stacks: [] })
+    expect(applied.done.removed).toEqual(["hooks/commit-hygiene.mjs"])
+    expect(existsSync(join(claude, "hooks"))).toBe(false)
+    expect(applied.manifest.files).not.toHaveProperty("hooks/commit-hygiene.mjs")
+    put(claude, "hooks/commit-hygiene.mjs", "hook, edited here")
+    const changed = InstallPlan.build(claude, sources, manifest)
+    expect(actions(changed)["hooks/commit-hygiene.mjs"]).toBe("orphan")
+    const kept = InstallPlan.apply(claude, changed, new Map(), { version: "2", stacks: [] })
+    expect(kept.done.orphaned).toEqual(["hooks/commit-hygiene.mjs"])
+    expect(readFileSync(join(claude, "hooks/commit-hygiene.mjs"), "utf8")).toBe("hook, edited here")
+    expect(kept.manifest.files).not.toHaveProperty("hooks/commit-hygiene.mjs")
+  })
+
   it("creates everything on a first install and records the hashes", () => {
     const entries = InstallPlan.build(
       claude,
@@ -72,7 +91,8 @@ describe("InstallPlan.build and apply", () => {
       version: "1",
       stacks: [],
     })
-    expect(done.written).toHaveLength(7)
+    expect(done.written).toHaveLength(6)
+    expect(existsSync(join(claude, "hooks"))).toBe(false)
     expect(readFileSync(join(claude, "skills/one/ref/notes.md"), "utf8")).toBe("notes")
     expect(manifest.files["rules/house-core.md"]).toBe(InstallManifest.hash("core"))
   })
@@ -99,7 +119,6 @@ describe("InstallPlan.build and apply", () => {
       "rules/house-agents.md": "same",
       "skills/one/SKILL.md": "conflict",
       "agents/helper.md": "same",
-      "hooks/commit-hygiene.mjs": "same",
       "rules/house-next.md": "remove",
       "skills/one/ref/notes.md": "orphan",
     })

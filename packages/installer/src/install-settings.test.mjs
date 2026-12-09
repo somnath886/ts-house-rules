@@ -1,97 +1,89 @@
 import { describe, expect, it } from "vitest"
 import { InstallSettings } from "./install-settings.mjs"
 
-const commands = (text) =>
-  JSON.parse(text).hooks.PreToolUse.flatMap((group) => group.hooks.map((hook) => hook.command))
-
-describe("InstallSettings.merge", () => {
-  it("creates the hook when there is no settings file", () => {
-    const { text, changed } = InstallSettings.merge(null)
-    expect(changed).toBe(true)
-    expect(JSON.parse(text)).toEqual({ hooks: { PreToolUse: [InstallSettings.entry()] } })
-  })
-  it("keeps every other setting and hook", () => {
-    const before = {
-      permissions: { allow: ["Bash(ls:*)"] },
-      hooks: { PreToolUse: [{ matcher: "Edit", hooks: [{ type: "command", command: "x" }] }] },
-    }
-    const { text } = InstallSettings.merge(JSON.stringify(before))
-    const after = JSON.parse(text)
-    expect(after.permissions).toEqual(before.permissions)
-    expect(commands(text)).toEqual(["x", InstallSettings.COMMAND])
-  })
-  it("is unchanged on a second merge", () => {
-    const once = InstallSettings.merge("{}").text
-    expect(InstallSettings.merge(once)).toEqual({ text: once, changed: false })
-  })
-  it("updates an older command for the same script in place", () => {
-    const old = {
-      hooks: {
-        PreToolUse: [
-          {
-            matcher: "Bash",
-            hooks: [{ type: "command", command: "node ./.claude/hooks/commit-hygiene.mjs" }],
-          },
-        ],
-      },
-    }
-    const { text } = InstallSettings.merge(JSON.stringify(old))
-    expect(commands(text)).toEqual([InstallSettings.COMMAND])
-    expect(JSON.parse(text).hooks.PreToolUse[0].hooks[0].timeout).toBe(InstallSettings.TIMEOUT)
-  })
-  it("throws on invalid JSON and wrong shapes", () => {
-    expect(() => InstallSettings.merge("{")).toThrow("not valid JSON")
-    expect(() => InstallSettings.merge("[]")).toThrow("not a JSON object")
-    expect(() => InstallSettings.merge('{"hooks":[]}')).toThrow('"hooks" is not an object')
-    expect(() => InstallSettings.merge('{"hooks":{"PreToolUse":{}}}')).toThrow("not an array")
-  })
-  it("treats a blank file as empty", () => {
-    expect(JSON.parse(InstallSettings.merge("  \n").text).hooks.PreToolUse).toHaveLength(1)
-  })
+const COMMAND = 'node "$CLAUDE_PROJECT_DIR/.claude/hooks/commit-hygiene.mjs"'
+const legacy = () => ({
+  matcher: "Bash",
+  hooks: [{ type: "command", command: COMMAND, timeout: 30 }],
 })
+const hooked = (extra = {}) => JSON.stringify({ ...extra, hooks: { PreToolUse: [legacy()] } })
 
-describe("InstallSettings.merge keeps the project's own values", () => {
-  it("keeps a positive timeout and fixes only the command", () => {
-    const own = {
-      hooks: {
-        PreToolUse: [
-          {
-            matcher: "Bash",
-            hooks: [
-              { type: "command", command: "node .claude/hooks/commit-hygiene.mjs", timeout: 5 },
-            ],
-          },
-        ],
-      },
-    }
-    const hook = JSON.parse(InstallSettings.merge(JSON.stringify(own)).text).hooks.PreToolUse[0]
-      .hooks[0]
-    expect(hook).toEqual({ type: "command", command: InstallSettings.COMMAND, timeout: 5 })
+describe("InstallSettings.parse", () => {
+  it("throws on invalid JSON and wrong shapes", () => {
+    expect(() => InstallSettings.parse("{")).toThrow("not valid JSON")
+    expect(() => InstallSettings.parse("[]")).toThrow("not a JSON object")
+    expect(() => InstallSettings.parse('{"hooks":[]}')).toThrow('"hooks" is not an object')
+    expect(() => InstallSettings.parse('{"hooks":{"PreToolUse":{}}}')).toThrow("not an array")
+  })
+  it("treats a missing or blank file as empty", () => {
+    expect(InstallSettings.parse(null)).toEqual({ hooks: { PreToolUse: [] } })
+    expect(InstallSettings.parse("  \n")).toEqual({ hooks: { PreToolUse: [] } })
   })
 })
 
 describe("InstallSettings.remove", () => {
-  it("removes only our hook and the containers it leaves empty", () => {
-    const once = InstallSettings.merge('{"model":"x"}').text
-    expect(JSON.parse(InstallSettings.remove(once).text)).toEqual({ model: "x" })
+  it("removes the entry 0.6.0 wrote and the containers it leaves empty", () => {
+    expect(JSON.parse(InstallSettings.remove(hooked({ model: "x" })).text)).toEqual({ model: "x" })
+    expect(InstallSettings.remove(hooked())).toEqual({ text: "{}\n", changed: true })
+  })
+  it("removes only our hook and keeps every other hook and setting", () => {
     const mixed = JSON.stringify({
+      permissions: { allow: ["Bash(ls:*)"] },
       hooks: {
         PreToolUse: [
           {
             matcher: "Bash",
             hooks: [
-              { type: "command", command: InstallSettings.COMMAND },
+              { type: "command", command: COMMAND, timeout: 30 },
               { type: "command", command: "y" },
             ],
           },
+          { matcher: "Edit", hooks: [{ type: "command", command: "x" }] },
         ],
         PostToolUse: [],
       },
     })
-    expect(JSON.parse(InstallSettings.remove(mixed).text).hooks).toEqual({
-      PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "y" }] }],
-      PostToolUse: [],
+    expect(JSON.parse(InstallSettings.remove(mixed).text)).toEqual({
+      permissions: { allow: ["Bash(ls:*)"] },
+      hooks: {
+        PreToolUse: [
+          { matcher: "Bash", hooks: [{ type: "command", command: "y" }] },
+          { matcher: "Edit", hooks: [{ type: "command", command: "x" }] },
+        ],
+        PostToolUse: [],
+      },
     })
+  })
+  it("keeps a command that only mentions the script, and a group that was already empty", () => {
+    const own = [
+      { type: "command", command: `${COMMAND} && node scripts/own-scan.mjs` },
+      {
+        type: "command",
+        command: "bash scripts/guard.sh # replaces .claude/hooks/commit-hygiene.mjs",
+      },
+      { type: "prompt", command: COMMAND },
+    ]
+    const text = JSON.stringify({
+      hooks: {
+        PreToolUse: [legacy(), { matcher: "Bash", hooks: own }, { matcher: "Write", hooks: [] }],
+      },
+    })
+    expect(JSON.parse(InstallSettings.remove(text).text)).toEqual({
+      hooks: {
+        PreToolUse: [
+          { matcher: "Bash", hooks: own },
+          { matcher: "Write", hooks: [] },
+        ],
+      },
+    })
+    expect(InstallSettings.mentions(InstallSettings.remove(text).text)).toBe(true)
+  })
+  it("keeps the file's indent and line endings", () => {
+    const tabbed = JSON.stringify({ model: "x", hooks: { PreToolUse: [legacy()] } }, null, "\t")
+    const crlf = `${tabbed.split("\n").join("\r\n")}\r\n`
+    expect(InstallSettings.remove(crlf).text).toBe('{\r\n\t"model": "x"\r\n}\r\n')
+    const four = JSON.stringify({ model: "x", hooks: { PreToolUse: [legacy()] } }, null, 4)
+    expect(InstallSettings.remove(four).text).toBe('{\n    "model": "x"\n}\n')
   })
   it("is unchanged when the hook is not there", () => {
     expect(InstallSettings.remove("{}\n")).toEqual({ text: "{}\n", changed: false })
@@ -99,65 +91,34 @@ describe("InstallSettings.remove", () => {
   })
 })
 
-describe("InstallSettings.registered and decide", () => {
-  it("registered is false for missing or broken text", () => {
+describe("InstallSettings.registered and isEmpty", () => {
+  it("registered is true only for text that registers the hook", () => {
     expect(InstallSettings.registered(null)).toBe(false)
     expect(InstallSettings.registered("{")).toBe(false)
-    expect(InstallSettings.registered(InstallSettings.merge(null).text)).toBe(true)
-  })
-  const fresh = { version: null, hook: null }
-  const base = { flag: null, previous: fresh, registered: false, local: false }
-  it("adds on a first install and keeps a registered hook", () => {
-    expect(InstallSettings.decide(base)).toEqual({ want: "add", record: true, note: null })
-    expect(
-      InstallSettings.decide({
-        ...base,
-        previous: { version: "0.3.6", hook: null },
-        registered: true,
-      }),
-    ).toMatchObject({ want: "add", record: true })
-  })
-  it("respects an opt-out and a hand removal, including from older manifests", () => {
-    for (const previous of [
-      { version: "0.3.7", hook: false },
-      { version: "0.3.7", hook: true },
-      { version: "0.3.6", hook: null },
-    ]) {
-      expect(InstallSettings.decide({ ...base, previous })).toMatchObject({
-        want: "none",
-        record: false,
-      })
-    }
-  })
-  it("follows --hook and --no-hook", () => {
-    const off = { ...base, previous: { version: "1", hook: false } }
-    expect(InstallSettings.decide({ ...off, flag: "on" })).toMatchObject({
-      want: "add",
-      record: true,
-    })
-    expect(InstallSettings.decide({ ...base, registered: true, flag: "off" })).toMatchObject({
-      want: "remove",
-      record: false,
-    })
+    expect(InstallSettings.registered("{}")).toBe(false)
+    expect(InstallSettings.registered(hooked())).toBe(true)
   })
   it("isEmpty is true only for an empty object or a blank file", () => {
     expect(InstallSettings.isEmpty("{}\n")).toBe(true)
     expect(InstallSettings.isEmpty("  ")).toBe(true)
-    expect(
-      InstallSettings.isEmpty(InstallSettings.remove(InstallSettings.merge(null).text).text),
-    ).toBe(true)
+    expect(InstallSettings.isEmpty(InstallSettings.remove(hooked()).text)).toBe(true)
     expect(InstallSettings.isEmpty('{"model":"x"}')).toBe(false)
     expect(InstallSettings.isEmpty("[]")).toBe(false)
     expect(InstallSettings.isEmpty("{ broken")).toBe(false)
     expect(InstallSettings.isEmpty(null)).toBe(false)
   })
-  it("leaves settings.json alone when settings.local.json registers the hook", () => {
-    expect(InstallSettings.decide({ ...base, local: true })).toMatchObject({
-      want: "none",
-      record: true,
-    })
-    expect(InstallSettings.decide({ ...base, local: true, flag: "on" })).toMatchObject({
-      want: "none",
-    })
+})
+
+describe("InstallSettings shelved hook", () => {
+  it("names the hook's file and says in one line why it was removed", () => {
+    expect(InstallSettings.HOOK_FILE).toBe("hooks/commit-hygiene.mjs")
+    expect(InstallSettings.SCRIPT).toBe(`.claude/${InstallSettings.HOOK_FILE}`)
+    expect(InstallSettings.SHELVED).toMatch(/^commit-hygiene hook removed: .*shelved since 0\.6\.1/)
+    expect(InstallSettings.SHELVED).not.toContain("\n")
+  })
+  it("no longer offers a way to add the hook", () => {
+    expect(InstallSettings).not.toHaveProperty("merge")
+    expect(InstallSettings).not.toHaveProperty("entry")
+    expect(InstallSettings).not.toHaveProperty("decide")
   })
 })

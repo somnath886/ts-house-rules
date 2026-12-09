@@ -74,7 +74,7 @@ Static data:
   `libLayout`, `suppressionPrefix`, `suppressible`. Rule options accept
   exactly these.
 - `PASSTHROUGH_KEYS`: `docs` (read by the `@ts-house-rules/docs` package) and
-  `commitHygiene` (read by the Claude plugin's commit hook). A house config
+  `commitHygiene` (read by the commit hook, shelved since 0.6.1). A house config
   may hold them; their contents are not validated and never reach the rules
   or the repo check.
 - `NAMING_LISTS`: the lists inside `naming`: `qualifiers`, `reserved`,

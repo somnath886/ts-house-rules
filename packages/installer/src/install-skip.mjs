@@ -8,8 +8,6 @@ export class InstallSkip {
 
   static OPTIONAL_RULES = ["house-agents"]
 
-  static HOOK = "commit-hygiene"
-
   static ALL = "all"
 
   static parse(text) {
@@ -41,8 +39,7 @@ export class InstallSkip {
   static nameOf(path) {
     const [folder, first] = path.split("/")
     if (folder === "skills") return first
-    if (folder === "rules" || folder === "agents") return first.replace(/\.md$/, "")
-    return InstallSkip.HOOK
+    return (first ?? folder).replace(/\.[a-z]+$/, "")
   }
 
   static isMandatory(path) {
@@ -76,7 +73,6 @@ export class InstallSkip {
   static checkRestore(names, available, remembered = []) {
     const known = [
       InstallSkip.ALL,
-      InstallSkip.HOOK,
       ...InstallSkip.MANDATORY,
       ...available.layers,
       ...available.skills,

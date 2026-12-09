@@ -3,12 +3,12 @@
   "owner": {
     "name": "somanc"
   },
-  "description": "The ts-house-rules Claude Code plugin: house rules, skills and a commit-hygiene hook for TypeScript + React projects.",
+  "description": "The ts-house-rules Claude Code plugin: house rules, skills and agents for TypeScript + React projects.",
   "plugins": [
     {
       "name": "ts-house-rules",
       "source": "./plugins/ts-house-rules",
-      "description": "House rules for TypeScript + React projects: rule templates, scaffolding, API-contract, env, quality and maintenance skills, and a commit-hygiene hook."
+      "description": "House rules for TypeScript + React projects: rule templates, scaffolding, API-contract, env, quality and maintenance skills, and model-routed agents."
     }
   ]
 }

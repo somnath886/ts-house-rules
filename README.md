@@ -3,11 +3,11 @@
 House rules for TypeScript + React projects, in three parts that work
 together:
 
-- **Rules, skills, agents and a hook for Claude Code** (`plugins/ts-house-rules`):
+- **Rules, skills and agents for Claude Code** (`plugins/ts-house-rules`):
   rule files for `.claude/rules/`, skills that scaffold, audit and maintain
-  code the house way, subagent definitions that route work to the right
-  model, and a commit-hygiene hook. The installer
-  (`packages/installer`) copies them into a project's `.claude/`.
+  code the house way, and subagent definitions that route work to the right
+  model. The installer (`packages/installer`) copies them into a project's
+  `.claude/`. The commit-hygiene hook is shelved (see below).
 - **`eslint-plugin-ts-house-rules`** (`packages/eslint-plugin-ts-house-rules`):
   the `house/*` ESLint rules (file naming, private folders, `lib/` layers,
   index files that only re-export, no comments, colocated tests), a preset
@@ -46,29 +46,27 @@ and PascalCase primitives in `components/ui/`.
 
 ## Install into a project
 
-The installer copies the rules, the skills, the agents and the commit-hygiene hook into
+The installer copies the rules, the skills and the agents into
 the project's own `.claude/` folder, so they are committed with the code and
 load for everyone who clones it. Run it from the project root:
 
 ```sh
-npx ts-house-rules@0.6.0 install
+npx ts-house-rules@0.6.1 install
 ```
 
 Needs Node 18 or later. The same installer runs straight from the
-repository, without npm: `npx github:somnath886/ts-house-rules#v0.6.0 install`
+repository, without npm: `npx github:somnath886/ts-house-rules#v0.6.1 install`
 (both unpack the same files), or from a clone:
 `node /path/to/ts-house-rules/packages/installer/bin/ts-house-rules.mjs install`.
 
 It detects the stacks (and asks you to confirm them), then writes:
 
-| Path in the project                | What                                                                           |
-| ---------------------------------- | ------------------------------------------------------------------------------ |
-| `.claude/rules/house-<name>.md`    | `house-core.md`, `house-security.md`, `house-agents.md` and one file per stack |
-| `.claude/skills/<name>/`           | every skill below                                                              |
-| `.claude/agents/<name>.md`         | the four agents below                                                          |
-| `.claude/hooks/commit-hygiene.mjs` | the hook script                                                                |
-| `.claude/settings.json`            | the hook entry, merged in; every other setting is kept                         |
-| `.claude/ts-house-rules.json`      | the version, the stacks and a hash of every file it wrote                      |
+| Path in the project             | What                                                                           |
+| ------------------------------- | ------------------------------------------------------------------------------ |
+| `.claude/rules/house-<name>.md` | `house-core.md`, `house-security.md`, `house-agents.md` and one file per stack |
+| `.claude/skills/<name>/`        | every skill below                                                              |
+| `.claude/agents/<name>.md`      | the four agents below                                                          |
+| `.claude/ts-house-rules.json`   | the version, the stacks and a hash of every file it wrote                      |
 
 The `house-` prefix keeps the shipped rules apart from the project's own: a
 project's `conventions.md` or `security.md` is never touched, and where they
@@ -97,7 +95,7 @@ every run. A shipped file you delete after an install is treated the same
 way: it is recorded as declined and not written again. `--restore <names>`
 (or `--restore all`) brings skipped and declined files back.
 `house-core.md` and `house-security.md` cannot be skipped and are always
-written, and so is the hook script while the hook is registered.
+written.
 
 | Flag                | Effect                                                                                           |
 | ------------------- | ------------------------------------------------------------------------------------------------ |
@@ -108,8 +106,6 @@ written, and so is the hook script while the hook is registered.
 | `--skip <names>`    | leave out skills, agents, stack layers and `house-agents`; remembered                            |
 | `--restore <names>` | take names off the skip list and write declined files again; `all` restores everything           |
 | `--apply-ignores`   | add the `.gitignore` and `.prettierignore` lines the installer otherwise only prints (see below) |
-| `--no-hook`         | do not register the commit-hygiene hook (removes it if present)                                  |
-| `--hook`            | register the hook again after `--no-hook` or a removal by hand                                   |
 | `--dir <project>`   | install into another folder (a project root: `package.json` or `.git`)                           |
 | `--with <kits>`     | also copy opt-in source kits: `result`, `api-client` (or `none`)                                 |
 | `--kits-dir <dir>`  | the app or package the kits go to; required in a workspace                                       |
@@ -126,13 +122,14 @@ hand.
 ### Uninstall
 
 ```sh
-npx ts-house-rules@0.6.0 uninstall --dry-run
-npx ts-house-rules@0.6.0 uninstall
+npx ts-house-rules@0.6.1 uninstall --dry-run
+npx ts-house-rules@0.6.1 uninstall
 ```
 
 Deletes the files the manifest lists that you have not changed, removes
-the hook from `.claude/settings.json` (deleting that file only when the
-installer created it and nothing else is in it), and deletes the manifest.
+the commit-hygiene hook an older install registered from
+`.claude/settings.json` (deleting that file only when the installer created
+it and nothing else is in it), and deletes the manifest.
 It reports and leaves the files you changed and your own files at shipped
 paths. It does not touch kit files (your code imports them), the backup
 folder, the ignore lines, or anything `/setup` added (the packages,
@@ -166,7 +163,7 @@ Every file comes with its `.md` and colocated test; the api files import
 
 Without a terminal (CI, or Claude running it), a conflict stops the install
 unless `--keep` or `--overwrite` is given. Always name a version
-(`ts-house-rules@0.6.0`, or `github:somnath886/ts-house-rules#<tag or commit>`).
+(`ts-house-rules@0.6.1`, or `github:somnath886/ts-house-rules#<tag or commit>`).
 
 Then start a new Claude Code session and run `/setup`. It reads the
 project's own conventions into a `house.config.mjs`, installs the two check
@@ -231,85 +228,36 @@ Code, copy `.claude/rules/house-agents.md` to `AGENTS.md` at the repository
 root. Agent definitions load when a session starts, and a settings
 variable that forces one model on workflow subagents overrides them there.
 
-## Commit-hygiene hook
+## Commit-hygiene hook (shelved)
 
-On every Bash command Claude runs, the PreToolUse hook:
+Up to 0.6.0 the installer and the plugin registered a PreToolUse hook that
+refused blanket staging and commits of secrets and data samples. Reviews
+found commands that commit a blocked file without being refused, git
+failures that let a commit through, and a way for a repository to make the
+hook run a program, so it is shelved until it is fixed:
 
-- refuses a blanket `git add` or `git stage`: `-A`, `--all`, `-u` or
-  `--update` without a named path, `.`, `..`, a bare glob (`*`, `"*"`,
-  `./*`) or any path that resolves to the working directory or above it,
-  asking for named paths instead (a scoped glob such as `src/*.ts`,
-  `git add -u src` and a dry run with `-n` are fine);
-- on `git commit`, reads the staged list (`git diff --cached --name-only`,
-  plus tracked changes for `commit -a` and for `commit <paths>`) and
-  refuses when a file looks like a secret (`.env*` except `.env.example`
-  and friends, `*.pem`, `*.key`, `credentials*.json`, SSH private keys, an
-  `.npmrc` holding a token) or matches a real-data glob, naming every file;
-- on `git add <paths> … git commit` in one command, checks what the add
-  names (a file by its name, also one the command makes with `touch`, a
-  redirect, `tee` or `git mv`; a folder or pattern as git lists it) and
-  asks for two calls when it cannot know what the add stages: a path from
-  a shell expansion, `xargs`, `--pathspec-from-file`, or a folder after
-  another program has run;
-- refuses a command whose git program or subcommand comes from a shell
-  expansion (`$G add …`, `git $SUB …`, `… | xargs git`), asking for the
-  git command to be written literally;
-- finds these wherever they sit in the command: in a subshell, a brace
-  group, a loop or a function (the body is checked where the function is
-  called, with its arguments), in a substitution, in `bash -c` / `sh -c` /
-  `zsh -c` / `eval` / `trap`, in a script a shell reads from a heredoc, a
-  here-string or a pipe, after `env`, `time`, `sudo`, `xargs`, `find -exec`
-  and other programs that run a command, behind a shell or git alias, a
-  git hook or `git config` value the command sets, and behind a quoted
-  program name (`g"i"t`);
-- reads a script file the command runs (`sh x.sh`, `./x.sh`,
-  `python3 x.py`), also one the same command writes first, and the code
-  given to an interpreter (`python -c`, `node -e`, `perl -e`, `ruby -e` and
-  others), and checks the git commands it finds there as string or list
-  literals;
-- refuses a command that holds a `git add` or `git commit` as data (in a
-  variable, an argument or a function) and also runs something the hook
-  cannot read (a program named by an expansion, a missing script, a script
-  from an unknown pipe), and a script that is decoded only when the command
-  runs (`… | base64 -d | sh`);
-- refuses rather than guesses when a command is nested too deeply or takes
-  too long to read, or when the hook fails on a command that mentions git;
-- lets everything else through.
+- the installer no longer copies `.claude/hooks/commit-hygiene.mjs` or
+  writes a `.claude/settings.json` entry, and the plugin no longer
+  registers it;
+- running the installer over an older install removes the hook script
+  when you have not changed it (a changed one is left and reported) and
+  removes only the hook's own entry from `.claude/settings.json` (the exact
+  command it registered), keeping every other hook and setting; it names a
+  `settings.local.json`, or another command, that still mentions the hook,
+  for you to edit. It does this once, so a hook you register yourself later
+  is left alone;
+- `--no-hook` is accepted and does nothing; `--hook` is refused.
 
-It reads the command's text and does not run a shell, so it stops mistakes
-and shortcuts, not someone set on getting around it. It does not see a git
-command that inline code decodes or builds at run time, tools with their
-own language or configuration (a `Makefile`, a package script, script files
-for tools such as `expect`) and remote commands (`ssh`); a command given
-inline to `fish -c`, `expect -c` or `tmux send-keys` is read. It does not see other ways to
-stage followed by a commit in the same command (`git apply --cached`,
-`git stash pop`), `git stash` itself, or `--git-dir`, `--work-tree` and
-`GIT_DIR`. A lone `git add` of named paths is always allowed; the commit
-that follows in a later call is checked against what is staged. A commit
-whose repository comes from a shell expansion (`cd "$DIR" && git commit`)
-is refused, since the hook cannot tell which repository is meant; `$PWD`
-and `"$(git rev-parse --show-toplevel)"` are understood. It needs Node 18
-or later on the `PATH`; on an older Node it says so on every Bash command
-and checks nothing. The refusals with what to do instead, and the full list
-of what still passes, are in
-`plugins/ts-house-rules/scripts/commit-hygiene.md` in the repository.
-
-The data globs default to `mocks/**` and `**/*.har`; set your own in
-`house.config.mjs`:
-
-```js
-export default defineHouseConfig({
-  commitHygiene: { blocked: ["mocks/**", "**/*.har", "exports/**"] },
-})
-```
-
-The hook reads that file as text (the list must be string literals) and
-never runs it.
+The commit rules in `house-core.md` section 7 (stage files by name, review
+the staged list) still apply; nothing enforces them now. The script, its
+doc and its tests stay in the repository under
+`plugins/ts-house-rules/scripts/` and are not published. The house
+config's `commitHygiene.blocked` key is still accepted and unused.
 
 ## Packages
 
 ```sh
-pnpm add -D --save-exact eslint-plugin-ts-house-rules@0.6.0 @ts-house-rules/docs@0.6.0
+pnpm add -D --save-exact eslint-plugin-ts-house-rules@0.6.1 @ts-house-rules/docs@0.6.1
 ```
 
 | Package                        | Peers                                                            | Tested on                                             |

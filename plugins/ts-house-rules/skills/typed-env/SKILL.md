@@ -111,8 +111,7 @@ Vite: the same with `import.meta.env.VITE_*`, and add the names to
   none. A value the browser needs at runtime that is per-user comes from
   the session, not env.
 - Every variable is in `.env.example` with a placeholder value and a
-  one-line note; real `.env*` files are gitignored (the commit-hygiene hook
-  refuses them).
+  one-line note; real `.env*` files are gitignored.
 - Defaults only for non-secrets. A missing secret fails at startup.
 - Tests set env through the schema (`ServerEnv.SCHEMA.parse({...})` with
   placeholders), never by reading a real `.env`.

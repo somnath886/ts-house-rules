@@ -10,7 +10,6 @@ rules a project chose to leave out with `--skip`, and the names `--restore` brin
 | `house-next`, `house-vite`, …  | the stack layer `.claude/rules/house-<stack>.md`    | yes      | yes         |
 | `house-agents`                 | the delegation rule `.claude/rules/house-agents.md` | yes      | yes         |
 | `house-core`, `house-security` | the rules every project gets                        | refused  | yes         |
-| `commit-hygiene`               | the hook script `.claude/hooks/commit-hygiene.mjs`  | no       | yes         |
 | `all`                          | every skipped name and every declined file          | no       | yes         |
 
 ## `InstallSkip`
@@ -22,7 +21,6 @@ Parses, checks and applies the names. `Available` is
 class InstallSkip {
   static MANDATORY: string[]
   static OPTIONAL_RULES: string[]
-  static HOOK: "commit-hygiene"
   static ALL: "all"
   static parse(text: string): string[]
   static available(sourceDir: string): Available
@@ -42,7 +40,6 @@ class InstallSkip {
 - `MANDATORY`: `house-core` and `house-security`, which can never be skipped or declined.
 - `OPTIONAL_RULES`: the rules every install writes that a project may skip:
   `house-agents`.
-- `HOOK`: the name of the hook script, for `--restore`.
 - `ALL`: the `--restore` name that stands for everything.
 - `parse(text)`: the names of a comma- or space-separated list, lower-cased, each once.
   - `text`: the flag's value.
@@ -50,20 +47,20 @@ class InstallSkip {
   agents (`InstallPlan.agentNames`); and as `layers`, `house-<stack>` for every stack of
   `InstallStacks.ALL` followed by `OPTIONAL_RULES`.
   - `sourceDir`: the plugin folder.
-- `nameOf(path)`: the name a shipped path belongs to: the skill folder, the rule or agent file
-  without `.md`, or `HOOK`.
+- `nameOf(path)`: the name a shipped path belongs to: the skill folder, or the file name without
+  its extension (a rule or agent file, or the old hook script, `commit-hygiene`).
   - `path`: a path relative to `.claude/`.
 - `isMandatory(path)`: whether the path is one of the `MANDATORY` rule files.
   - `path`: a path relative to `.claude/`.
 - `isSkippable(path)`: whether `--skip` can leave the path out: a skill file, an agent file or a
-  rule file that is not mandatory. The hook script never is; `--no-hook` turns the hook off.
+  rule file that is not mandatory.
   - `path`: a path relative to `.claude/`.
 - `checkSkip(names, available)`: `names`, when every one is a skill, an agent or a layer.
   - `names`: from `parse`.
   - `available`: from `available`.
   - Throws when a name is mandatory or unknown, listing the names it expects.
 - `checkRestore(names, available, remembered)`: `names`, when every one is a skill, an agent, a
-  layer, a mandatory rule, `HOOK`, `ALL` or a remembered name.
+  layer, a mandatory rule, `ALL` or a remembered name. `commit-hygiene` is no longer one.
   - `names`: from `parse`.
   - `available`: from `available`.
   - `remembered`: the manifest's `skip`, so a name that is no longer shipped can still be taken
@@ -82,8 +79,8 @@ class InstallSkip {
   - `restored`: from `--restore`.
   - `path`: a path relative to `.claude/`.
 - `filter(sources, skip)`: the files to install without the skippable paths of a skipped name.
-  A name in `skip` that is not skippable (a tampered manifest naming `house-core` or the hook)
-  removes nothing.
+  A name in `skip` that is not skippable (a tampered manifest naming `house-core`) removes
+  nothing.
   - `sources`: from `InstallPlan.sources`.
   - `skip`: the list to apply.
 - `names(paths)`: the names of the paths, each once, sorted.
@@ -92,10 +89,11 @@ class InstallSkip {
 ## Security
 
 The manifest's `skip` list arrives through pull requests like the rest of the manifest. It can
-only leave files out, and never the mandatory rules or the hook script.
+only leave files out, and never the mandatory rules.
 
 ## Tests
 
 `install-skip.test.mjs`: parsing; the available names, agents and optional rules; names of paths; mandatory and skippable
-paths, agents and `house-agents` included; `--skip` and `--restore` checks with their errors; merging and `all`; path matching;
-filtering that never drops the mandatory rules or the hook; unique sorted names.
+paths, agents and `house-agents` included; `--skip` and `--restore` checks with their errors,
+`commit-hygiene` refused by `--restore`; merging and `all`; path matching; filtering that never
+drops the mandatory rules or a path that is not skippable; unique sorted names.

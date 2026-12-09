@@ -34,15 +34,15 @@ export class InstallUninstall {
   static settings(claudeDir, manifest) {
     const file = join(claudeDir, InstallSettings.FILE)
     const local = join(claudeDir, InstallSettings.LOCAL_FILE)
-    const base = {
-      file,
-      action: "none",
-      text: null,
-      error: null,
-      local: existsSync(local) && InstallSettings.registered(readFileSync(local, "utf8")),
-    }
+    const base = { file, action: "none", text: null, error: null, local: false }
+    if (manifest.hook === false) return base
+    base.local = existsSync(local) && InstallSettings.mentions(readFileSync(local, "utf8"))
     if (!existsSync(file)) return base
     const text = readFileSync(file, "utf8")
+    if (!InstallPlan.linkFree(claudeDir, InstallSettings.FILE)) {
+      if (!InstallSettings.mentions(text)) return base
+      return { ...base, action: "error", error: "it is a symlink" }
+    }
     try {
       const result = InstallSettings.remove(text)
       if (manifest.settingsCreated && InstallSettings.isEmpty(result.text)) {
@@ -50,7 +50,9 @@ export class InstallUninstall {
       }
       return result.changed ? { ...base, action: "write", text: result.text } : base
     } catch (error) {
-      return { ...base, action: "error", error: error.message }
+      return InstallSettings.mentions(text)
+        ? { ...base, action: "error", error: error.message }
+        : base
     }
   }
 
