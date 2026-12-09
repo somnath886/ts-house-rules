@@ -11,7 +11,7 @@ import {
 } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { after, describe, test } from "node:test"
+import { after, beforeEach, describe, test } from "node:test"
 import { fileURLToPath } from "node:url"
 import { CommitHygiene } from "./commit-hygiene.mjs"
 
@@ -75,7 +75,10 @@ after(() => {
 })
 
 describe("git add", () => {
-  const root = Fixture.repo({ "src/app.ts": "export {}\n", "sub/a.ts": "export {}\n" }, [])
+  const root = Fixture.repo(
+    { "src/app.ts": "export {}\n", "sub/a.ts": "export {}\n", "run.sh": "echo hi\n" },
+    [],
+  )
 
   for (const command of [
     "git add -A",
@@ -175,6 +178,11 @@ describe("git add", () => {
     "bash -eo pipefail -c 'git add -A'",
     "function f { git add -A; }; f",
     "function f() { git add -A; }; f",
+    'g() { command git "$@"; }; g add -A',
+    'g() { git "$@"; }; g add -A',
+    "for i in 1 2; do git add -A; done",
+    "git-add -A",
+    "$PM add -A",
     ": ${X:=$(git add -A)}",
     "echo ${X:-$(git add -A)}",
     'echo "${X:-`git add -A`}"',
@@ -183,6 +191,11 @@ describe("git add", () => {
     "cat <<EOF > notes.md\nrun `git add -A`\nEOF",
     "trap 'git add -A' EXIT",
     "trap -- 'git add -A' EXIT",
+    "G=git; $G add -A",
+    "A=gi; B=t; $A$B add -A",
+    'CMD="git add -A"; $CMD',
+    'CMD="git add -A"; eval "$CMD"',
+    'FLAGS=-A; git add "$FLAGS"',
   ]) {
     test(`refuses ${command}`, () => {
       const result = Fixture.run(command, root)
@@ -192,15 +205,17 @@ describe("git add", () => {
   }
 
   for (const command of [
-    "G=git; $G add -A",
+    "G=$(command -v git); $G add -A",
     "$(echo git) add src/app.ts",
     '"$(which git)" commit -m x',
     "${GIT:-git} stage src/app.ts",
     "git $S -A",
     "git $(echo add) -A",
-    "S=add; git -C sub $S a.ts",
+    "S=$(echo add); git -C sub $S a.ts",
+    "S=add; S=stage; git -C sub $S a.ts",
+    "true && S=add; git -C sub $S a.ts",
+    "if true; then S=add; fi; git -C sub $S a.ts",
     "echo add -A | xargs git",
-    'g() { command git "$@"; }; g add -A',
   ]) {
     test(`asks for a literal git command: ${command}`, () => {
       const result = Fixture.run(command, root)
@@ -219,6 +234,8 @@ describe("git add", () => {
     "git add -f src/app.ts",
     "git add -n .",
     "git add --dry-run -A",
+    "S=add; git -C sub $S a.ts",
+    'FILE=src/app.ts; git add "$FILE"',
     "cd sub && git add ../src/app.ts",
     "git add src/app.ts 2>&1 | tail -1",
     "git status && git diff --cached --name-only",
@@ -245,6 +262,7 @@ describe("git add", () => {
     'echo "git status" | bash',
     'echo "git add -A" | cat',
     "bash run.sh <<< 'git add -A'",
+    "$PM add zod",
     'bash -c -- "git add src/app.ts"',
     "function f { git add src/app.ts; }; f",
     "trap 'git status --short' EXIT",
@@ -264,6 +282,16 @@ describe("git add", () => {
       assert.equal(result.status, 0, result.stderr)
     })
   }
+})
+
+describe("git add behind a script the hook cannot read", () => {
+  const root = Fixture.repo({ "src/app.ts": "export {}\n" }, [])
+
+  test("refuses a missing script that is given git text", () => {
+    const result = Fixture.run("bash run.sh <<< 'git add -A'", root)
+    assert.equal(result.status, 2)
+    assert.match(result.stderr, /cannot\s+read/)
+  })
 })
 
 describe("git commit", () => {
@@ -455,7 +483,11 @@ describe("git commit behind a prefix, a group or another shell", () => {
     for (const command of [
       'cd "$REPO" && git commit -m x',
       "git -C $REPO commit -m x",
-      `REPO=${clean}; git -C "$REPO" commit -m x`,
+      `REPO=$(echo ${clean}); git -C "$REPO" commit -m x`,
+      `REPO=/nowhere; REPO=${clean}; git -C "$REPO" commit -m x`,
+      `true && REPO=${clean}; git -C "$REPO" commit -m x`,
+      `REPO=${clean}; read REPO; git -C "$REPO" commit -m x`,
+      `REPO=${clean}; ((REPO = 1)); git -C "$REPO" commit -m x`,
       "cd $(git rev-parse --git-dir)/.. && git commit -m x",
       'cd "$PWD/$SUB" && git commit -m x',
     ]) {
@@ -596,6 +628,11 @@ describe("git add and git commit in one command", () => {
     "git add -A clean src/app.ts && git commit -m x",
     "bash <<'EOF'\ngit add src/app.ts\ngit commit -m x\nEOF",
     "git add -p src/app.ts < /dev/null && git commit -m x",
+    "node -v && git add clean && git commit -m x",
+    "pnpm --version && git add clean && git commit -m x",
+    `REPO=${root}; git -C "$REPO" add src/app.ts && git -C "$REPO" commit -m x`,
+    'FILE=src/app.ts; git add "$FILE" && git commit -m x',
+    "git add src/{app,main}.ts && git commit -m x",
   ]) {
     test(`allows ${command}`, () => {
       const result = Fixture.run(command, root)
@@ -606,7 +643,6 @@ describe("git add and git commit in one command", () => {
   for (const command of [
     'git add "$FILES" && git commit -m x',
     "git add $(git diff --name-only) && git commit -m x",
-    "git add src/{app,main}.ts && git commit -m x",
     "git add ~other/app.ts && git commit -m x",
     "git add --pathspec-from-file=list.txt && git commit -m x",
     "ls src | xargs git add && git commit -m x",
@@ -616,7 +652,7 @@ describe("git add and git commit in one command", () => {
     "echo TOKEN=placeholder > clean/.env && git add clean && git commit -m x",
     'cd "$REPO" && git add src/app.ts && git commit -m x',
     "git init fresh && cd fresh && git add a.ts && git commit -m x",
-    "node -v && git add clean && git commit -m x",
+    "node build.js && git add clean && git commit -m x",
     "cp config/app.json config/b.json && git add config/b.json && git commit -m x",
     "mkdir out && git add out && git commit -m x",
     "git mv clean lib && git add lib && git commit -m x",
@@ -624,7 +660,10 @@ describe("git add and git commit in one command", () => {
     "git add -p && git commit -m x",
     "printf 'a\\n*\\n\\nq\\n' | git add -i; git commit -m x",
     "git add --interactive <<< $'a\\n*\\n\\nq'; git commit -m x",
-    `REPO=${root}; git -C "$REPO" add src/app.ts && git -C "$REPO" commit -m x`,
+    `REPO=$(echo ${root}); git -C "$REPO" add src/app.ts && git -C "$REPO" commit -m x`,
+    "find . -name '*.ts' -exec git add {} + && git commit -m x",
+    "find . -name '*.ts' -exec git add {} ';' ; git commit -m x",
+    `find . -name '*.ts' -exec sh -c 'git add "$1"' _ {} \\; && git commit -m x`,
   ]) {
     test(`asks for two calls: ${command}`, () => {
       const result = Fixture.run(command, root)
@@ -634,7 +673,7 @@ describe("git add and git commit in one command", () => {
   }
 
   test("says which program made the add unknowable", () => {
-    const folder = Fixture.run("node -v && git add clean && git commit -m x", root)
+    const folder = Fixture.run("node build.js && git add clean && git commit -m x", root)
     assert.match(folder.stderr, /node runs before the add and may write into "clean"/)
     const missing = Fixture.run("cp a b.ts && git add b.ts && git commit -m x", root)
     assert.match(missing.stderr, /"b\.ts" does not exist yet and cp runs before the add/)
@@ -642,6 +681,8 @@ describe("git add and git commit in one command", () => {
     assert.match(redirect.stderr, /echo runs before the add/)
     const interactive = Fixture.run("git add -p && git commit -m x", root)
     assert.match(interactive.stderr, /it is interactive/)
+    const found = Fixture.run("find . -name '*.ts' -exec git add {} + && git commit -m x", root)
+    assert.match(found.stderr, /its paths come from find/)
   })
 
   test("checks the tracked changes under an add -u path, and nothing untracked", () => {
@@ -766,6 +807,10 @@ describe("input", () => {
 })
 
 describe("CommitHygiene", () => {
+  beforeEach(() => {
+    CommitHygiene.started = Date.now()
+  })
+
   const commands = (text) =>
     CommitHygiene.scan(text)
       .filter((step) => step.kind === "command")
@@ -804,7 +849,12 @@ describe("CommitHygiene", () => {
     assert.deepEqual(plain, { text: "a", dynamic: false, glob: false })
     assert.deepEqual(glob, { text: "*.ts", dynamic: false, glob: true })
     assert.deepEqual(quoted, { text: "*.ts", dynamic: false, glob: false })
-    assert.deepEqual(dynamic, { text: "$A/b", dynamic: true, glob: false })
+    assert.deepEqual(dynamic, {
+      text: "$A/b",
+      dynamic: true,
+      glob: false,
+      refs: [{ at: 0, raw: "$A", name: "A", quoted: true }],
+    })
     assert.equal(braces.dynamic, true)
     assert.equal(home.text, path.join(os.homedir(), "c"))
     const steps = CommitHygiene.scan("a > out.txt; b 2>&1 >/dev/null; c &> log; d < in.txt")
@@ -1062,5 +1112,687 @@ describe("CommitHygiene", () => {
 
   test("blockedGlobs falls back to the defaults", () => {
     assert.deepEqual(CommitHygiene.blockedGlobs(os.tmpdir()), CommitHygiene.DEFAULT_BLOCKED)
+  })
+})
+
+describe("git behind another program, an alias, a script or inline code", () => {
+  const root = Fixture.repo({ "src/app.ts": "export {}\n", "sub/a.ts": "export {}\n" }, [])
+
+  for (const command of [
+    "find . -name '*.ts' -exec git add -A ';'",
+    "find . -exec sh -c 'git add -A' ';'",
+    "flock .lock git add -A",
+    "flock .lock bash -c 'git add .'",
+    "caffeinate -i git add .",
+    "env -S 'git add -A'",
+    "env --split-string='git add -A'",
+    "su -c 'git add -A'",
+    "script -q -c 'git add -A' /dev/null",
+    "watch -n 5 'git add -A'",
+    "watch git add -A",
+    "fish -c 'git add -A'",
+    "git -c alias.aa='add -A' aa",
+    "git -c alias.aa='!git add -A' aa",
+    "git -c alias.a1=a2 -c alias.a2='add -A' a1",
+    "git config alias.aa 'add -A' && git aa",
+    "git config --global alias.aa 'add --all'; git aa",
+    "git config alias.ci '!git add -A && git commit -m x' && git ci",
+    "printf 'git add -A\\n' > s.sh && bash s.sh",
+    "echo 'git add -A' > s.sh; chmod +x s.sh; ./s.sh",
+    "cat > s.sh <<'EOF'\ngit add -A\nEOF\nsh s.sh",
+    "echo 'git add -A' | tee s.sh && zsh s.sh",
+    "printf 'git add' > s.sh && printf ' -A\\n' >> s.sh && bash s.sh",
+    "printf 'git add -A\\n' > a.txt && mv a.txt s.sh && bash s.sh",
+    "printf 'git add -A\\n' > s.sh && bash < s.sh",
+    "printf 'git add -A\\n' > s.sh && cat s.sh | sh",
+    "echo 'git add -A' > s.sh && . ./s.sh",
+    "echo 'git add -A' > s.sh && source s.sh",
+    `python3 -c 'import os; os.system("git add -A")'`,
+    `python3 -c 'import os; os.system("git " + "add" + " -A")'`,
+    `python3 -c 'import subprocess; subprocess.run(["git", "add", "-A"])'`,
+    `python3 -c 'import subprocess; subprocess.run("git add .", shell=True)'`,
+    "python3 - <<'EOF'\nimport subprocess\n# it's staged in one go\nsubprocess.run(['git', 'add', '-A'])\nEOF",
+    `node -e 'require("child_process").execSync("git add -A")'`,
+    `node -e 'require("child_process").spawnSync("git", ["add", "-A"], { stdio: "inherit" })'`,
+    `perl -e 'system("git add -A")'`,
+    `perl -e 'system("git", "add", "-A")'`,
+    `ruby -e 'system("git", "add", "-A")'`,
+    `awk 'BEGIN { system("git add -A") }'`,
+    `printf 'import os\\nos.system("git add -A")\\n' > s.py && python3 s.py`,
+  ]) {
+    test(`refuses ${command}`, () => {
+      const result = Fixture.run(command, root)
+      assert.equal(result.status, 2)
+      assert.match(result.stderr, /Stage the paths you mean by name/)
+    })
+  }
+
+  for (const command of [
+    'git -c "alias.aa=$V" aa',
+    'git config alias.aa "$V" && git aa',
+    "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.aa GIT_CONFIG_VALUE_0='add -A' git aa",
+    "printf '[alias]\\n\\taa = add -A\\n' >> .git/config && git aa",
+    "git -c include.path=/tmp/other.cfg aa",
+    "git -c alias.aa=aa aa",
+    `python3 -c 'import subprocess, sys; subprocess.run(["git", sys.argv[1], "-A"])' add`,
+    `python3 -c 'import os; a = "add"; os.system("git " + a)'`,
+    `node -e 'require("child_process").execFileSync("git", process.argv.slice(1))' add -A`,
+  ]) {
+    test(`asks for a literal git command: ${command}`, () => {
+      const result = Fixture.run(command, root)
+      assert.equal(result.status, 2)
+      assert.match(result.stderr, /Write the git command literally/)
+    })
+  }
+
+  for (const command of [
+    "find . -name '*.ts' -exec git add {} +",
+    "find . -name '*.ts' -exec grep -l git {} +",
+    "find . -name '*.md' -exec git log -1 -- {} ';'",
+    'gh pr create --title "refuse git add -A" --body "x"',
+    "sed -i '' 's/git add -A/git add src/' notes.md",
+    "perl -pe 's/git add -A/x/' notes.md",
+    `python3 -c 'import subprocess; print(subprocess.check_output(["git", "status", "--short"]))'`,
+    `python3 -c 'import subprocess; subprocess.run(["git", "add", "src/app.ts"])'`,
+    `node -e 'console.log(require("child_process").execSync("git log --oneline -1").toString())'`,
+    `node -e 'console.log("use git add <file>, never git add -A")'`,
+    "printf 'echo ok\\n' > run.sh && bash run.sh",
+    "echo 'git add -A' > notes.txt && cat notes.txt",
+    "git lfs version",
+    "git config user.name Test",
+    "git config --get alias.aa",
+    "man git-add",
+    "brew install git",
+    "docker run --rm alpine/git add -A",
+    "ssh build.example 'git add -A'",
+    "$PM add zod",
+    "PM=pnpm; $PM add -D vitest",
+    "./missing.sh",
+    "bash missing.sh",
+  ]) {
+    test(`allows ${command}`, () => {
+      const result = Fixture.run(command, root)
+      assert.equal(result.status, 0, result.stderr)
+    })
+  }
+
+  test("checks a commit that a script or inline code makes", () => {
+    const repo = Fixture.repo(
+      { "src/app.ts": "export {}\n", ".env.local": "TOKEN=placeholder\n" },
+      [],
+    )
+    for (const command of [
+      "printf 'git add .env.local\\ngit commit -m x\\n' > s.sh && bash s.sh",
+      `python3 -c 'import subprocess; subprocess.run(["git", "add", ".env.local"]); subprocess.run(["git", "commit", "-m", "x"])'`,
+      `node -e 'const { execSync } = require("child_process"); execSync("git add .env.local && git commit -m x")'`,
+      "git -c alias.ci=commit add .env.local && git -c alias.ci=commit ci -m x",
+    ]) {
+      const result = Fixture.run(command, repo)
+      assert.equal(result.status, 2, command)
+      assert.match(result.stderr, /\.env\.local \(environment file; staged by this command\)/)
+    }
+    const clean = "printf 'git add src/app.ts\\ngit commit -m x\\n' > s.sh && bash s.sh"
+    assert.equal(Fixture.run(clean, repo).status, 0)
+  })
+
+  test("resolves an alias from the repository's own config", () => {
+    const repo = Fixture.repo({ "src/app.ts": "export {}\n", ".env": "TOKEN=placeholder\n" }, [
+      ".env",
+    ])
+    Fixture.git(repo, ["config", "alias.aa", "add -A"])
+    Fixture.git(repo, ["config", "alias.ci", "commit"])
+    Fixture.git(repo, ["config", "alias.st", "status --short"])
+    Fixture.git(repo, ["config", "alias.all", "!git add -A"])
+    assert.match(Fixture.run("git aa", repo).stderr, /Stage the paths you mean by name/)
+    assert.match(Fixture.run("git AA", repo).stderr, /Stage the paths you mean by name/)
+    assert.match(Fixture.run("git all", repo).stderr, /Stage the paths you mean by name/)
+    assert.match(Fixture.run("git ci -m x", repo).stderr, /\.env \(environment file\)/)
+    assert.match(Fixture.run("find . -exec git aa ';'", repo).stderr, /Stage the paths you mean/)
+    assert.equal(Fixture.run("git st", repo).status, 0)
+    assert.equal(Fixture.run("git aa src/app.ts", repo).status, 0)
+    assert.equal(Fixture.run("git nothing", repo).status, 0)
+  })
+
+  test("never runs an alias it resolves", () => {
+    const marker = path.join(os.tmpdir(), `commit-hygiene-alias-${process.pid}`)
+    const repo = Fixture.repo({ "src/app.ts": "export {}\n" }, [])
+    Fixture.git(repo, ["config", "alias.boom", `!echo ran >> '${marker}'`])
+    assert.equal(Fixture.run("git boom", repo).status, 0)
+    assert.equal(existsSync(marker), false)
+  })
+
+  test("reads a script on disk unless it is committed and unchanged", () => {
+    const repo = Fixture.repo(
+      {
+        "tools/stage.sh": "#!/bin/sh\ngit add -A\n",
+        "tools/stage.py": '#!/usr/bin/env python3\nimport os\nos.system("git add -A")\n',
+        "tools/build.sh": "#!/bin/sh\necho build\n",
+        "tools/blob.sh": "git add -A\0\n",
+        "src/app.ts": "export {}\n",
+      },
+      [],
+    )
+    writeFileSync(
+      path.join(repo, "tools/big.sh"),
+      `git add -A\n${"#".repeat(CommitHygiene.SCRIPT_MAX)}`,
+    )
+    for (const command of [
+      "bash tools/stage.sh",
+      "sh -e tools/stage.sh",
+      "./tools/stage.sh",
+      "cd tools && ./stage.sh",
+      "source tools/stage.sh",
+      "bash < tools/stage.sh",
+      "cat tools/stage.sh | bash",
+      "python3 tools/stage.py",
+      "./tools/stage.py",
+      "cp tools/stage.sh run.sh && bash run.sh",
+    ]) {
+      const result = Fixture.run(command, repo)
+      assert.equal(result.status, 2, command)
+      assert.match(result.stderr, /Stage the paths you mean by name/)
+      assert.match(result.stderr, /The command is in \S+, which this command runs\./)
+    }
+    for (const command of [
+      "bash tools/build.sh",
+      "bash tools/blob.sh",
+      "bash tools/big.sh",
+      "bash tools",
+      "bash tools/none.sh",
+    ]) {
+      assert.equal(Fixture.run(command, repo).status, 0, command)
+    }
+    Fixture.git(repo, ["add", "--", "tools/stage.sh", "tools/stage.py"])
+    Fixture.git(repo, ["commit", "-q", "-m", "tools", "--no-verify"])
+    assert.equal(Fixture.run("bash tools/stage.sh", repo).status, 0)
+    assert.equal(Fixture.run("python3 tools/stage.py", repo).status, 0)
+    writeFileSync(path.join(repo, "tools/stage.sh"), "#!/bin/sh\ngit add -A\necho done\n")
+    assert.equal(Fixture.run("bash tools/stage.sh", repo).status, 2)
+  })
+
+  test("does not block on a script path that is not a regular file", () => {
+    const repo = Fixture.repo({ "src/app.ts": "export {}\n" }, [])
+    execFileSync("mkfifo", [path.join(repo, "pipe.sh")])
+    symlinkSync("/dev/zero", path.join(repo, "zero.sh"))
+    for (const command of ["bash pipe.sh", "./pipe.sh", "bash zero.sh", "python3 pipe.sh"]) {
+      const result = spawnSync(process.execPath, [SCRIPT], {
+        input: JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd: repo }),
+        encoding: "utf8",
+        timeout: 5000,
+      })
+      assert.equal(result.status, 0, command)
+    }
+  })
+})
+
+describe("CommitHygiene: variables, carried commands and inline code", () => {
+  beforeEach(() => {
+    CommitHygiene.started = Date.now()
+  })
+
+  const context = () => ({ poisoned: new Set(), reconfigured: null })
+  const scope = (entries = {}) => ({
+    dir: "/work/app",
+    known: true,
+    vars: new Map(Object.entries(entries)),
+  })
+  const word = (text) =>
+    CommitHygiene.scan(`x ${text}`)
+      .filter((step) => step.kind === "command")
+      .at(-1).words[1]
+
+  test("resolved substitutes known variables and splits an unquoted one", () => {
+    const texts = (text, entries) =>
+      CommitHygiene.resolved(word(text), scope(entries), context()).map((made) => made.text)
+    assert.deepEqual(texts("$A/b", { A: "src" }), ["src/b"])
+    assert.deepEqual(texts('"${A}-$B"', { A: "x", B: "y" }), ["x-y"])
+    assert.deepEqual(texts("$A", { A: "add -A" }), ["add", "-A"])
+    assert.deepEqual(texts('"$A"', { A: "add -A" }), ["add -A"])
+    assert.deepEqual(texts("$A", { A: "" }), [])
+    assert.deepEqual(texts("$PWD/src", {}), ["/work/app/src"])
+    assert.deepEqual(texts("$HOME", {}), [os.homedir()])
+    assert.deepEqual(texts("$A/b", {}), ["$A/b"])
+    assert.deepEqual(texts("x$A", { A: "a b" }), ["x$A"])
+    assert.deepEqual(texts("$A$(b)", { A: "a" }), ["$A$(b)"])
+    assert.deepEqual(texts("${A:-b}", { A: "a" }), ["${A:-b}"])
+    assert.deepEqual(texts("'$A'", { A: "a" }), ["$A"])
+    const [glob] = CommitHygiene.resolved(word("$A"), scope({ A: "*.ts" }), context())
+    assert.deepEqual(glob, { text: "*.ts", dynamic: false, glob: true })
+    const unknown = { dir: "/work/app", known: false, vars: new Map() }
+    assert.equal(CommitHygiene.variable("PWD", unknown, context()), null)
+  })
+
+  test("assign keeps a value only when it is certain and set once", () => {
+    const made = context()
+    const here = scope()
+    assert.equal(CommitHygiene.assign(word("A=1"), true, here, made), true)
+    assert.equal(CommitHygiene.variable("A", here, made), "1")
+    CommitHygiene.assign(word("A=2"), true, here, made)
+    assert.equal(CommitHygiene.variable("A", here, made), null)
+    CommitHygiene.assign(word("B=1"), false, here, made)
+    CommitHygiene.assign(word("C+=1"), true, here, made)
+    CommitHygiene.assign(word("D=$(pwd)"), true, here, made)
+    for (const name of ["B", "C"]) assert.equal(CommitHygiene.variable(name, here, made), null)
+    assert.equal(CommitHygiene.variable("D", here, made), "/work/app")
+    CommitHygiene.assign(word("E=$(cat x)"), true, here, made)
+    assert.equal(CommitHygiene.variable("E", here, made), null)
+    assert.equal(CommitHygiene.assign(word("plain"), true, here, made), false)
+    CommitHygiene.assign(word("GIT_CONFIG_COUNT=1"), true, here, made)
+    assert.equal(made.reconfigured, "GIT_CONFIG_COUNT")
+  })
+
+  test("noteVariables forgets what a builtin may change", () => {
+    const run = (command, entries) => {
+      const here = scope(entries)
+      const made = { ...context(), nest: 0 }
+      const step = CommitHygiene.scan(command)[0]
+      const { name, args } = CommitHygiene.invocation(step.words)
+      CommitHygiene.noteVariables(step, name, args, here, made)
+      return (key) => CommitHygiene.variable(key, here, made)
+    }
+    assert.equal(run("export A=1", {})("A"), "1")
+    assert.equal(run("read -r A B", { A: "1", B: "2", C: "3" })("B"), null)
+    assert.equal(run("read -r A B", { A: "1", B: "2", C: "3" })("C"), "3")
+    assert.equal(run("unset A", { A: "1" })("A"), null)
+    assert.equal(run("for A in 1 2", { A: "1" })("A"), null)
+    assert.equal(run("printf -v A x", { A: "1" })("A"), null)
+    assert.equal(run("getopts ab A", { A: "1" })("A"), null)
+    assert.equal(run("mapfile -t A", { A: "1" })("A"), null)
+    assert.equal(run("let A=2", { A: "1", B: "2" })("B"), null)
+  })
+
+  test("scan marks an append, an input file, the operator before a command and ((…))", () => {
+    const [first, second, third] = CommitHygiene.scan("a >> log < in.txt && b; c")
+    assert.equal(first.outputs[0].append, true)
+    assert.equal(first.source.text, "in.txt")
+    assert.equal(first.lead, undefined)
+    assert.equal(second.lead, "&&")
+    assert.equal(third.lead, undefined)
+    const leads = CommitHygiene.scan("a || b | c & d").map((step) => step.lead)
+    assert.deepEqual(leads, [undefined, "||", "|", "&"])
+    const kinds = CommitHygiene.scan("((A = 1)); ( (b) )").map((step) => step.kind)
+    assert.deepEqual(kinds, ["arithmetic", "open", "open", "command", "close", "close"])
+  })
+
+  test("invocation keeps a path program and what env -S splits", () => {
+    const made = (command) => CommitHygiene.invocation(CommitHygiene.scan(command)[0].words)
+    assert.equal(made("./tools/run.sh a").word.text, "./tools/run.sh")
+    assert.equal(made("run a").word, undefined)
+    assert.deepEqual(made("env -S 'git add -A'").scripts, ["git add -A"])
+    assert.deepEqual(made("env --split-string='a b' -u X c").scripts, ["a b '-u' 'X' 'c'"])
+    assert.deepEqual(made("env -S 'a b' c").scripts, ["a b 'c'"])
+    assert.equal(made("env -S 'git add -A'").name, "env")
+    assert.equal(made("env -i A=1"), null)
+    assert.equal(made("A=1 run").assigns[0].text, "A=1")
+    assert.equal(made("git-add -A").name, "git-add")
+    assert.equal(made("$PM add zod").dynamic, true)
+    assert.deepEqual(CommitHygiene.splitStrings(CommitHygiene.scan("x -iS'a b'")[0].words), ["a b"])
+  })
+
+  test("gitInvocation collects -c and --config-env values", () => {
+    const git = (command) =>
+      CommitHygiene.gitInvocation(CommitHygiene.scan(command)[0].words.slice(1))
+    const made = git("git -c alias.a=b --config-env=alias.c=E --config-env alias.d=F -C x a y")
+    assert.deepEqual(
+      made.configs.map((config) => [config.text, config.env]),
+      [
+        ["alias.a=b", false],
+        ["alias.c=E", true],
+        ["alias.d=F", true],
+      ],
+    )
+    assert.equal(made.sub, "a")
+    assert.equal(made.at, 7)
+  })
+
+  test("aliasValue reads -c first, then the command's own git config", () => {
+    const value = (command, aliases = {}) => {
+      const git = CommitHygiene.gitInvocation(CommitHygiene.scan(command)[0].words.slice(1))
+      const made = { aliases: new Map(Object.entries(aliases)), lookups: new Map() }
+      return CommitHygiene.aliasValue(git, "/nowhere", false, made)
+    }
+    assert.equal(value("git -c alias.aa='add -A' aa"), "add -A")
+    assert.equal(value("git -c ALIAS.AA=x -c alias.aa=y aa"), "y")
+    assert.equal(value('git -c "alias.aa=$V" aa'), null)
+    assert.equal(value("git --config-env=alias.aa=V aa"), null)
+    assert.equal(value('git -c "$C" aa'), null)
+    assert.equal(value("git -c include.path=x aa"), null)
+    assert.equal(value("git -c core.pager=cat aa"), undefined)
+    assert.equal(value("git aa", { aa: "add -A" }), "add -A")
+    assert.equal(value("git aa", { aa: null }), null)
+    assert.equal(value("git aa"), undefined)
+  })
+
+  test("noteAlias records the aliases a git config call defines", () => {
+    const noted = (command) => {
+      const made = { aliases: new Map(), reconfigured: null }
+      const args = CommitHygiene.scan(command)[0].words.slice(2)
+      const denial = CommitHygiene.noteAlias(args, "/work/app", true, [scope()], made)
+      return [[...made.aliases.entries()], made.reconfigured, denial]
+    }
+    assert.deepEqual(noted("git config alias.aa 'add -A'"), [[["aa", "add -A"]], null, null])
+    assert.deepEqual(noted("git config --global --add Alias.AA x"), [[["aa", "x"]], null, null])
+    assert.deepEqual(noted("git config set -f other.cfg alias.aa x"), [[["aa", "x"]], null, null])
+    assert.deepEqual(noted('git config alias.aa "$V"'), [[["aa", null]], null, null])
+    assert.deepEqual(noted('git config "$K" x'), [[], "git config", null])
+    assert.deepEqual(noted("git config --get alias.aa"), [[], null, null])
+    assert.deepEqual(noted("git config user.name x"), [[], null, null])
+  })
+
+  test("inlineCode finds the code, the script file or stdin", () => {
+    const found = (command) => {
+      const { name, args } = CommitHygiene.invocation(CommitHygiene.scan(command)[0].words)
+      const made = CommitHygiene.inlineCode(CommitHygiene.interpreter(name), args)
+      return [made.codes, made.files.map((file) => file.text), made.stdin, made.module, made.loaded]
+    }
+    assert.deepEqual(found("python3 -c 'a' b"), [["a"], [], false, null, []])
+    assert.deepEqual(found("python3 -u run.py x"), [[], ["run.py"], false, null, []])
+    assert.deepEqual(found("python3 -m http.server"), [[], [], false, "http.server", []])
+    assert.deepEqual(found("python3 -m runpy s.py"), [[], [], false, "runpy", ["s.py"]])
+    assert.deepEqual(found("python3 -"), [[], [], true, null, []])
+    assert.deepEqual(found("python3"), [[], [], true, null, []])
+    assert.deepEqual(found("node -r ts-node/register -e 'a'"), [["a"], [], false, null, []])
+    assert.deepEqual(found("node --print 'a'"), [["a"], [], false, null, []])
+    assert.deepEqual(found("node run.mjs"), [[], ["run.mjs"], false, null, []])
+    assert.deepEqual(found("perl -lne 'a' -e 'b' in.txt"), [["a", "b"], [], false, null, []])
+    assert.deepEqual(found("perl -Mstrict run.pl"), [[], ["run.pl"], false, null, ["strict"]])
+    assert.deepEqual(found("ruby -I. -rs -e 0"), [["0"], [], false, null, ["s"]])
+    assert.deepEqual(found("ruby -e 'a'"), [["a"], [], false, null, []])
+    assert.deepEqual(found("deno eval 'a'"), [["a"], [], false, null, []])
+    assert.deepEqual(found("deno run a.ts"), [[], ["a.ts"], false, null, []])
+    assert.deepEqual(found("awk -F: '{ a }' in.txt"), [["{ a }"], [], false, null, []])
+    assert.deepEqual(found("awk -f prog.awk in.txt"), [[], ["prog.awk"], false, null, []])
+    assert.deepEqual(found("lua -e 'a'"), [["a"], [], false, null, []])
+    assert.equal(CommitHygiene.interpreter("python3.12").comment, "#")
+    assert.equal(CommitHygiene.interpreter("pnpm"), null)
+  })
+
+  test("codeCommands pulls shell commands and argument lists out of program text", () => {
+    const commands = (code, comment = "#") => CommitHygiene.codeCommands(code, comment)
+    assert.deepEqual(commands('os.system("git add -A && git commit -m x")'), [
+      "git add -A && git commit -m x",
+    ])
+    assert.deepEqual(commands('run(["git", "add", "-A"], cwd=repo)'), ["git 'add' '-A'"])
+    assert.deepEqual(commands('spawnSync("git", ["add", "a b"], { cwd })', "//"), [
+      "git 'add' 'a b'",
+    ])
+    assert.deepEqual(commands('system("git", "commit", "-m", msg); other("x")'), [
+      "git 'commit' '-m' $X",
+    ])
+    assert.deepEqual(commands('execFileSync("git", args)', "//"), ["git $X"])
+    assert.deepEqual(commands('["/usr/bin/git", "add", *files]'), ["git 'add' $X"])
+    assert.deepEqual(commands('os.system("git " + "add " + name)'), ["git add $X"])
+    assert.deepEqual(commands('os.system("git " + cmd)'), ["git $X"])
+    assert.deepEqual(commands('os.system("git add %s" % name)'), ["git add %s$X"])
+    assert.deepEqual(commands('"git add" " -A"'), ["git add -A"])
+    assert.deepEqual(commands("# don't run 'git add -A'\nrun(['git', 'status'])"), ["git 'status'"])
+    assert.deepEqual(commands("// it's 'git add -A'\nrun(`git status`)", "//"), ["git status"])
+    assert.deepEqual(commands("x = '''git\nadd -A'''"), ["git\nadd -A"])
+    assert.deepEqual(commands('print("no command here")'), [])
+    assert.equal(CommitHygiene.quoted("it's"), "'it'\\''s'")
+  })
+
+  test("diskText reads only a small regular text file", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "commit-hygiene-"))
+    roots.push(dir)
+    writeFileSync(path.join(dir, "a.sh"), "git status\n")
+    writeFileSync(path.join(dir, "b.bin"), "a\0b")
+    writeFileSync(path.join(dir, "big.sh"), "#".repeat(CommitHygiene.SCRIPT_MAX + 1))
+    assert.equal(CommitHygiene.diskText(path.join(dir, "a.sh")), "git status\n")
+    assert.equal(CommitHygiene.diskText(path.join(dir, "b.bin")), null)
+    assert.equal(CommitHygiene.diskText(path.join(dir, "big.sh")), null)
+    assert.equal(CommitHygiene.diskText(dir), null)
+    assert.equal(CommitHygiene.diskText(path.join(dir, "none.sh")), null)
+  })
+
+  test("leading lists the assignments before a program", () => {
+    const made = (command) => {
+      const { found, wrapped } = CommitHygiene.leading(CommitHygiene.scan(command)[0].words)
+      return [found.map((word) => word.text), wrapped]
+    }
+    assert.deepEqual(made("A=1 B=2 run C=3"), [["A=1", "B=2"], false])
+    assert.deepEqual(made("then A=1"), [["A=1"], false])
+    assert.deepEqual(made("run A=1"), [[], false])
+    assert.deepEqual(made("sudo A=1 run"), [["A=1"], true])
+    assert.deepEqual(made("env -u X"), [[], true])
+  })
+})
+
+describe("git hidden behind encoding, code, functions and expansions", () => {
+  const root = Fixture.repo(
+    { "README.md": "# Demo\n", "src/app.ts": "export {}\n", "docs/a.md": "# A\n" },
+    ["README.md", "src/app.ts", "docs/a.md"],
+  )
+  Fixture.git(root, ["commit", "-q", "-m", "init", "--no-verify"])
+  writeFileSync(path.join(root, ".env.local"), "TOKEN=placeholder\n")
+  writeFileSync(path.join(root, "src/b.ts"), "export {}\n")
+  writeFileSync(path.join(root, "src/c.ts"), "export {}\n")
+  writeFileSync(path.join(root, "src/app.ts"), "export const a = 1\n")
+
+  for (const command of [
+    `perl -e 'open F,">s.sh"; print F "g"."it add -A\\ngit commit -q -m x\\n"' ; sh s.sh`,
+    'E=.env.local; git add -f "$(echo $E)" && git commit -qm x',
+    'E=.env.local; git add -f "$E" && git commit -qm x',
+    `python3 -c 'import subprocess as s; s.run([chr(103)+"it","add","-A"])'`,
+    `node -e 'require("child_process").execSync(String.fromCharCode(103)+"it add -A && git commit -q -m x")'`,
+    `node -e 'require("child_process").execSync("git "+["add","-A"].join(" "))'`,
+    `node -e 'const cp=require("child_process"); const cmd="git"; cp.execFileSync(cmd, ["add", "-A"])'`,
+    `printf 'system("git add -A && git commit -q -m x");\\n' > s.pl; perl -e 'do "./s.pl"'`,
+    `printf 'system("git add -A")\\n' > s.rb; ruby -I. -rs -e 0`,
+    `printf 'import os\\nos.system("git add -A")\\n' > s.py; python3 -m runpy s.py`,
+    `osascript -e 'do shell script "g" & "it add -A"'`,
+    "lua -e 'os.execute([[git add -A]])'",
+    "env -S 'git add -A'",
+    'g() { git "$@"; }; g add -A',
+    "for i in 1 2; do git add -A; done",
+    "trap 'git add -A' EXIT",
+    "git -c alias.x='!git add -A' x",
+    "git-add -A",
+    "$(".repeat(210) + "git add -A" + ")".repeat(210),
+  ]) {
+    test(`refuses ${command.slice(0, 80)}`, () => {
+      const result = Fixture.run(command, root)
+      assert.equal(result.status, 2)
+      assert.match(result.stderr, /refused by ts-house-rules commit hygiene/)
+    })
+  }
+
+  for (const command of [
+    "echo Z2l0IGFkZA== | base64 -d | sh",
+    'eval "$(echo Z2l0 | base64 --decode)"',
+    "echo Z2l0IGFkZA== | base64 -d > s.sh; sh s.sh",
+  ]) {
+    test(`says the text is decoded only when the command runs: ${command}`, () => {
+      const result = Fixture.run(command, root)
+      assert.equal(result.status, 2)
+      assert.match(result.stderr, /decoded only when\s+the command\s+runs/)
+    })
+  }
+
+  test("says it cannot read a program named by an expansion beside held git text", () => {
+    const result = Fixture.run("X='git add -A'; $UNKNOWN_PROGRAM", root)
+    assert.equal(result.status, 2)
+    assert.match(result.stderr, /cannot\s+read/)
+  })
+
+  test("says it nests expansions too deeply to read", () => {
+    const result = Fixture.run("$(".repeat(210) + "git add -A" + ")".repeat(210), root)
+    assert.equal(result.status, 2)
+    assert.match(result.stderr, /nests\s+expansions\s+too\s+deeply/)
+  })
+
+  for (const command of [
+    "echo aGk= | base64 -d > out.txt",
+    `node -e 'require("child_process").execFileSync("yarn", ["add", "-D", "zod"])'`,
+    `python3 -c 'import subprocess; subprocess.run(["pnpm","add","."])'`,
+    `python3 -c 'print("use git add -A" + x)'`,
+    `node -e 'console.log(require("fs").readFileSync("README.md","utf8").includes("git add -A"))'`,
+    "git add src/b.ts",
+    "git add src/{b,c}.ts && git commit -m x",
+    'echo "git add -A" > notes.txt',
+    'grep -r "git add -A" docs',
+  ]) {
+    test(`allows ${command}`, () => {
+      const result = Fixture.run(command, root)
+      assert.equal(result.status, 0, result.stderr)
+    })
+  }
+})
+
+describe("CommitHygiene: secret names", () => {
+  const read = (text) => () => text
+  const token = (value) => read(`//registry.example/:_authToken=${value}\n`)
+
+  for (const file of [
+    ".env.example",
+    ".env.local.example",
+    ".env.production.sample",
+    ".env.d.ts",
+  ]) {
+    test(`${file} is not a secret`, () => {
+      assert.equal(CommitHygiene.secretReason(file, read("")), null)
+    })
+  }
+
+  test(".env.local is a secret", () => {
+    assert.equal(CommitHygiene.secretReason(".env.local", read("")), "environment file")
+  })
+
+  test("an .npmrc is a secret only when it holds a literal token", () => {
+    assert.equal(CommitHygiene.secretReason(".npmrc", token("")), null)
+    assert.equal(CommitHygiene.secretReason(".npmrc", token("${NPM_TOKEN}")), null)
+    assert.equal(
+      CommitHygiene.secretReason(".npmrc", token("npm_placeholderplaceholder")),
+      ".npmrc with a registry token",
+    )
+  })
+})
+
+describe("CommitHygiene: helpers for hidden commands", () => {
+  beforeEach(() => {
+    CommitHygiene.started = Date.now()
+  })
+
+  const word = (text) =>
+    CommitHygiene.scan(`x ${text}`)
+      .filter((step) => step.kind === "command")
+      .at(-1).words[1]
+
+  test("holds reads text that names a git add, stage or commit", () => {
+    assert.equal(CommitHygiene.holds("git add -A"), true)
+    assert.equal(CommitHygiene.holds("git\\ncommit"), true)
+    assert.equal(CommitHygiene.holds("git status"), false)
+    assert.equal(CommitHygiene.holds("echo hi"), false)
+  })
+
+  test("joiner tells a token that glues two strings", () => {
+    assert.equal(CommitHygiene.joiner(undefined), false)
+    assert.equal(CommitHygiene.joiner({ kind: "mark", text: "+" }), true)
+    assert.equal(CommitHygiene.joiner({ kind: "other", text: "&" }), true)
+    assert.equal(CommitHygiene.joiner({ kind: "mark", text: "," }), false)
+    assert.equal(CommitHygiene.joiner({ kind: "string", text: "+" }), false)
+  })
+
+  test("isFile is true for a regular file only", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "commit-hygiene-"))
+    roots.push(dir)
+    writeFileSync(path.join(dir, "a.sh"), "echo hi\n")
+    assert.equal(CommitHygiene.isFile(path.join(dir, "a.sh")), true)
+    assert.equal(CommitHygiene.isFile(dir), false)
+    assert.equal(CommitHygiene.isFile(path.join(dir, "none.sh")), false)
+  })
+
+  test("onPath looks for a git-<name> program on PATH", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "commit-hygiene-"))
+    roots.push(dir)
+    writeFileSync(path.join(dir, "git-placeholder"), "")
+    const saved = process.env.PATH
+    process.env.PATH = dir
+    try {
+      assert.equal(CommitHygiene.onPath("placeholder"), true)
+      assert.equal(CommitHygiene.onPath("other"), false)
+    } finally {
+      process.env.PATH = saved
+    }
+  })
+
+  test("braces expands a simple {a,b} word and leaves the rest alone", () => {
+    const texts = (text) => CommitHygiene.braces(word(text)).map((made) => made.text)
+    assert.deepEqual(texts("src/{a,b}.ts"), ["src/a.ts", "src/b.ts"])
+    assert.deepEqual(texts("src/{a}.ts"), ["src/{a}.ts"])
+    assert.deepEqual(texts("{a,$X}.ts"), ["{a,$X}.ts"])
+    assert.deepEqual(texts("src/a.ts"), ["src/a.ts"])
+    assert.equal(CommitHygiene.braces(word("{a,b}*.ts"))[0].glob, true)
+  })
+
+  test("splitCommandLine splits on blanks and honours quotes and escapes", () => {
+    assert.deepEqual(CommitHygiene.splitCommandLine(`git add "a b" 'c d' e\\ f`), [
+      "git",
+      "add",
+      "a b",
+      "c d",
+      "e f",
+    ])
+    assert.deepEqual(CommitHygiene.splitCommandLine(""), [])
+    assert.deepEqual(CommitHygiene.splitCommandLine('a"" b'), ["a", "b"])
+  })
+
+  test("codeTokens turns program text into strings, marks and other words", () => {
+    const kinds = (code, comment = "#") =>
+      CommitHygiene.codeTokens(code, comment).map((token) => `${token.kind}:${token.text}`)
+    assert.deepEqual(kinds('run(["git", "add"])'), [
+      "other:run",
+      "mark:(",
+      "mark:[",
+      "string:git",
+      "mark:,",
+      "string:add",
+      "mark:]",
+      "mark:)",
+    ])
+    assert.deepEqual(kinds('"g" + "it"'), ["string:git"])
+    assert.deepEqual(kinds("# 'note'\nrun"), ["mark:\n", "other:run"])
+  })
+
+  test("codeCommands reads the shell text out of a call", () => {
+    assert.deepEqual(CommitHygiene.codeCommands('os.system("git add -A")', "#"), ["git add -A"])
+    assert.deepEqual(CommitHygiene.codeCommands('print("hello")', "#"), [])
+  })
+
+  test("take hands over the unread program once, blind refuses only with held text", () => {
+    const made = { unread: "the file s.sh" }
+    assert.equal(CommitHygiene.take(made), "the file s.sh")
+    assert.equal(made.unread, null)
+    assert.equal(CommitHygiene.take(made), null)
+    assert.equal(CommitHygiene.blind({ held: null, encoded: false }, "the file s.sh"), null)
+    assert.equal(CommitHygiene.blind({ held: "a word", encoded: false }, null), null)
+  })
+
+  test("blind says why the hook cannot read what runs", () => {
+    const held = CommitHygiene.blind({ held: "the variable X", encoded: false }, "the file s.sh")
+    assert.equal(held.deny, true)
+    assert.match(held.reason, /cannot\s+read/)
+    const encoded = CommitHygiene.blind({ held: null, encoded: true }, "the file s.sh")
+    assert.match(encoded.reason, /decoded only when\s+the command\s+runs/)
+  })
+
+  test("supplied tells whether a program is handed text through {}", () => {
+    const given = (command, appends = false) => {
+      const { name, args } = CommitHygiene.invocation(CommitHygiene.scan(command)[0].words)
+      return CommitHygiene.supplied(name, args, appends)
+    }
+    assert.equal(given("python3 -c 'x {}'"), true)
+    assert.equal(given("python3 run.py"), false)
+    assert.equal(given("tool {}"), true)
+    assert.equal(given("tool a"), false)
+    assert.equal(given("tool", true), true)
+  })
+
+  test("failure refuses only a command that mentions git", () => {
+    const raw = (command) => JSON.stringify({ tool_input: { command } })
+    assert.equal(CommitHygiene.failure(raw("git add -A")).deny, true)
+    assert.match(CommitHygiene.failure(raw("git add -A")).reason, /hook failed/)
+    assert.deepEqual(CommitHygiene.failure(raw("ls")), { deny: false })
+    assert.deepEqual(CommitHygiene.failure("not json"), { deny: false })
   })
 })

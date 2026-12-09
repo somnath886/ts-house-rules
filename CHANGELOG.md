@@ -76,6 +76,22 @@ git dependencies; there is no 0.3 or 0.4 of either.
     (0.4.0 did not look at `-u`), and in a chain with a commit they are checked for the
     tracked changes under the path.
   - The hook needs Node 18 or later; on an older Node it says so and checks nothing.
+- **Commit-hygiene hook: hardened after a red-team replay of about 4,500 commands.** It now
+  closes the bypass classes found: scripts written and run in one command, shell-syntax gaps,
+  variable, function, loop and `trap` flow, git `config`, alias and hook tricks
+  (`core.hooksPath`, `.git/hooks/*`, `help.autocorrect`, `PATH`), carrier programs (`xargs`,
+  `find -exec`, `parallel`, `env`, `sudo`, `npx`, …) and git commands inside inline code
+  (python, node, perl, ruby, php, lua, awk and others). It also refuses a command that holds a
+  git add or commit as data while running something it cannot read, and a script decoded from
+  `base64 -d`, `xxd -r`, `rev` and the like.
+  - It fails closed: nesting deeper than 200, more than 20,000 steps, more than 20 seconds of
+    work, and an unexpected error in a command that mentions git all refuse the command.
+  - Fewer false refusals: template env files (`.env.example`, `.env.d.ts`), an `.npmrc` with
+    an empty or `${VAR}` token, prose strings in inline code (`print("git add -A")`), and
+    `xargs git add -u`.
+  - It reads script files and `.npmrc` from disk (regular, size-capped files only) and runs only
+    read-only git plumbing (`diff-files`, not `git diff`). The documented limits in
+    `commit-hygiene.md` list what it still does not catch.
 - **Package versions follow the repository's.** Both check packages go from 0.2.0 to 0.5.0, and
   `housePlugin.meta.version` says the same.
 - **`pnpm check` in this repository now runs the typecheck.**
