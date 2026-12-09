@@ -96,14 +96,18 @@ describe("ReleasePackages.manifestProblems", () => {
 })
 
 describe("ReleasePackages.fileProblems", () => {
-  const pkg = { bin: { "house-docs-check": "./src/cli.mjs" }, main: "./src/index.mjs" }
+  const pkg = { bin: { "house-docs": "./src/house-docs.mjs" }, main: "./src/index.mjs" }
   const good = [
     "LICENSE",
     "README.md",
     "package.json",
     "src/cli.md",
     "src/cli.mjs",
+    "src/house-docs.mjs",
     "src/index.mjs",
+    "src/site/index.mjs",
+    "src/site/site-build.md",
+    "src/site/site-build.mjs",
   ]
 
   it("accepts the expected list", () => {
@@ -111,17 +115,20 @@ describe("ReleasePackages.fileProblems", () => {
   })
   it("reports a missing file, a test, a config, a dotfile and anything outside the layout", () => {
     const files = [
-      ...good.filter((file) => file !== "src/cli.mjs"),
+      ...good.filter((file) => file !== "src/house-docs.mjs"),
       "src/cli.test.mjs",
+      "src/site/site-build.test.mjs",
       "house.config.mjs",
       "node_modules/x/index.js",
       "src/.cache",
       "src/deep/more.mjs",
+      "src/site/deep/more.mjs",
     ]
     expect(ReleasePackages.fileProblems(docs, pkg, files)).toEqual([
-      "missing src/cli.mjs",
-      "missing src/cli.mjs",
+      "missing src/house-docs.mjs",
+      "missing src/house-docs.mjs",
       "test src/cli.test.mjs",
+      "test src/site/site-build.test.mjs",
       "unexpected house.config.mjs",
       "forbidden house.config.mjs",
       "unexpected node_modules/x/index.js",
@@ -129,6 +136,7 @@ describe("ReleasePackages.fileProblems", () => {
       "unexpected src/.cache",
       "forbidden src/.cache",
       "unexpected src/deep/more.mjs",
+      "unexpected src/site/deep/more.mjs",
     ])
   })
   it("lets the installer carry the kit tests it copies, but not its own", () => {

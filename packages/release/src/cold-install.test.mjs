@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
@@ -30,8 +30,13 @@ function scripted(overrides = {}) {
       const messages = ColdInstall.PLANTED_RULES.map((ruleId) => ({ ruleId }))
       return { code: 1, output: JSON.stringify([{ messages }]) }
     }
-    if (planted && key === "exec house-docs-check")
+    if (planted && key === "exec house-docs check")
       return { code: 1, output: "nodoc src/BadName.md\n" }
+    if (key === "exec house-docs build") {
+      mkdirSync(join(cwd, "docs-site"), { recursive: true })
+      writeFileSync(join(cwd, "docs-site", "index.html"), "<!doctype html>")
+      return { code: 0, output: "docs: open docs-site/index.html\n" }
+    }
     return { code: planted ? 1 : 0, output: "" }
   }
   return { exec, calls }
@@ -99,7 +104,7 @@ describe("ColdInstall.files", () => {
     const manifest = JSON.parse(files.get("package.json"))
     expect(manifest.packageManager).toBe("pnpm@10.34.5")
     expect(manifest.devDependencies).toEqual({
-      "@ts-house-rules/docs-check": "file:/tmp/t/docs.tgz",
+      "@ts-house-rules/docs": "file:/tmp/t/docs.tgz",
       eslint: "9.39.5",
       "eslint-plugin-ts-house-rules": "file:/tmp/t/plugin.tgz",
       typescript: "5.9.3",
@@ -189,10 +194,12 @@ describe("ColdInstall.check", () => {
       "exec tsc --version",
       "exec eslint .",
       "exec house-repo-check",
-      "exec house-docs-check",
+      "exec house-docs check",
       "exec eslint --format json . (planted)",
       "exec house-repo-check (planted)",
-      "exec house-docs-check (planted)",
+      "exec house-docs check (planted)",
+      "exec house-docs build (planted)",
+      "exec house-docs check (planted)",
     ])
     expect(existsSync(join(dir, "src/price-format.md"))).toBe(true)
     expect(lines).toContain("[eslint10-ts6] $ pnpm install -> exit 0")
@@ -217,7 +224,8 @@ describe("ColdInstall.check", () => {
       "exec tsc --version": { code: 0, output: "Version 5.0.0\n" },
       "exec house-repo-check": { code: 1, output: "kebab src/x.ts\n" },
       "exec eslint --format json . (planted)": { code: 0, output: "[]" },
-      "exec house-docs-check (planted)": { code: 0, output: "house-docs-check: ok\n" },
+      "exec house-docs check (planted)": { code: 0, output: "house-docs: ok\n" },
+      "exec house-docs build (planted)": { code: 1, output: "error\n" },
     })
     const result = ColdInstall.check(first, join(temp(), "cell"), tarballs, { exec, log: () => {} })
     expect(result.problems).toEqual([
@@ -227,8 +235,11 @@ describe("ColdInstall.check", () => {
       "eslint . (planted): house/file-naming did not fire",
       "eslint . (planted): house/no-comments did not fire",
       "eslint . (planted): house/sibling-test did not fire",
-      "house-docs-check (planted): exit 0, expected 1",
-      "house-docs-check (planted): no nodoc finding",
+      "house-docs check (planted): exit 0, expected 1",
+      "house-docs check (planted): no nodoc finding",
+      "house-docs build: exit 1, expected 0",
+      "house-docs build: no docs-site/index.html",
+      "house-docs check (after build): exit 0, expected 1",
     ])
   })
 })
@@ -258,7 +269,7 @@ describe("ColdInstall.run", () => {
       ColdInstall.run(["--out", out, "--cell", "eslint10-ts6"], { ...io, ...scripted() }),
     ).toBe(0)
     expect(existsSync(join(out, "tarballs", "eslint-plugin-ts-house-rules-0.5.0.tgz"))).toBe(true)
-    expect(existsSync(join(out, "tarballs", "ts-house-rules-docs-check-0.5.0.tgz"))).toBe(true)
+    expect(existsSync(join(out, "tarballs", "ts-house-rules-docs-0.5.0.tgz"))).toBe(true)
     expect(lines).toContain("cold-install: eslint10-ts6 install warnings: none")
     expect(lines.at(-1)).toBe("cold-install: eslint10-ts6 ok")
     const again = join(temp(), "out")

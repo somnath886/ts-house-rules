@@ -28,8 +28,9 @@ instead.
   what ESLint does not see (directory names, `.md` names, ignored folders).
   It compares the tree with its naming baseline; a new violation fails, a
   fixed one must leave the baseline. The baseline only shrinks.
-- **The docs check** (`house-docs-check`): every doc rule in §5. Its
-  baseline may only shrink.
+- **The docs check** (`house-docs check`, from `@ts-house-rules/docs`):
+  every doc rule in §5. Its baseline may only shrink. `house-docs build`
+  turns the same docs into a static site and never fails the gate.
 
 The code roots, aliases and project-specific exceptions live in
 `house.config.mjs` (`defineHouseConfig`), when the project has one.

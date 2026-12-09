@@ -5,7 +5,7 @@ Three packages are published to npm from this repository, all at the repository'
 | Package                        | Published from                          | What it is                           |
 | ------------------------------ | --------------------------------------- | ------------------------------------ |
 | `eslint-plugin-ts-house-rules` | `packages/eslint-plugin-ts-house-rules` | the `house/*` rules and repo check   |
-| `@ts-house-rules/docs-check`   | `packages/docs-check`                   | `house-docs-check`                   |
+| `@ts-house-rules/docs`         | `packages/docs`                         | `house-docs` (check and site)        |
 | `ts-house-rules`               | the repository root                     | the installer, with what it installs |
 
 The root's `files` list limits the installer tarball to `packages/installer` (no tests),
@@ -17,7 +17,7 @@ Nothing here runs in CI: there is no publish step and no npm token in the reposi
 
 ## Once, before the first publish
 
-1. **The npm scope.** `@ts-house-rules/docs-check` needs the npm organisation `ts-house-rules`
+1. **The npm scope.** `@ts-house-rules/docs` needs the npm organisation `ts-house-rules`
    to exist and your account to be able to publish to it. Create it at
    <https://www.npmjs.com/org/create> (the free plan allows public packages), or check that you
    own it: `npm org ls ts-house-rules` after logging in.
@@ -54,7 +54,7 @@ Nothing here runs in CI: there is no publish step and no npm token in the reposi
 
    ```sh
    (cd packages/eslint-plugin-ts-house-rules && npm pack --dry-run)
-   (cd packages/docs-check && npm pack --dry-run)
+   (cd packages/docs && npm pack --dry-run)
    npm pack --dry-run
    ```
 
@@ -68,7 +68,7 @@ Nothing here runs in CI: there is no publish step and no npm token in the reposi
    ```sh
    npm login
    (cd packages/eslint-plugin-ts-house-rules && npm publish)
-   (cd packages/docs-check && npm publish)
+   (cd packages/docs && npm publish)
    npm publish
    ```
 
@@ -90,14 +90,14 @@ In an empty folder outside any project:
 
 ```sh
 npm view eslint-plugin-ts-house-rules@0.5.0 version repository.url
-npm view @ts-house-rules/docs-check@0.5.0 version peerDependencies
+npm view @ts-house-rules/docs@0.5.0 version peerDependencies
 npm view ts-house-rules@0.5.0 version bin
 
 mkdir sample && cd sample && git init && npm init -y
 npx ts-house-rules@0.5.0 install --stacks next --dry-run
-pnpm add -D --save-exact eslint@10.16.0 typescript@6.0.3 typescript-eslint@8.75.0 eslint-plugin-ts-house-rules@0.5.0 @ts-house-rules/docs-check@0.5.0
+pnpm add -D --save-exact eslint@10.16.0 typescript@6.0.3 typescript-eslint@8.75.0 eslint-plugin-ts-house-rules@0.5.0 @ts-house-rules/docs@0.5.0
 pnpm exec house-repo-check --help
-pnpm exec house-docs-check --help
+pnpm exec house-docs --help
 ```
 
 Each `npm view` must show the version and this repository's URL, the dry run must list the rule

@@ -149,7 +149,8 @@ Two dev dependencies carry the checks, both published on npm:
 - `eslint-plugin-ts-house-rules`: the `house/*` ESLint rules, a preset per
   stack, `defineHouseConfig`, `HousePlugin.configure` and the
   `house-repo-check` CLI.
-- `@ts-house-rules/docs-check`: the `house-docs-check` CLI.
+- `@ts-house-rules/docs`: the `house-docs` CLI (`house-docs check`, and
+  `house-docs build` for the docs site).
 
 1. Pick the versions: the latest of each (`npm view <name> version`), or
    the ones the user names. Check the source with
@@ -166,7 +167,7 @@ Two dev dependencies carry the checks, both published on npm:
    tells), pinned to the exact versions:
 
    ```sh
-   pnpm add -D --save-exact eslint-plugin-ts-house-rules@<version> @ts-house-rules/docs-check@<version>
+   pnpm add -D --save-exact eslint-plugin-ts-house-rules@<version> @ts-house-rules/docs@<version>
    ```
 
    (`npm install -D --save-exact`, `yarn add -D --exact`,
@@ -178,7 +179,7 @@ Two dev dependencies carry the checks, both published on npm:
 Run the bins only through `package.json` scripts or the package manager's
 exec (`pnpm exec house-repo-check`, `npm exec --no -- house-repo-check`,
 `yarn house-repo-check`, `bunx --no-install house-repo-check`). Never
-`npx house-repo-check` or `npx house-docs-check`: the bin names are not
+`npx house-repo-check` or `npx house-docs`: the bin names are not
 package names, so `npx` would download whatever package has that name.
 
 ## 5. `house.config.mjs`
@@ -216,8 +217,8 @@ export default defineHouseConfig({
   `naming.replace` names them. Add `aliases` only when the
   project's `tsconfig.json` `paths` differ from the preset's (`@/` → the
   root in Next, `@/` → `src` in Vite). An unknown key is an error.
-- `docs` configures `house-docs-check`; leave it out when the docs check is
-  not adopted (step 6).
+- `docs` configures `house-docs check` and `house-docs build`; leave it
+  out when the docs check is not adopted (step 6).
 - `commitHygiene.blocked` lists the globs (relative to the repo root) the
   commit-hygiene hook refuses to commit, replacing the default `mocks/**`
   and `**/*.har`. Write it as an array of string literals: the hook reads
@@ -248,7 +249,7 @@ Nothing is wired into a gate yet. Count first; fix nothing.
 
 2. **Repo check.** `pnpm exec house-repo-check` writes nothing without
    `--update-baseline`; with no baseline every violation prints.
-3. **Docs check.** `pnpm exec house-docs-check --all` writes nothing
+3. **Docs check.** `pnpm exec house-docs check --all` writes nothing
    either; its last lines give the count per rule.
 
 Report one table, `check | rule | findings | files`, and where the house
@@ -287,17 +288,24 @@ be enabled reports nothing.
 yes) so only new violations fail, or to leave the script out. A project
 with its own naming baseline keeps it.
 
-**The docs check is a gate only where the docs follow the house format.**
-If the project has its own docs checker or docs rule, or the format rules
+**The docs check is a gate only where the docs follow a format it knows.**
+It has two: the house format (the default) and `docs.format: "headings"`
+(a doc per source, one `` ## `Name` `` heading per export, a backticked
+mention of each public method, no stale heading; none of the format
+rules). A
+project whose own checker defines the headings format may switch to it
+only after `house-docs check --all` and its own checker report the same
+findings on the same tree. Otherwise, if the project has its own docs
+checker or docs rule, or the format rules
 (`constants`, `description`, `codeblock`, `codeblock-unparsed`,
 `signature`, `params`) fail across the existing docs, do not add
-`house-docs-check` to any script, hook or CI step. Report the counts per
+`house-docs check` to any script, hook or CI step. Report the counts per
 rule, leave the project's own checker and its `docs:check` script exactly
 as they are, leave `docs` out of `house.config.mjs`, and say that moving
 the docs to the house format is its own project (no doc can pass two
 formats that disagree). Ask whether to keep the package for later counts
 or remove it. Only a project with no docs convention of its own is offered
-the baseline (`house-docs-check --update-baseline --allow-grow`, once, with
+the baseline (`house-docs check --update-baseline --allow-grow`, once, with
 the user's yes).
 
 ## 7. Enable what was decided
@@ -328,7 +336,7 @@ Show each change and ask.
    there too.
 3. `package.json` scripts, only for what was adopted:
    `"repo:check": "house-repo-check"` and
-   `"docs:check": "house-docs-check"`. Keep every existing script; if a
+   `"docs:check": "house-docs check"`. Keep every existing script; if a
    name is taken (the project's own `docs:check`), theirs stays and the
    house check gets another name or none. Add a check to the project's
    aggregate gate (`check`, CI, a git hook) only with the user's yes.

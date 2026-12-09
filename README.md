@@ -12,9 +12,11 @@ together:
   index files that only re-export, no comments, colocated tests), a preset
   per stack, `defineHouseConfig` for `house.config.mjs`, and the
   `house-repo-check` CLI that walks the whole repo against a baseline.
-- **`@ts-house-rules/docs-check`** (`packages/docs-check`): the
-  `house-docs-check` CLI, which keeps a sibling `.md` doc for every source
-  in one format, with a baseline that only shrinks.
+- **`@ts-house-rules/docs`** (`packages/docs`): the `house-docs` CLI.
+  `house-docs check` keeps a sibling `.md` doc for every source in one
+  format (the house format, or the `headings` profile), with a baseline
+  that only shrinks; `house-docs build` renders the docs as a static site
+  for an app or a monorepo.
 
 All three are on npm at one version: the installer as `ts-house-rules`, and
 the two check packages under their own names. `CHANGELOG.md` lists what
@@ -264,22 +266,22 @@ never runs it.
 ## Packages
 
 ```sh
-pnpm add -D --save-exact eslint-plugin-ts-house-rules@0.5.0 @ts-house-rules/docs-check@0.5.0
+pnpm add -D --save-exact eslint-plugin-ts-house-rules@0.5.0 @ts-house-rules/docs@0.5.0
 ```
 
 | Package                        | Peers                                                            | Tested on                                             |
 | ------------------------------ | ---------------------------------------------------------------- | ----------------------------------------------------- |
 | `eslint-plugin-ts-house-rules` | `eslint` `^9.39.0 \|\| ^10.0.0`; optional `typescript-eslint` ^8 | ESLint 9.39.5 and 10.16.0, TypeScript 5.9.3 and 6.0.3 |
-| `@ts-house-rules/docs-check`   | `typescript` `>=5.9.3 <6.1.0`, `typescript-eslint` `^8.69.0`     | TypeScript 5.9.3 and 6.0.3                            |
+| `@ts-house-rules/docs`         | `typescript` `>=5.9.3 <6.1.0`, `typescript-eslint` `^8.69.0`     | TypeScript 5.9.3 and 6.0.3                            |
 
 TypeScript 7 is not supported. Run the bins through a `package.json` script
 or the package manager's exec (`pnpm exec house-repo-check`,
-`pnpm exec house-docs-check`), never `npx <bin>`: the bin names are not
+`pnpm exec house-docs check`), never `npx <bin>`: the bin names are not
 package names. See each package's README for its rules, options and
 baseline workflow:
 
 - `packages/eslint-plugin-ts-house-rules/README.md`
-- `packages/docs-check/README.md`
+- `packages/docs/README.md`
 - `packages/installer/README.md`
 
 `CHANGELOG.md` lists every release; `RELEASING.md` is how one is published.

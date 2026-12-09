@@ -71,7 +71,7 @@ Static data:
   `testExtensions`, `orphanTests`, `aliases`, `naming`, `privateFolders`,
   `libLayout`, `suppressionPrefix`, `suppressible`. Rule options accept
   exactly these.
-- `PASSTHROUGH_KEYS`: `docs` (read by the docs-check package) and
+- `PASSTHROUGH_KEYS`: `docs` (read by the `@ts-house-rules/docs` package) and
   `commitHygiene` (read by the Claude plugin's commit hook). A house config
   may hold them; their contents are not validated and never reach the rules
   or the repo check.

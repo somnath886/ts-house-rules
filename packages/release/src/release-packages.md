@@ -7,7 +7,7 @@ npm will accept, and a tarball that holds what the package needs and nothing els
 Three packages are published. `ts-house-rules` is the repository root: its `files` list ships
 the installer (`packages/installer/bin` and `src`, tests left out) with the folders it copies
 from, so `npx ts-house-rules install` and `npx github:<owner>/ts-house-rules install` unpack the
-same files. The other two are `eslint-plugin-ts-house-rules` and `@ts-house-rules/docs-check`,
+same files. The other two are `eslint-plugin-ts-house-rules` and `@ts-house-rules/docs`,
 each packed from its own folder.
 
 ## `ReleasePackages`
