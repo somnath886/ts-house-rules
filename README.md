@@ -246,7 +246,7 @@ hook run a program, so it is shelved until it is fixed:
   `settings.local.json`, or another command, that still mentions the hook,
   for you to edit. It does this once, so a hook you register yourself later
   is left alone;
-- `--no-hook` is accepted and does nothing; `--hook` is refused.
+- `--no-hook` is accepted and does nothing; `--hook` prints a warning and is ignored.
 
 The commit rules in `house-core.md` section 7 (stage files by name, review
 the staged list) still apply; nothing enforces them now. The script, its

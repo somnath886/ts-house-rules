@@ -94,13 +94,15 @@ describe("a fresh install with the hook shelved", () => {
     expect(lines.some((line) => /hook|settings\.json/.test(line))).toBe(false)
     expect(lines).toContain("done: 4 written, 0 removed, 0 kept as yours, 0 left")
   })
-  it("refuses --hook and accepts --no-hook as a no-op", async () => {
-    expect(await run(["install", "--stacks", "", "--hook"])).toBe(2)
-    expect(lines).toEqual([
-      "error: --hook: the commit-hygiene hook is shelved since 0.6.1 and ts-house-rules no " +
-        "longer installs it",
-    ])
-    expect(existsSync(claude())).toBe(false)
+  it("warns on --hook and installs without it, and accepts --no-hook as a no-op", async () => {
+    expect(await run(["install", "--stacks", "", "--hook"])).toBe(0)
+    expect(lines).toContain(
+      "warning: --hook is ignored: the commit-hygiene hook is shelved since 0.6.1 and " +
+        "ts-house-rules no longer installs it",
+    )
+    expect(existsSync(join(claude(), "hooks"))).toBe(false)
+    expect(existsSync(join(claude(), "settings.json"))).toBe(false)
+    expect(manifest().hook).toBe(false)
     expect(await run(["install", "--stacks", "", "--no-hook"])).toBe(0)
     expect(existsSync(join(claude(), "hooks"))).toBe(false)
     expect(existsSync(join(claude(), "settings.json"))).toBe(false)

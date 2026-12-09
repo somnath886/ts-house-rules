@@ -39,7 +39,7 @@ export class InstallCli {
   static RETIRED = ["--no-hook"]
 
   static HOOK_SHELVED =
-    "--hook: the commit-hygiene hook is shelved since 0.6.1 and ts-house-rules no longer installs it"
+    "warning: --hook is ignored: the commit-hygiene hook is shelved since 0.6.1 and ts-house-rules no longer installs it"
 
   static SOURCE = resolve(
     dirname(fileURLToPath(import.meta.url)),
@@ -98,6 +98,7 @@ export class InstallCli {
       kitsSource: null,
       skip: null,
       restore: null,
+      hookFlag: false,
     }
     const args = named ? argv.slice(1) : argv
     for (let i = 0; i < args.length; i += 1) {
@@ -105,7 +106,10 @@ export class InstallCli {
       if (options.command === "uninstall" && !InstallCli.UNINSTALL_FLAGS.includes(flag)) {
         throw new Error(InstallCli.USAGE)
       }
-      if (flag === "--hook") throw new Error(InstallCli.HOOK_SHELVED)
+      if (flag === "--hook") {
+        options.hookFlag = true
+        continue
+      }
       if (InstallCli.RETIRED.includes(flag)) continue
       if (InstallCli.SWITCHES.has(flag)) {
         options[InstallCli.SWITCHES.get(flag)] = true
@@ -488,6 +492,7 @@ export class InstallCli {
     const kitPlan = InstallCli.kitPlan(root, options, previous, kitsSource)
     const fromVersion = previous.version === null ? "" : ` (installed: ${previous.version})`
     io.log(`ts-house-rules ${version} into ${claudeDir}${fromVersion}`)
+    if (options.hookFlag) io.log(InstallCli.HOOK_SHELVED)
     for (const path of previous.ignored) {
       io.log(`  ${"ignored".padEnd(14)} ${InstallManifest.FILE} entry ${JSON.stringify(path)}`)
     }

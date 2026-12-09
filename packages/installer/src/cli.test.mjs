@@ -667,7 +667,9 @@ describe("InstallCli.parse", () => {
       kitsSource: null,
       skip: null,
       restore: null,
+      hookFlag: false,
     })
+    expect(InstallCli.parse(["--hook"]).hookFlag).toBe(true)
     expect(InstallCli.parse(["-h"]).help).toBe(true)
     expect(InstallCli.parse(["--skip", "a,b", "--restore", "c", "--apply-ignores"])).toMatchObject({
       command: "install",

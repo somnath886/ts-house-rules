@@ -61,7 +61,7 @@ or writing anything.
   and says in one line that the hook was removed and why. It does this once: later installs
   never touch a hook the project registers itself. A command that only mentions the script, a
   `settings.local.json`, or a symlinked or unparsable `settings.json` that names the hook is
-  reported, never edited. `--no-hook` is accepted and does nothing; `--hook` is refused.
+  reported, never edited. `--no-hook` is accepted and does nothing; `--hook` prints a warning and is ignored.
 
 See the repository README for the full table of files and flags, and, in the repository,
 `packages/installer/src/*.md` for each module.

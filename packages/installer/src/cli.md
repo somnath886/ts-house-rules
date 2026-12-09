@@ -59,7 +59,7 @@ older install it takes the hook out:
 - when the script or the entry was removed, one line says the hook was removed and why
   (`InstallSettings.SHELVED`); when something was only reported, `InstallSettings.SHELVED_LEFT`
   says to remove it by hand. A dry run prints the same lines;
-- the manifest records `hook: false`; `--no-hook` is accepted and ignored, `--hook` is refused.
+- the manifest records `hook: false`; `--no-hook` is accepted and ignored; `--hook` prints a warning and the install goes on without it.
 
 ## Uninstall
 
@@ -183,7 +183,7 @@ from [install-plan.md](install-plan.md), `Manifest` from
 - `COMMANDS`: `install` (the default) and `uninstall`.
 - `UNINSTALL_FLAGS`: the only flags `uninstall` accepts.
 - `RETIRED`: install flags that are still accepted and do nothing (`--no-hook`).
-- `HOOK_SHELVED`: the error `--hook` gets: the hook is shelved and no longer installed.
+- `HOOK_SHELVED`: the warning `--hook` prints: the flag is ignored, because the hook is shelved and no longer installed.
 - `SOURCE`: the plugin folder in this repository, `plugins/ts-house-rules`.
 - `KITS_SOURCE`: the kits folder in this repository, `packages/kits/src`.
 - `VALUES`: the flags that take a value (`--stacks`, `--dir`, `--source`, `--with`,
@@ -197,7 +197,8 @@ from [install-plan.md](install-plan.md), `Manifest` from
   other command.
   - `argv`: the arguments after the script.
   - Throws `USAGE` on an unknown flag, a flag without its value, `--overwrite` with `--keep`, or
-    a flag `uninstall` does not accept; throws `HOOK_SHELVED` on `--hook`.
+    a flag `uninstall` does not accept. `--hook` sets `hookFlag`, which makes `install` print
+    `HOOK_SHELVED` and go on.
 - `version(source)`: the plugin version from `.claude-plugin/plugin.json`.
   - `source`: the plugin folder.
 - `diff(claudeDir, entry, log)`: shows `git diff --no-index` between the project's file and the
@@ -392,7 +393,7 @@ copy and saying where; the home folder, the filesystem root and a folder that is
 written; `isMain`, and `src/cli.mjs` run directly.
 
 `cli.hook-shelved.test.mjs`: a fresh install with no hook script, no `settings.json` and
-`hook: false`; `--hook` refused and `--no-hook` a no-op; an upgrade from a 0.6.0 install (dry
+`hook: false`; `--hook` warned about and ignored, `--no-hook` a no-op; an upgrade from a 0.6.0 install (dry
 run, then for real) removing the script, its `.claude/hooks/` folder, the hook's entry and the
 manifest entry while every other hook and setting stays, and saying why once, then nothing on a
 rerun; a `settings.json` the installer created deleted, one the project made emptied; a script

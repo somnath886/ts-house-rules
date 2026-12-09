@@ -31,8 +31,8 @@ shipping it. The check packages change only their version.
   that does not parse or is a symlink are named, never edited. The output says in one line that
   the hook was removed and why. `uninstall` still removes the hook file and entry of an older
   install, and leaves `settings.json` alone for a 0.6.1 one.
-- **`--hook` is refused** (exit 2) and **`--no-hook` is accepted and does nothing**, so scripts
-  that pass it keep working. `--restore commit-hygiene` is now an unknown name.
+- **`--hook` prints a warning and is ignored**, and **`--no-hook` is accepted and does nothing**,
+  so scripts that pass either keep working and still remove an old hook. `--restore commit-hygiene` is now an unknown name.
 - **The plugin no longer registers the hook**: `hooks/hooks.json` is gone, so plugin users stop
   running it after they update the plugin.
 - **The hook script is no longer published** in the `ts-house-rules` package. It stays in the
