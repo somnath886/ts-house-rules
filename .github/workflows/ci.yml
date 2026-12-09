@@ -77,5 +77,6 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+          package-manager-cache: false
       - name: Pack both check packages and install them into fresh projects with an empty store
         run: node packages/release/src/cold-install.mjs --out "$RUNNER_TEMP/cold-install"
