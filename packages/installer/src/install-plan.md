@@ -21,12 +21,13 @@ Builds and applies the plan. Paths are relative to `.claude/`, with `/` separato
 
 ```ts
 class InstallPlan {
-  static ALWAYS: ["core", "security"]
+  static ALWAYS: ["core", "security", "agents"]
   static HOOK: { from: "scripts/commit-hygiene.mjs"; to: "hooks/commit-hygiene.mjs" }
   static BACKUP_DIR: "ts-house-rules-backup"
   static walk(dir: string): string[]
   static posix(file: string): string
   static sources(sourceDir: string, stacks: string[]): Map<string, string>
+  static agentNames(sourceDir: string): string[]
   static linkFree(claudeDir: string, path: string): boolean
   static DEFAULTS: PlanOptions
   static BACKUP_LIMIT: number
@@ -61,7 +62,8 @@ the first time the deletion is seen. `Action` is one of the table's actions.
 paths (`declined` holds only the fresh ones). `Manifest` is from
 [install-manifest.md](install-manifest.md).
 
-- `ALWAYS`: the rule files every project gets.
+- `ALWAYS`: the rule files every install writes. `house-agents` among them can be skipped
+  (`InstallSkip.OPTIONAL_RULES`).
 - `HOOK`: where the hook script is in the plugin folder and where it goes in `.claude/`.
 - `BACKUP_DIR`: the folder in `.claude/` that keeps the project's copy of every file an install
   overwrote. The installer never removes it and never records it in the manifest.
@@ -70,10 +72,13 @@ paths (`declined` holds only the fresh ones). `Manifest` is from
 - `posix(file)`: `file` with `/` separators.
   - `file`: a relative path.
 - `sources(sourceDir, stacks)`: the files to install, keyed by their path in `.claude/`:
-  `rules/house-<name>.md` for `ALWAYS` and each stack, every file under `skills/`, and the hook
-  script.
+  `rules/house-<name>.md` for `ALWAYS` and each stack, every file under `skills/`,
+  `agents/<name>.md` for each of `agentNames`, and the hook script.
   - `sourceDir`: the plugin folder (`plugins/ts-house-rules`).
   - `stacks`: from `InstallStacks`.
+- `agentNames(sourceDir)`: the agent definitions this copy ships: the kebab-case `.md` files
+  directly under `agents/`, without `.md`, sorted; none when the folder is missing.
+  - `sourceDir`: the plugin folder.
 - `linkFree(claudeDir, path)`: whether no existing folder or file from `claudeDir` down to
   `path` is a symlink, so a write or a removal cannot land outside `.claude/`.
   - `claudeDir`: the project's `.claude` folder.
@@ -151,7 +156,8 @@ without passing a symlink, checked when the plan is built and again when it is a
 
 ## Tests
 
-`install-plan.test.mjs`: the source list; a first install; update, keep, remove and orphan on a
+`install-plan.test.mjs`: the source list; the agent names (top-level kebab-case files only, none
+without the folder); a first install; update, keep, remove and orphan on a
 reinstall; a declined file kept until the shipped version changes; an overwrite; empty folders
 pruned; a symlinked `skills/` folder left untouched; a `../` removal refused; an overwrite backed
 up, nothing backed up on creates and updates, an earlier backup never overwritten (the same copy

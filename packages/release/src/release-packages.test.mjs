@@ -165,7 +165,7 @@ describe("ReleasePackages.packed and problems", () => {
       expect(files.every((file) => !file.startsWith("..") && !file.startsWith("/"))).toBe(true)
     }
   })
-  it("ships every skill, rule and kit file the installer reads", { timeout: 60000 }, () => {
+  it("ships every skill, rule, agent and kit file the installer reads", { timeout: 60000 }, () => {
     const files = new Set(ReleasePackages.packed(installer))
     const expected = execFileSync(
       "git",
@@ -176,6 +176,7 @@ describe("ReleasePackages.packed and problems", () => {
         "--exclude-standard",
         "plugins/ts-house-rules/skills",
         "plugins/ts-house-rules/rules",
+        "plugins/ts-house-rules/agents",
         "packages/kits/src",
       ],
       { cwd: ReleasePackages.ROOT, encoding: "utf8" },
@@ -204,6 +205,8 @@ describe("ReleasePackages.pack and unpack", () => {
       const files = tree(local)
       expect(files.size).toBeGreaterThan(40)
       expect([...files.keys()]).toContain(".claude/skills/setup/SKILL.md")
+      expect([...files.keys()]).toContain(".claude/agents/opus-engineer.md")
+      expect([...files.keys()]).toContain(".claude/rules/house-agents.md")
       expect([...files.keys()]).toContain("lib/shared/result.ts")
       expect(tree(packed)).toEqual(files)
     },

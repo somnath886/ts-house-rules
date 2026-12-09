@@ -9,6 +9,7 @@ export class InstallManifest {
     /^rules\/house-[a-z0-9-]+\.md$/,
     /^hooks\/commit-hygiene\.mjs$/,
     /^skills\/[a-z0-9-]+(?:\/[A-Za-z0-9_.-]+)+$/,
+    /^agents\/[a-z0-9-]+\.md$/,
   ]
 
   static NAME = /^[a-z0-9][a-z0-9-]*$/

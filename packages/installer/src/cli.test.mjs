@@ -41,7 +41,7 @@ beforeEach(() => {
   source = mkdtempSync(join(tmpdir(), "install-cli-src-"))
   project = mkdtempSync(join(tmpdir(), "install-cli-dst-"))
   put(source, ".claude-plugin/plugin.json", JSON.stringify({ version: "9.9.9" }))
-  for (const name of ["core", "security", "next", "vite", "shadcn", "library"]) {
+  for (const name of ["core", "security", "agents", "next", "vite", "shadcn", "library"]) {
     put(source, `rules/house-${name}.md`, name)
   }
   put(source, "skills/one/SKILL.md", "one")
@@ -448,7 +448,7 @@ describe("InstallCli --skip and --restore", () => {
     expect(lines.at(-1)).toMatch(/house-core cannot be skipped/)
     expect(await run(["install", "--skip", "house-security,one"])).toBe(1)
     expect(await run(["install", "--skip", "nope"])).toBe(1)
-    expect(lines.at(-1)).toMatch(/--skip: unknown skill or rule layer: nope/)
+    expect(lines.at(-1)).toMatch(/--skip: unknown skill, agent or rule layer: nope/)
     expect(await run(["install", "--restore", "nope"])).toBe(1)
     expect(await run(["install", "--skip", "one", "--restore", "one"])).toBe(1)
     expect(lines.at(-1)).toMatch(/named by both --skip and --restore/)
@@ -533,12 +533,12 @@ describe("InstallCli uninstall", () => {
     expect(existsSync(join(claude(), "rules/house-core.md"))).toBe(true)
     expect(existsSync(join(claude(), InstallManifest.FILE))).toBe(true)
     expect(await uninstall()).toBe(0)
-    expect(lines).toContain("done: 5 removed, 0 left")
+    expect(lines).toContain("done: 6 removed, 0 left")
     expect(existsSync(claude())).toBe(false)
     expect(await uninstall()).toBe(1)
     expect(lines.at(-1)).toMatch(/^error: nothing to uninstall/)
     expect(await run(["install"])).toBe(0)
-    expect(lines.at(-2)).toBe("done: 5 written, 0 removed, 0 kept as yours, 0 left")
+    expect(lines.at(-2)).toBe("done: 6 written, 0 removed, 0 kept as yours, 0 left")
   })
   it("leaves changed files, the project's own files and settings, and says where the backups are", async () => {
     put(
@@ -555,7 +555,7 @@ describe("InstallCli uninstall", () => {
     expect(lines).toContain("  left (changed here) .claude/rules/house-core.md")
     expect(lines).toContain("  hook removed   .claude/settings.json")
     expect(lines).toContain("  left           .claude/ts-house-rules-backup/")
-    expect(lines).toContain("done: 4 removed, 1 left")
+    expect(lines).toContain("done: 5 removed, 1 left")
     expect(lines.at(-1)).toBe(
       "the copies earlier installs made are still in .claude/ts-house-rules-backup/; nothing was " +
         "restored from it (your own version of skills/one/SKILL.md is there)",
@@ -829,7 +829,25 @@ describe("InstallCli.run", () => {
     const manifest = InstallManifest.read(claude)
     expect(manifest.version).toBe("9.9.9")
     expect(manifest.stacks).toEqual(["next"])
-    expect(lines.at(-2)).toBe("done: 5 written, 0 removed, 0 kept as yours, 0 left")
+    expect(lines.at(-2)).toBe("done: 6 written, 0 removed, 0 kept as yours, 0 left")
+  })
+
+  it("installs the agent definitions, skips one by name and restores it", async () => {
+    put(source, "agents/helper.md", "helper")
+    put(source, "agents/writer.md", "writer")
+    expect(await run([])).toBe(0)
+    const claude = join(project, ".claude")
+    expect(readFileSync(join(claude, "agents/helper.md"), "utf8")).toBe("helper")
+    expect(readFileSync(join(claude, "rules/house-agents.md"), "utf8")).toBe("agents")
+    expect(InstallManifest.read(claude).files).toHaveProperty("agents/writer.md")
+    expect(await run(["--skip", "writer,house-agents"])).toBe(0)
+    expect(existsSync(join(claude, "agents/writer.md"))).toBe(false)
+    expect(existsSync(join(claude, "rules/house-agents.md"))).toBe(false)
+    expect(existsSync(join(claude, "agents/helper.md"))).toBe(true)
+    expect(InstallManifest.read(claude).skip).toEqual(["house-agents", "writer"])
+    expect(await run(["--restore", "writer"])).toBe(0)
+    expect(readFileSync(join(claude, "agents/writer.md"), "utf8")).toBe("writer")
+    expect(InstallManifest.read(claude).skip).toEqual(["house-agents"])
   })
 
   it("asks for the stacks in a terminal and remembers them", async () => {

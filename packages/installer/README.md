@@ -1,6 +1,6 @@
 # @ts-house-rules/installer
 
-`ts-house-rules install` copies the ts-house-rules rules, skills and commit-hygiene hook into a
+`ts-house-rules install` copies the ts-house-rules rules, skills, agents and commit-hygiene hook into a
 project's own `.claude/` folder, and on later runs updates what it wrote without touching what
 the project changed.
 
@@ -10,7 +10,7 @@ npx ts-house-rules@<version> uninstall [--dry-run] [--dir <project>]
 ```
 
 The package on npm is the repository root: its `files` list ships this folder (without tests)
-with the rules, skills, hook script and kits it copies, so
+with the rules, skills, agents, hook script and kits it copies, so
 `npx github:somnath886/ts-house-rules#<tag> install` runs the same files. This folder's own
 `package.json` stays private.
 
@@ -18,7 +18,8 @@ Needs Node 18 or later (`engines.node`); on an older Node it prints that and sto
 or writing anything. The installed commit-hygiene hook needs the same and says so on every Bash
 command when Node is older, without blocking the command.
 
-- Writes `.claude/rules/house-*.md`, `.claude/skills/*`, `.claude/hooks/commit-hygiene.mjs`,
+- Writes `.claude/rules/house-*.md`, `.claude/skills/*`, `.claude/agents/*.md`,
+  `.claude/hooks/commit-hygiene.mjs`,
   merges the hook into `.claude/settings.json`, and records every file's hash in
   `.claude/ts-house-rules.json`.
 - A file the last install wrote and nobody changed is updated silently; one it no longer ships
@@ -29,8 +30,9 @@ command when Node is older, without blocking the command.
   backup is never overwritten: a second, different copy of the same file gets a numeric suffix
   (`SKILL.md.1`), and no copy is made when the file already equals the shipped text.
 - A skipped file is remembered and not asked about again until the shipped version changes.
-- `--skip <names>` leaves out skills (by folder name) and stack rule layers (`house-next`,
-  `house-vite`, `house-shadcn`, `house-library`). The names are added to a list the manifest
+- `--skip <names>` leaves out skills (by folder name), agents (by file name, `opus-engineer`),
+  stack rule layers (`house-next`, `house-vite`, `house-shadcn`, `house-library`) and the
+  delegation rule `house-agents`. The names are added to a list the manifest
   remembers and every run prints (`skipped: …`). `house-core` and `house-security` cannot be
   skipped.
 - A shipped file you delete after an install is treated as declined: it is not written again,
