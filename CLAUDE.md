@@ -1,7 +1,7 @@
 # Working on ts-house-rules
 
 This repo ships house rules for TypeScript + React projects: rules, skills
-and a hook for Claude Code (installed into a project's `.claude/` by the
+and agents for Claude Code (installed into a project's `.claude/` by the
 installer, or loaded as a plugin) and three npm packages: the installer
 and two checks. See `README.md` for what each part does.
 
@@ -19,8 +19,9 @@ and two checks. See `README.md` for what each part does.
     `house-agents.md` routes work to them. The plugin loads them, and the
     installer copies them into `.claude/agents/`. Keep the rule's table and
     the agents' descriptions in step.
-  - `hooks/hooks.json` and `scripts/`: the commit-hygiene hook, its doc and
-    its `node:test` test.
+  - `scripts/`: the commit-hygiene hook, its doc and its `node:test` test.
+    Shelved since 0.6.1: kept here for a later fix round, but neither the
+    plugin nor the installer registers or ships it.
 - `.claude-plugin/marketplace.json`: the marketplace that lists the plugin.
 - `packages/eslint-plugin-ts-house-rules/`: the `house/*` ESLint rules,
   presets, `defineHouseConfig` and `house-repo-check`.
@@ -29,8 +30,8 @@ and two checks. See `README.md` for what each part does.
 - `packages/installer/`: the `ts-house-rules` installer (the root
   `package.json` `bin`, so `npx ts-house-rules install` and
   `npx github:somnath886/ts-house-rules install` both run it). It copies
-  `rules/`, `skills/` and `scripts/commit-hygiene.mjs` into a project's
-  `.claude/`, merges the hook into `settings.json`, and records hashes in
+  `rules/`, `skills/` and `agents/` into a project's `.claude/`, removes
+  a commit-hygiene hook an older version installed, and records hashes in
   `.claude/ts-house-rules.json`. A new file under `skills/` or a new
   `agents/<name>.md` ships automatically; a new rule or script needs
   `InstallPlan`. `install-skip`
@@ -42,7 +43,7 @@ and two checks. See `README.md` for what each part does.
   `cold-install` installs the packed tarballs into fresh projects.
 - The root `package.json` is the published installer. Its `files` list is
   what `npx` unpacks, from npm and from GitHub alike: the installer, the
-  kits, and the plugin's rules, skills, agents, hook script and manifest. **A new
+  kits, and the plugin's rules, skills, agents and manifest. **A new
   folder the installer reads from must be added to `files`**; the
   `release-packages` test fails when a skill, agent, rule or kit file is not
   packed.
@@ -88,11 +89,10 @@ grep -rniE "<names that must not appear>" plugins README.md CLAUDE.md
 
 Then install into a scratch project of each stack the change covers
 (`node packages/installer/bin/ts-house-rules.mjs install --dir <scratch>`),
-run the changed skill there, and
-check the hook with a staged placeholder `.env` in a throwaway repository.
+run the changed skill there.
 
 `pnpm check` runs the first four of these and the packages' own gates:
-format check, typecheck, the Vitest suites (`pnpm test`), the hook's `node:test`
+format check, typecheck, the Vitest suites (`pnpm test`), the shelved hook's `node:test`
 suite, lint with the repo check, the docs check, and plugin validation.
 `pnpm test:cold` (not part of `pnpm check`: it downloads from npm) packs
 the two check packages and installs them into fresh projects on the
@@ -116,4 +116,4 @@ owner.
 ## Commits
 
 Stage files by name and review `git diff --cached --name-only` before
-committing; the plugin's own hook enforces this when it is installed.
+committing.
