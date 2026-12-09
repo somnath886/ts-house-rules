@@ -89,9 +89,10 @@ to a project skill for the same task (a project `new-lib-file` over
 `new-module`, a project `verify` over `verify-in-browser`), so keeping your
 own skills is safe.
 
-**Leaving things out.** `--skip <names>` leaves out skills (by folder name)
-and stack rule layers (`house-next`, `house-vite`, `house-shadcn`,
-`house-library`); the list is remembered in the manifest and printed on
+**Leaving things out.** `--skip <names>` leaves out skills (by folder name),
+agents (by file name without `.md`, such as `opus-engineer`), stack rule
+layers (`house-next`, `house-vite`, `house-shadcn`, `house-library`) and
+the delegation rule `house-agents`; the list is remembered in the manifest and printed on
 every run. A shipped file you delete after an install is treated the same
 way: it is recorded as declined and not written again. `--restore <names>`
 (or `--restore all`) brings skipped and declined files back.
@@ -104,7 +105,7 @@ written, and so is the hook script while the hook is registered.
 | `--stacks <list>`   | `next`, `vite`, `shadcn`, `library`, comma-separated; remembered                                 |
 | `--keep`            | skip every conflict without asking                                                               |
 | `--overwrite`       | overwrite every conflict without asking, after a backup copy                                     |
-| `--skip <names>`    | leave out skills and stack rule layers, comma-separated; remembered                              |
+| `--skip <names>`    | leave out skills, agents, stack layers and `house-agents`; remembered                            |
 | `--restore <names>` | take names off the skip list and write declined files again; `all` restores everything           |
 | `--apply-ignores`   | add the `.gitignore` and `.prettierignore` lines the installer otherwise only prints (see below) |
 | `--no-hook`         | do not register the commit-hygiene hook (removes it if present)                                  |
@@ -254,27 +255,44 @@ On every Bash command Claude runs, the PreToolUse hook:
   expansion (`$G add …`, `git $SUB …`, `… | xargs git`), asking for the
   git command to be written literally;
 - finds these wherever they sit in the command: in a subshell, a brace
-  group or a function body, in a substitution, in `bash -c` / `sh -c` /
+  group, a loop or a function (the body is checked where the function is
+  called, with its arguments), in a substitution, in `bash -c` / `sh -c` /
   `zsh -c` / `eval` / `trap`, in a script a shell reads from a heredoc, a
-  here-string or a piped `echo`, after `env`, `time`, `sudo`, `command` or
-  an assignment, inside `if`, `for` and `while`, and behind a quoted
+  here-string or a pipe, after `env`, `time`, `sudo`, `xargs`, `find -exec`
+  and other programs that run a command, behind a shell or git alias, a
+  git hook or `git config` value the command sets, and behind a quoted
   program name (`g"i"t`);
+- reads a script file the command runs (`sh x.sh`, `./x.sh`,
+  `python3 x.py`), also one the same command writes first, and the code
+  given to an interpreter (`python -c`, `node -e`, `perl -e`, `ruby -e` and
+  others), and checks the git commands it finds there as string or list
+  literals;
+- refuses a command that holds a `git add` or `git commit` as data (in a
+  variable, an argument or a function) and also runs something the hook
+  cannot read (a program named by an expansion, a missing script, a script
+  from an unknown pipe), and a script that is decoded only when the command
+  runs (`… | base64 -d | sh`);
+- refuses rather than guesses when a command is nested too deeply or takes
+  too long to read, or when the hook fails on a command that mentions git;
 - lets everything else through.
 
-It reads the command's text and does not run a shell, so it stops mistakes,
-not someone set on getting around it. It does not see git aliases, a
-commit made by a script file, a `Makefile`, a package script, `find -exec`
-or another tool, interpreters, other shells and remote commands
-(`python -c`, `node -e`, `fish`, `ssh`), a command that never spells
-`git`, other ways to stage followed by a commit in the same command
-(`git apply --cached`, `git stash pop`), or `--git-dir`, `--work-tree`
-and `GIT_DIR`. A commit whose repository comes from a shell expansion
-(`cd "$DIR" && git commit`) is refused, since the hook cannot tell which
-repository is meant; `$PWD` and `"$(git rev-parse --show-toplevel)"` are
-understood. It needs Node 18 or later on the `PATH`; on an older Node it
-says so on every Bash command and checks nothing. The refusals with what
-to do instead, and the full list of what still passes, are in
-`plugins/ts-house-rules/scripts/commit-hygiene.md`.
+It reads the command's text and does not run a shell, so it stops mistakes
+and shortcuts, not someone set on getting around it. It does not see a git
+command that inline code decodes or builds at run time, tools with their
+own language or configuration (a `Makefile`, a package script, script files
+for tools such as `expect`) and remote commands (`ssh`); a command given
+inline to `fish -c`, `expect -c` or `tmux send-keys` is read. It does not see other ways to
+stage followed by a commit in the same command (`git apply --cached`,
+`git stash pop`), `git stash` itself, or `--git-dir`, `--work-tree` and
+`GIT_DIR`. A lone `git add` of named paths is always allowed; the commit
+that follows in a later call is checked against what is staged. A commit
+whose repository comes from a shell expansion (`cd "$DIR" && git commit`)
+is refused, since the hook cannot tell which repository is meant; `$PWD`
+and `"$(git rev-parse --show-toplevel)"` are understood. It needs Node 18
+or later on the `PATH`; on an older Node it says so on every Bash command
+and checks nothing. The refusals with what to do instead, and the full list
+of what still passes, are in
+`plugins/ts-house-rules/scripts/commit-hygiene.md` in the repository.
 
 The data globs default to `mocks/**` and `**/*.har`; set your own in
 `house.config.mjs`:

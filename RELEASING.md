@@ -9,7 +9,7 @@ Three packages are published to npm from this repository, all at the repository'
 | `ts-house-rules`               | the repository root                     | the installer, with what it installs |
 
 The root's `files` list limits the installer tarball to `packages/installer` (no tests),
-`packages/kits/src`, and the plugin's rules, skills, hook script and manifest. Nothing else in
+`packages/kits/src`, and the plugin's rules, skills, agents, hook script and manifest. Nothing else in
 the workspace is published; `packages/installer`, `packages/kits` and `packages/release` stay
 `private`.
 

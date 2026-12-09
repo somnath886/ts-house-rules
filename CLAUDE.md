@@ -42,9 +42,9 @@ and two checks. See `README.md` for what each part does.
   `cold-install` installs the packed tarballs into fresh projects.
 - The root `package.json` is the published installer. Its `files` list is
   what `npx` unpacks, from npm and from GitHub alike: the installer, the
-  kits, and the plugin's rules, skills, hook script and manifest. **A new
+  kits, and the plugin's rules, skills, agents, hook script and manifest. **A new
   folder the installer reads from must be added to `files`**; the
-  `release-packages` test fails when a skill, rule or kit file is not
+  `release-packages` test fails when a skill, agent, rule or kit file is not
   packed.
 
 A `CLAUDE.md` inside the plugin is never loaded; project guidance for

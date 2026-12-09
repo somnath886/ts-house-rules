@@ -1796,3 +1796,88 @@ describe("CommitHygiene: helpers for hidden commands", () => {
     assert.deepEqual(CommitHygiene.failure("not json"), { deny: false })
   })
 })
+
+describe("CommitHygiene: review fixes", () => {
+  const repo = Fixture.repo({ "src/b.ts": "export {}\n", ".env": "TOKEN=placeholder\n" }, [])
+  Fixture.git(repo, ["add", "--", "src/b.ts", ".env"])
+  Fixture.git(repo, ["commit", "-q", "-m", "init", "--no-verify"])
+  mkdirSync(path.join(repo, "docs"))
+  writeFileSync(path.join(repo, "docs/.env.md"), "notes\n")
+  const dirty = Fixture.repo({ ".env": "TOKEN=placeholder\n", "src/b.ts": "export {}\n" }, [])
+  Fixture.git(dirty, ["add", "--", ".env", "src/b.ts"])
+  Fixture.git(dirty, ["commit", "-q", "-m", "init", "--no-verify"])
+  writeFileSync(path.join(dirty, ".env"), "TOKEN=placeholder2\n")
+  const chain = "f1(){ f2; }; f2(){ f3; }; f3(){ f4; }; f4(){ f5; }; f5(){ git add .; }; f1"
+
+  test("a long run of arithmetic openers is refused quickly", () => {
+    const started = Date.now()
+    const result = CommitHygiene.check(`git add -A; echo ${"$((".repeat(24)}`, repo, repo)
+    assert.equal(result.deny, true)
+    assert.ok(Date.now() - started < 2000)
+  })
+
+  test("a long run of arithmetic openers without a blanket add finishes quickly", () => {
+    const started = Date.now()
+    const result = CommitHygiene.check(`echo ${"$((".repeat(22)} git`, repo, repo)
+    assert.equal(result.deny, false)
+    assert.ok(Date.now() - started < 2000)
+  })
+
+  for (const command of [
+    "git add --no-ignore-rem",
+    "yes | git add --patc; git commit -m x",
+    "git add --edi; git commit -m x",
+    "fish -c 'git add -A'",
+    "tmux send-keys 'git add -A' Enter",
+    "screen -X stuff 'git add -A'",
+    "expect -c 'spawn git add -A'",
+  ]) {
+    test(`refuses ${command}`, () => {
+      assert.equal(CommitHygiene.check(command, repo, repo).deny, true)
+    })
+  }
+
+  for (const command of [
+    "yes | git commit --patc -m x",
+    "git commit --inter -m x",
+    "git commit --al -m x",
+  ]) {
+    test(`refuses an abbreviated option: ${command}`, () => {
+      assert.equal(CommitHygiene.check(command, dirty, dirty).deny, true)
+    })
+  }
+
+  test("refuses a function chain that is too deep", () => {
+    const result = CommitHygiene.check(chain, repo, repo)
+    assert.equal(result.deny, true)
+    assert.match(result.reason, /too\s+deeply/)
+  })
+
+  test("refuses blanket staging in a shorter chain", () => {
+    const short = "f1(){ f2; }; f2(){ f3; }; f3(){ f4; }; f4(){ git add .; }; f1"
+    const result = CommitHygiene.check(short, repo, repo)
+    assert.equal(result.deny, true)
+    assert.match(result.reason, /Blanket staging/)
+  })
+
+  for (const command of [
+    "retry(){ pnpm test || retry; }; retry; git add src/b.ts",
+    "echo $((1+2)) && git add src/b.ts",
+    "git commit --amend --no-edit",
+    "git commit --allow-empty -m x",
+    "git add --intent-to-add src/b.ts",
+    "git add docs/.env.md && git commit -m x",
+  ]) {
+    test(`allows ${command}`, () => {
+      assert.equal(CommitHygiene.check(command, repo, repo).deny, false)
+    })
+  }
+
+  test("documentation named like an environment file is not a secret", () => {
+    const read = () => ""
+    assert.equal(CommitHygiene.secretReason(".env.md", read), null)
+    assert.equal(CommitHygiene.secretReason(".env.mdx", read), null)
+    assert.equal(CommitHygiene.secretReason(".env.ts", read), "environment file")
+    assert.equal(CommitHygiene.secretReason(".env.local", read), "environment file")
+  })
+})

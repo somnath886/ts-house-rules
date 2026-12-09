@@ -334,6 +334,12 @@ export class CommitHygiene {
 
   static MAX_STEPS = 20000
 
+  static MAX_SCANS = 50000
+
+  static MAX_CALLS = 4
+
+  static scanned = 0
+
   static MAX_MS = 20000
 
   static CONFIG_FILE_PATH = /(^|\/)(\.gitconfig|\.git\/config|git\/config)$/
@@ -513,6 +519,7 @@ export class CommitHygiene {
   }
 
   static scan(command) {
+    CommitHygiene.scanned = 0
     const state = { text: command, at: 0, steps: [], heredocs: [], level: 0 }
     CommitHygiene.scanCommands(state, null)
     return state.steps
@@ -642,6 +649,7 @@ export class CommitHygiene {
         char === "(" &&
         next === "(" &&
         word === null &&
+        text.includes("))", state.at + 2) &&
         CommitHygiene.opensArithmetic(words)
       ) {
         const start = state.at
@@ -837,8 +845,10 @@ export class CommitHygiene {
     const next = text[start + 1]
     let name = null
     state.level += 1
+    CommitHygiene.scanned += 1
     if (state.level > CommitHygiene.MAX_DEPTH) throw new Error(CommitHygiene.TOO_DEEP)
-    if (next === "(" && text[start + 2] === "(") {
+    if (CommitHygiene.scanned > CommitHygiene.MAX_SCANS) throw new Error(CommitHygiene.OVERLOAD)
+    if (next === "(" && text[start + 2] === "(" && text.includes("))", start + 3)) {
       state.at = start + 3
       if (!CommitHygiene.scanArithmetic(state)) {
         state.at = start + 2
@@ -1224,12 +1234,16 @@ export class CommitHygiene {
       } else if (text === "--") {
         pathspecs = true
       } else if (text.startsWith("--")) {
-        if (CommitHygiene.isLong(text, "--all") || text === "--no-ignore-removal") flag = text
+        const removal = text.length > 5 && CommitHygiene.isLong(text, "--no-ignore-removal")
+        if (CommitHygiene.isLong(text, "--all") || removal) flag = "--all"
         else if (CommitHygiene.isLong(text, "--update")) flag = text
         else if (CommitHygiene.isLong(text, "--no-dry-run")) request.dryRun = false
         else if (CommitHygiene.isLong(text, "--dry-run")) request.dryRun = true
         else if (CommitHygiene.isLong(text, "--force")) request.force = true
-        else if (["--interactive", "--patch", "--edit"].includes(text)) interactive = true
+        else if (
+          ["--interactive", "--patch", "--edit"].some((name) => CommitHygiene.isLong(text, name))
+        )
+          interactive = true
         else if (text.startsWith("--pathspec-f")) {
           request.unknown = "its paths come from --pathspec-from-file"
           if (!text.includes("=") && !text.startsWith("--pathspec-file")) i += 1
@@ -1286,9 +1300,10 @@ export class CommitHygiene {
       } else if (text === "--") {
         pathspecs = true
       } else if (text.startsWith("--")) {
-        if (text === "--all" || text === "--patch" || text === "--interactive") request.all = true
+        const whole = ["--all", "--patch", "--interactive"]
+        if (whole.some((name) => CommitHygiene.isLong(text, name))) request.all = true
         if (text.startsWith("--pathspec-f")) request.all = true
-        if (text === "--include") request.include = true
+        if (CommitHygiene.isLong(text, "--include")) request.include = true
         if (
           !text.includes("=") &&
           CommitHygiene.LONG_VALUE_FLAGS.some((name) => CommitHygiene.isLong(text, name))
@@ -1343,7 +1358,7 @@ export class CommitHygiene {
     if (
       lower === ".env" ||
       lower === ".envrc" ||
-      (lower.startsWith(".env.") && !sample && !lower.endsWith(".d.ts"))
+      (lower.startsWith(".env.") && !sample && !/\.(d\.ts|md|mdx)$/.test(lower))
     ) {
       return "environment file"
     }
@@ -2874,15 +2889,18 @@ export class CommitHygiene {
   }
 
   static callFunction(name, args, scopes, context) {
-    if (context.calls >= 4) return null
+    if (context.calls.length >= CommitHygiene.MAX_CALLS) {
+      if (context.calls.includes(name)) return null
+      throw new Error(CommitHygiene.TOO_DEEP)
+    }
     const scope = scopes[scopes.length - 1]
     const { nest } = context
     const saved = scope.args
     scope.args = args
-    context.calls += 1
+    context.calls.push(name)
     context.nest = 0
     const denial = CommitHygiene.walk(context.functions.get(name), scopes, context)
-    context.calls -= 1
+    context.calls.pop()
     context.nest = nest
     scope.args = saved
     return denial
@@ -3302,7 +3320,7 @@ export class CommitHygiene {
       depth: 0,
       steps: 0,
       loops: 0,
-      calls: 0,
+      calls: [],
     }
     const scopes = [{ dir: startCwd, known: true, previous: null, stack: [], vars: new Map() }]
     try {

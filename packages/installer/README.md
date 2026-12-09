@@ -61,5 +61,5 @@ command when Node is older, without blocking the command.
   hook removed by hand stays removed; `--hook` adds it back. A changed `timeout` is kept, and it
   is not added to `settings.json` when `settings.local.json` already registers it.
 
-See the repository README for the full table of files and flags, and `src/*.md` for each
-module.
+See the repository README for the full table of files and flags, and, in the repository,
+`packages/installer/src/*.md` for each module.

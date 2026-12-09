@@ -98,8 +98,9 @@ Decoded scripts: a shell, `eval` or `source` given text from `base64 -d`,
 a command substitution, or a file written from one) is refused, because the
 text exists only when the command runs.
 
-Fail-closed limits: nesting deeper than 200, more than 20,000 scanned steps
-or more than 20 seconds of work refuse the command. An unexpected exception
+Fail-closed limits: nesting deeper than 200, more than 50,000 `$`
+expansions in one scan, more than 20,000 scanned steps, function calls
+nested more than 4 deep or more than 20 seconds of work refuse the command. An unexpected exception
 refuses the command when its text mentions git, and allows it otherwise.
 
 Refused on purpose even though they can be harmless, because the hook would
@@ -217,6 +218,9 @@ class CommitHygiene {
   static SLOW: string
   static MAX_DEPTH: number
   static MAX_STEPS: number
+  static MAX_SCANS: number
+  static MAX_CALLS: number
+  static scanned: number
   static MAX_MS: number
   static LOADS: RegExp
   static EXEC_SUBS: Set<string>
@@ -559,7 +563,7 @@ walked at the end; `startup` names a start-up variable (`ENV`,
 `help.autocorrect` value; `linked` is set by `ln`; `ifs` by a change to
 `IFS`; `risky` is whether the command can spell `git` and `add`, `stage` or
 `commit`; `steps`, `loops` and `calls` count the work done (`MAX_STEPS`),
-the loop bodies replayed (at most 2) and the function calls open (at most 4); `poisoned` is the set
+the loop bodies replayed (at most 2) and the function calls open (at most 4: `calls` is the list of function names being replayed); `poisoned` is the set
 of variables that are no longer trusted; `reconfigured` names what in the
 command changes git's configuration; `opened` is the script file last
 read; `live` is whether the text being walked can spell `git`; `prose`
@@ -640,6 +644,12 @@ note: string }`. `Decision` is `{ deny: boolean; reason?: string }`.
   steps, time) that make `check` refuse.
 - `MAX_DEPTH`: the deepest nesting of expansions the scanner follows, `200`.
 - `MAX_STEPS`: the most simple commands one check walks, `20000`.
+- `MAX_SCANS`: the most `$` expansions one scan reads before refusing the
+  command as too long, `50000`; it stops text whose nesting makes the
+  scanner redo work.
+- `MAX_CALLS`: the most function calls open at once, `4`.
+- `scanned`: the count of `$` expansions read by the current scan; `scan`
+  resets it and `scanDollar` counts into it.
 - `MAX_MS`: the most time one check may take, `20000` ms.
 - `LOADS`: matches the words that load a file in the interpreters (`do`,
   `require`, `load`, `source`, `import`, `include`, `exec`, `eval`, …).
@@ -680,7 +690,8 @@ note: string }`. `Decision` is `{ deny: boolean; reason?: string }`.
   one per simple command, with `open` and `close` around a subshell, a
   command substitution and a process substitution. Quotes, escapes,
   `$'…'`, line continuations, comments, redirections and heredoc bodies
-  are read the way the shell reads them. A substitution inside `${…}`,
+  are read the way the shell reads them. A `((` command form is tried as
+  arithmetic only when a `))` closes it later in the text. A substitution inside `${…}`,
   `$(( … ))` or an unquoted heredoc body gives steps too.
   - `command`: the full Bash command.
 - `blank()`: an empty word to scan into.
@@ -720,7 +731,9 @@ note: string }`. `Decision` is `{ deny: boolean; reason?: string }`.
   - `word`: the word being read.
 - `scanDollar(state, word, quoted)`: reads `$NAME`, `${…}`, `$( … )`,
   `$(( … ))`, `$'…'` (escapes decoded with `ansiC`) or `$"…"`. A `$((`
-  that does not close with `))` is read as `$(` followed by a subshell.
+  is tried as arithmetic only when a closing `))` exists later in the text;
+  otherwise it is read as `$(` followed by a subshell. Counts into
+  `scanned` and throws `OVERLOAD` past `MAX_SCANS`.
   - `state`: at the `$`.
   - `word`: the word being read.
   - `quoted`: inside double quotes, where `$'` and `$"` are literal.
@@ -804,7 +817,9 @@ note: string }`. `Decision` is `{ deny: boolean; reason?: string }`.
   a dry run (the last of `-n`, `--dry-run` and `--no-dry-run` wins) or
   forced, whether it takes tracked changes only (`update`), its paths, and
   why its paths are unknown (`xargs`, `--pathspec-from-file`, an
-  interactive add that names no path).
+  interactive add that names no path). Long options are matched through
+  `isLong`, so any abbreviation git accepts counts (`--patc`, `--edi`,
+  `--no-ignore-rem`, `--inc`).
   - `args`: the words after `add`.
   - `piped`: `true` when `xargs` supplies the paths, or the name of the
     program that does (`find`).
@@ -814,7 +829,8 @@ note: string }`. `Decision` is `{ deny: boolean; reason?: string }`.
   - `paths`: from `addRequest`.
 - `commitRequest(args)`: whether a `git commit` takes every tracked change
   (`-a`, `--all`, a short cluster holding `a` before any value flag) and
-  the paths it names.
+  the paths it names. Long options are matched through `isLong`, so
+  abbreviations such as `--al`, `--patc` and `--inter` count.
   - `args`: the words after `commit`.
 - `runGit(args, cwd)`: git's stdout, or `null` when git fails or times out
   (10 s). Never throws. Runs `git` with `GIT_SAFETY` first, with
@@ -824,7 +840,7 @@ note: string }`. `Decision` is `{ deny: boolean; reason?: string }`.
 - `nameList(output)`: the paths of a `-z` name list; empty for `null`.
   - `output`: git's output.
 - `secretReason(file, read)`: why a path looks like a secret, or `null`.
-  Matches `.env`, `.envrc` and `.env.*` (examples excepted), `*.pem`,
+  Matches `.env`, `.envrc` and `.env.*` (templates, `.d.ts` files and `.env.<name>.md` / `.mdx` documentation excepted), `*.pem`,
   `*.key`, `credentials*.json`, `id_rsa*` / `id_dsa*` / `id_ecdsa*` /
   `id_ed25519*` (not `.pub`), and an `.npmrc` whose content sets
   `_authToken`, `_auth` or `_password`.
@@ -1288,8 +1304,10 @@ depth)`: decides an aliased git command: a `!` alias is walked as a shell
   - `at`: the index of the step.
   - `context`: the shared state.
 - `callFunction(name, args, scopes, context)`: replays a defined function
-  body with `args` as its positional parameters. At most 4 calls are open;
-  beyond that the call is not followed (`null`).
+  body with `args` as its positional parameters, recording `name` in
+  `Context.calls` while it runs. When `MAX_CALLS` calls are already open, a
+  call to a function that is already being replayed (recursion) is skipped
+  (`null`), and any other call throws the `TOO_DEEP` refusal.
   - `name`: the function.
   - `args`: the call's arguments.
   - `scopes`: the scope stack.
@@ -1396,9 +1414,11 @@ determined adversary. These still pass:
   node, character codes, and any string building other than simple
   concatenation. The same text decoded by a shell is refused (see "Decoded
   scripts"), but code the hook cannot tokenise into a literal is not read.
-- **Tools with their own language or config**: `socat`, `expect` scripts,
-  `tmux` and `screen` commands, `make` targets, editor macros, a commit
-  wizard.
+- **Tools with their own language or config**: the hook reads a command
+  given inline to `fish -c`, `expect -c`, `tmux send-keys` / `run-shell`,
+  `screen -X stuff` and similar carrier flags, but not script files written
+  for such tools (an `expect` script file, a `tmux` config), `socat`,
+  `make` targets, package scripts, editor macros or a commit wizard.
 - **Script and hook files already on disk**: they are read, but only
   literal git commands and literal string or list forms are recognised. A
   script that builds its git command at run time passes.
@@ -1452,8 +1472,8 @@ in the session project's own repository. Prints file paths, never file
 content. The one substitution the hook resolves, `$(git rev-parse
 --show-toplevel)`, is answered by its own git call with the options above.
 
-The hook fails closed on depth, size and time (`MAX_DEPTH`, `MAX_STEPS`,
-`MAX_MS`) and on an unexpected error in a command that mentions git
+The hook fails closed on depth, size, scan budget, function-call depth and
+time (`MAX_DEPTH`, `MAX_STEPS`, `MAX_SCANS`, `MAX_CALLS`, `MAX_MS`) and on an unexpected error in a command that mentions git
 (`failure`).
 
 ## Tests

@@ -405,7 +405,7 @@ The entry exports `DocsBaseline`, `DocsCli`, `DocsConfig`, `DocsExports`, `DocsF
 ### 0.2.0
 
 - Installable as a pnpm git dependency:
-  `pnpm add -D "github:somnath886/ts-house-rules#<commit>&path:/packages/docs-check"`.
+  `pnpm add -D "github:somnath886/ts-house-rules#<commit>&path:/packages/docs-check"` (now `packages/docs`).
 - `--config <file>` reads the house config from any file.
 - `docs.baselineRules` chooses which rules may be baselined; the others always fail. Default:
   every rule, as before.
