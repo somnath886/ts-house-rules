@@ -51,11 +51,11 @@ the project's own `.claude/` folder, so they are committed with the code and
 load for everyone who clones it. Run it from the project root:
 
 ```sh
-npx ts-house-rules@0.5.0 install
+npx ts-house-rules@0.6.0 install
 ```
 
 Needs Node 18 or later. The same installer runs straight from the
-repository, without npm: `npx github:somnath886/ts-house-rules#v0.5.0 install`
+repository, without npm: `npx github:somnath886/ts-house-rules#v0.6.0 install`
 (both unpack the same files), or from a clone:
 `node /path/to/ts-house-rules/packages/installer/bin/ts-house-rules.mjs install`.
 
@@ -126,8 +126,8 @@ hand.
 ### Uninstall
 
 ```sh
-npx ts-house-rules@0.5.0 uninstall --dry-run
-npx ts-house-rules@0.5.0 uninstall
+npx ts-house-rules@0.6.0 uninstall --dry-run
+npx ts-house-rules@0.6.0 uninstall
 ```
 
 Deletes the files the manifest lists that you have not changed, removes
@@ -166,7 +166,7 @@ Every file comes with its `.md` and colocated test; the api files import
 
 Without a terminal (CI, or Claude running it), a conflict stops the install
 unless `--keep` or `--overwrite` is given. Always name a version
-(`ts-house-rules@0.5.0`, or `github:somnath886/ts-house-rules#<tag or commit>`).
+(`ts-house-rules@0.6.0`, or `github:somnath886/ts-house-rules#<tag or commit>`).
 
 Then start a new Claude Code session and run `/setup`. It reads the
 project's own conventions into a `house.config.mjs`, installs the two check
@@ -309,7 +309,7 @@ never runs it.
 ## Packages
 
 ```sh
-pnpm add -D --save-exact eslint-plugin-ts-house-rules@0.5.0 @ts-house-rules/docs@0.5.0
+pnpm add -D --save-exact eslint-plugin-ts-house-rules@0.6.0 @ts-house-rules/docs@0.6.0
 ```
 
 | Package                        | Peers                                                            | Tested on                                             |

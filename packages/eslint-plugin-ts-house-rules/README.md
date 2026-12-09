@@ -98,8 +98,8 @@ The same keys work in `house.config.mjs`, in `settings.house.config`, and as
 the first option of any rule (`["error", { root: import.meta.dirname }]`).
 Precedence: core defaults, preset layers, the house config, rule options.
 The config and rule options **replace** `roots`, `testedRoots`,
-`commentRoots`, `skipDirs`, `testExtensions`, `privateFolders` and
-`suppressible`; every other list is **added to**; objects merge key by key.
+`commentRoots`, `skipDirs`, `testExtensions`, `privateFolders`,
+`suppressionPrefix` and `suppressible`; every other list is **added to**; objects merge key by key.
 The lists inside `naming` are added to as well, unless `naming.replace`
 names them (see [Stricter naming](#stricter-naming)).
 
@@ -119,8 +119,8 @@ names them (see [Stricter naming](#stricter-naming)).
 | `naming`            | `componentCase` (`"pascal"` or `"kebab"`), `qualifiers` (allowed dots, default `test`, `d`), `reserved` (`{ stems?, files?, under?, at?, entry? }`), `dirPatterns` (regex sources), `generated` (`{ under, tool }`), `replace` (the lists above that yours replace). |
 | `privateFolders`    | `{ pattern, under? }`: a folder whose name matches `pattern`, below `under`, is private to its parent.                                                                                                                                                               |
 | `libLayout`         | `{ dir, layers, allow }` or `false`; `layers` maps each layer to the layers it may import.                                                                                                                                                                           |
-| `suppressionPrefix` | Rules that can never be suppressed, apart from those in `suppressible`; default `house/`.                                                                                                                                                                            |
-| `suppressible`      | Rules under the prefix that a listed `## Suppressions` entry may still suppress; default `house/no-raw-html`. `[]` locks every `house/*` rule.                                                                                                                       |
+| `suppressionPrefix` | Rules that can never be suppressed, apart from those in `suppressible`: a prefix or a list of prefixes (`["house/", "extra/"]`); default `house/`. `[]` locks nothing; `""` locks every rule.                                                                        |
+| `suppressible`      | Rules under the prefixes that a listed `## Suppressions` entry may still suppress (full names, from any prefix); default `house/no-raw-html`. `[]` locks every rule under the prefixes.                                                                              |
 | `docs`              | Not used here: read by the `@ts-house-rules/docs` package. Passed through unvalidated.                                                                                                                                                                               |
 | `commitHygiene`     | Not used here: read by the plugin's commit hook (`{ blocked: string[] }`). Passed through unvalidated.                                                                                                                                                               |
 
@@ -266,6 +266,23 @@ reported, in the comment roots and in every other root (see "Comment
 scope"). A file-level `/* eslint-disable */` silences ESLint, but the repo
 check still reports the comment.
 
+`suppressionPrefix` is one prefix or a list. A project with rules of its own
+in another namespace puts them under the same lock by listing both, and
+opens single rules of either with `suppressible`:
+
+```js
+export default defineHouseConfig({
+  suppressionPrefix: ["house/", "extra/"],
+  suppressible: ["house/no-raw-html", "extra/print-safe"],
+})
+```
+
+A rule is locked when its name starts with any of the prefixes. An empty
+list locks nothing (a bare `eslint-disable` outside the comment roots is
+then not reported either); an empty string, alone or in a list, is a prefix
+of every rule name and locks them all. Anything other than a string or a
+list of strings is a configuration error.
+
 One house rule is open to a listed suppression: `house/no-raw-html`, for a
 static, data-free use (a `<style>` built from constants, a marker built
 from a fixed template). Its message asks for exactly this, and
@@ -331,6 +348,15 @@ compare through `HouseBaseline`, not line by line, so comment counts are
 honoured.
 
 ## Changes
+
+### 0.6.0
+
+- `suppressionPrefix` takes one prefix or a list (`["house/", "extra/"]`): a rule is locked when
+  its name starts with any of them, and `suppressible` may name a rule of any of them. The
+  default stays `"house/"`; `[]` locks nothing, `""` (alone or in a list) every rule. A list in
+  the config or rule options replaces the one before it. Anything else is a configuration error.
+  The `house/no-comments` `locked` and `bare` messages name each matching namespace (data key
+  `namespaces`, was `prefix`).
 
 ### 0.5.0
 

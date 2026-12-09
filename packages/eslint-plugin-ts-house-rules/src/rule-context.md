@@ -28,8 +28,9 @@ class HouseRuleContext {
 
 - `KEY_SCHEMAS`: the JSON schema of the keys ESLint checks by value:
   `root` is a string, `orphanTests` is one of `HouseSettings.ORPHAN_TESTS`,
-  and `naming` holds only `HouseSettings.NAMING_KEYS`, with `replace` a
-  list of `HouseSettings.NAMING_LISTS` names.
+  `suppressionPrefix` is a string or a list of strings, and `naming` holds
+  only `HouseSettings.NAMING_KEYS`, with `replace` a list of
+  `HouseSettings.NAMING_LISTS` names.
 - `OPTIONS_SCHEMA`: one object option with exactly the `HouseSettings.KEYS`,
   each with its `KEY_SCHEMAS` entry or any value; shared by every rule. A
   rule configured with an unknown mode or list name is an ESLint
@@ -52,6 +53,7 @@ class HouseRuleContext {
 ## Tests
 
 `rule-context.test.mjs`: the schema, the values it limits, ESLint refusing
-a rule configured with an unknown mode or list name, the three settings
-sources, the root fallback and the file description inside and outside the
+a rule configured with an unknown mode or list name or a suppression
+prefix that is not a string or a list of strings, the three settings
+sources (a prefix list from the options replacing the config's), the root fallback and the file description inside and outside the
 root.

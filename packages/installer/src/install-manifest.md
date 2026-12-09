@@ -6,7 +6,7 @@ can tell a file the project changed from one it never touched.
 
 ```json
 {
-  "version": "0.5.0",
+  "version": "0.6.0",
   "stacks": ["next", "shadcn"],
   "hook": true,
   "settingsCreated": true,

@@ -112,6 +112,25 @@ describe("DocsFindings.tree and doc", () => {
     ])
   })
 
+  it("reports orphans in the headings format only inside the orphan dirs", () => {
+    const tree = {
+      undocumented: [],
+      orphans: ["lib/kit/a.md", "lib/kit/deep/b.md", "lib/other/c.md", "lib/kitchen/d.md"],
+      duplicates: [],
+    }
+    const orphans = (docs) =>
+      DocsFindings.tree(tree, DocsConfig.from({ docs })).map((finding) => finding.doc)
+    expect(orphans({ format: "headings" })).toEqual([])
+    expect(orphans({ format: "headings", orphanDirs: ["./lib/kit/"] })).toEqual([
+      "lib/kit/a.md",
+      "lib/kit/deep/b.md",
+    ])
+    expect(orphans({ format: "headings", orphanDirs: ["."] })).toEqual(tree.orphans)
+    expect(orphans({})).toEqual(tree.orphans)
+    expect(orphans({ orphanDirs: ["lib/kit"] })).toEqual(tree.orphans)
+    expect(DocsFindings.orphans(tree, { format: "headings" })).toEqual([])
+  })
+
   it("checks one doc against its source text", () => {
     const parser = DocsExports.parser()
     const doc = (markdown) =>

@@ -54,7 +54,7 @@ export class DocsFindings {
         nodoc(source, "another source with its base name already pairs with the doc")
       }
     }
-    for (const doc of rules.has("orphan") ? tree.orphans : []) {
+    for (const doc of DocsFindings.orphans(tree, config, rules)) {
       findings.push({
         rule: "orphan",
         doc,
@@ -71,6 +71,12 @@ export class DocsFindings {
       })
     }
     return findings
+  }
+
+  static orphans(tree, config, rules = new Set(DocsProfile.treeRules(config.format))) {
+    if (rules.has("orphan")) return tree.orphans
+    const dirs = config.orphanDirs ?? []
+    return tree.orphans.filter((doc) => dirs.some((dir) => DocsScope.within(doc, dir)))
   }
 
   static doc({

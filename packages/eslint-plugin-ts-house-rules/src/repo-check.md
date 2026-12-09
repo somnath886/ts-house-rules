@@ -116,8 +116,9 @@ class HouseRepoCheck {
   `comment <path>:<line>` for each comment the suppressions do not allow
   (a listed directive for a rule in `settings.suppressible` is allowed);
   in a root that is not a comment root, the same line for each directive
-  `HouseCommentCheck.lockProblem` refuses: one that would silence a
-  `house/*` rule. Plain comments there are not reported.
+  `HouseCommentCheck.lockProblem` refuses: one that would silence a rule
+  under `settings.suppressionPrefix` (`house/*` by default; a string or a
+  list). Plain comments there are not reported.
   - `root`: the repository root.
   - `rel`: root-relative path of a code file.
   - `text`: its source text.
@@ -147,5 +148,8 @@ repository with tracked `coverage` and `build` folders inside a root
 plain walk), comment roots narrower than the roots and outside them, the
 house rule lock kept in every root (locked, bare, unlisted and block
 directives reported, plain comments and other rules' directives not), the
-three orphan test modes, a listed suppression of a suppressible house rule,
+a list of two suppression prefixes (both namespaces locked in and outside
+the comment roots, a third left open, a listed rule of the second honoured
+only while suppressible, nothing locked with `[]`), the three orphan test
+modes, a listed suppression of a suppressible house rule,
 the helpers, and this package checked against its own baseline.

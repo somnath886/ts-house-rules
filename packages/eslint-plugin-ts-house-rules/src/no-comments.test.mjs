@@ -1,7 +1,7 @@
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { RuleTester } from "eslint"
+import { Linter, RuleTester } from "eslint"
 import tseslint from "typescript-eslint"
 import { afterAll, describe, expect, it } from "vitest"
 import { HouseCommentCheck, noComments } from "./no-comments.mjs"
@@ -34,6 +34,11 @@ write(
 write("src/core/Raw.md", "# Raw\n\n## Suppressions\n\n- `house/no-raw-html` — static markup\n")
 write("src/core/unlisted.md", "# unlisted\n\n## Tests\n\n- `no-console` is not an entry here\n")
 write("src/ui/Raw.md", "# Raw\n\n## Suppressions\n\n- `house/no-raw-html` — static markup\n")
+write(
+  "src/core/extra.md",
+  "# extra\n\n## Suppressions\n\n- `extra/open` — static\n- `extra/closed` — not honoured\n- `third/rule` — another namespace\n",
+)
+write("src/ui/extra.md", "# extra\n\n## Suppressions\n\n- `extra/open` — static\n")
 
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }))
 
@@ -41,10 +46,25 @@ const parser = tseslint.parser
 const options = [{ root, roots: ["src", "tools"], privateDirs: ["tools/local"] }]
 const scoped = [{ ...options[0], commentRoots: ["src/core", "vendor"] }]
 const tracked = [{ ...options[0], skipDirs: ["node_modules"] }]
+const extraLock = {
+  suppressionPrefix: ["house/", "extra/"],
+  suppressible: ["house/no-raw-html", "extra/open"],
+}
+const multi = [{ ...options[0], ...extraLock }]
+const multiScoped = [{ ...scoped[0], ...extraLock }]
+const flag = {
+  create: (context) => ({
+    Identifier(node) {
+      if (node.name === "flagged") context.report({ node, message: "flagged" })
+    },
+  }),
+}
+const extraPlugin = { rules: { open: flag, closed: flag } }
+const thirdPlugin = { rules: { rule: flag } }
 const tester = new RuleTester({
   languageOptions: { parser },
   linterOptions: { reportUnusedDisableDirectives: "off" },
-  plugins: { house: housePlugin },
+  plugins: { house: housePlugin, extra: extraPlugin, third: thirdPlugin },
 })
 
 tester.run("no-comments", noComments, {
@@ -104,6 +124,41 @@ tester.run("no-comments", noComments, {
       options: scoped,
     },
     {
+      code: "// eslint-disable-next-line extra/open\nexport const flagged = 1",
+      filename: at("src/core/extra.ts"),
+      options: multi,
+    },
+    {
+      code: "// eslint-disable-next-line third/rule\nexport const flagged = 1",
+      filename: at("src/core/extra.ts"),
+      options: multi,
+    },
+    {
+      code: "/* eslint-disable third/rule */\nexport const a = 1",
+      filename: at("src/ui/extra.ts"),
+      options: multiScoped,
+    },
+    {
+      code: "// eslint-disable-next-line extra/open\nexport const flagged = 1",
+      filename: at("src/ui/extra.ts"),
+      options: multiScoped,
+    },
+    {
+      code: "/* eslint-disable extra/closed */\nexport const a = 1",
+      filename: at("src/ui/extra.ts"),
+      options: scoped,
+    },
+    {
+      code: "// eslint-disable-next-line\nexport const a = 1",
+      filename: at("src/ui/a.ts"),
+      options: [{ ...scoped[0], suppressionPrefix: [] }],
+    },
+    {
+      code: "// eslint-disable-next-line house/sibling-test\nexport const a = 1",
+      filename: at("src/core/locked.ts"),
+      options: [{ ...options[0], suppressionPrefix: [] }],
+    },
+    {
       code: "export const C = () => <a href='x'>http://example.test // text, not a comment</a>",
       filename: at("src/core/Link.tsx"),
       options,
@@ -150,7 +205,9 @@ tester.run("no-comments", noComments, {
       code: "// eslint-disable-next-line house/no-raw-html\nel.innerHTML = '<b>static</b>'",
       filename: at("src/core/Raw.ts"),
       options: [{ ...options[0], suppressible: [] }],
-      errors: [{ messageId: "locked", data: { prefix: "house/", names: "house/no-raw-html" } }],
+      errors: [
+        { messageId: "locked", data: { namespaces: "house/*", names: "house/no-raw-html" } },
+      ],
     },
     {
       code: "export const a = 1 /* block */",
@@ -162,13 +219,17 @@ tester.run("no-comments", noComments, {
       code: "// eslint-disable-next-line house/sibling-test\nexport const a = 1",
       filename: at("src/ui/a.ts"),
       options: scoped,
-      errors: [{ messageId: "locked", data: { prefix: "house/", names: "house/sibling-test" } }],
+      errors: [
+        { messageId: "locked", data: { namespaces: "house/*", names: "house/sibling-test" } },
+      ],
     },
     {
       code: "/* eslint-disable no-console, house/file-naming */\nexport const a = 1",
       filename: at("tools/a.mjs"),
       options: scoped,
-      errors: [{ messageId: "locked", data: { prefix: "house/", names: "house/file-naming" } }],
+      errors: [
+        { messageId: "locked", data: { namespaces: "house/*", names: "house/file-naming" } },
+      ],
     },
     {
       code: "export const a = 1 // eslint-disable-line house/private-imports",
@@ -180,7 +241,7 @@ tester.run("no-comments", noComments, {
       code: "// eslint-disable-next-line\nexport const a = 1",
       filename: at("src/ui/a.ts"),
       options: scoped,
-      errors: [{ messageId: "bare", data: { prefix: "house/" } }],
+      errors: [{ messageId: "bare", data: { namespaces: "house/*" } }],
     },
     {
       code: "// eslint-disable-next-line house/no-raw-html\nel.innerHTML = '<b>static</b>'",
@@ -203,7 +264,9 @@ tester.run("no-comments", noComments, {
       code: "// eslint-disable-next-line house/no-raw-html\nel.innerHTML = '<b>static</b>'",
       filename: at("src/ui/Raw.ts"),
       options: [{ ...scoped[0], suppressible: [] }],
-      errors: [{ messageId: "locked", data: { prefix: "house/", names: "house/no-raw-html" } }],
+      errors: [
+        { messageId: "locked", data: { namespaces: "house/*", names: "house/no-raw-html" } },
+      ],
     },
     {
       code: "/** doc */\nexport function f() {}",
@@ -275,20 +338,73 @@ tester.run("no-comments", noComments, {
       filename: at("src/core/locked.ts"),
       options,
       errors: [
-        { messageId: "locked", data: { prefix: "house/", names: "house/sibling-test" }, line: 1 },
+        {
+          messageId: "locked",
+          data: { namespaces: "house/*", names: "house/sibling-test" },
+          line: 1,
+        },
       ],
     },
     {
       code: "// eslint-disable-next-line no-console, house/no-comments -- why\nconsole.log(8)",
       filename: at("src/core/locked.ts"),
       options,
-      errors: [{ messageId: "locked", data: { prefix: "house/", names: "house/no-comments" } }],
+      errors: [
+        { messageId: "locked", data: { namespaces: "house/*", names: "house/no-comments" } },
+      ],
     },
     {
       code: "// eslint-disable-next-line no-console\nconsole.log(9)",
       filename: at("src/core/listed.ts"),
       options: [{ ...options[0], suppressionPrefix: "no-" }],
-      errors: [{ messageId: "locked", data: { prefix: "no-", names: "no-console" } }],
+      errors: [{ messageId: "locked", data: { namespaces: "no-*", names: "no-console" } }],
+    },
+    {
+      code: "// eslint-disable-next-line extra/closed\nexport const flagged = 1",
+      filename: at("src/core/extra.ts"),
+      options: multi,
+      errors: [{ messageId: "locked", data: { namespaces: "extra/*", names: "extra/closed" } }],
+    },
+    {
+      code: "// eslint-disable-next-line extra/open\nexport const flagged = 1",
+      filename: at("src/core/extra.ts"),
+      options: [{ ...multi[0], suppressible: ["house/no-raw-html"] }],
+      errors: [{ messageId: "locked", data: { namespaces: "extra/*", names: "extra/open" } }],
+    },
+    {
+      code: "// eslint-disable-next-line house/sibling-test, extra/closed\nexport const a = 1",
+      filename: at("src/core/extra.ts"),
+      options: multi,
+      errors: [
+        {
+          messageId: "locked",
+          data: { namespaces: "house/*, extra/*", names: "house/sibling-test, extra/closed" },
+        },
+      ],
+    },
+    {
+      code: "/* eslint-disable extra/closed */\nexport const a = 1",
+      filename: at("src/ui/extra.ts"),
+      options: multiScoped,
+      errors: [{ messageId: "locked", data: { namespaces: "extra/*", names: "extra/closed" } }],
+    },
+    {
+      code: "// eslint-disable-next-line\nexport const a = 1",
+      filename: at("src/ui/a.ts"),
+      options: multiScoped,
+      errors: [{ messageId: "bare", data: { namespaces: "house/*, extra/*" } }],
+    },
+    {
+      code: "export const flagged = 1 // eslint-disable-line extra/open",
+      filename: at("src/ui/extra.ts"),
+      options: multiScoped,
+      errors: [{ messageId: "form", data: { names: "extra/open", doc: "src/ui/extra.md" } }],
+    },
+    {
+      code: "// eslint-disable-next-line no-console\nconsole.log(10)",
+      filename: at("src/core/listed.ts"),
+      options: [{ ...options[0], suppressionPrefix: [""] }],
+      errors: [{ messageId: "locked", data: { namespaces: "*", names: "no-console" } }],
     },
     {
       code: "// eslint-disable-next-line no-console\nconsole.log(6)",
@@ -356,6 +472,98 @@ describe("HouseCommentCheck", () => {
     expect(HouseCommentCheck.lockProblem(" eslint-disable-next-line house/x", null, "acme/")).toBe(
       null,
     )
+  })
+
+  it("locks every namespace of a prefix list, in the comment roots and outside them", () => {
+    const prefixes = ["house/", "extra/"]
+    const open = ["house/no-raw-html", "extra/open"]
+    const listed = "## Suppressions\n\n- `extra/open`\n- `extra/closed`\n- `third/rule`\n"
+    const problem = (rules, suppressible = open) =>
+      HouseCommentCheck.problem(
+        ` eslint-disable-next-line ${rules}`,
+        listed,
+        prefixes,
+        suppressible,
+      )
+    expect(problem("extra/open")).toBe(null)
+    expect(problem("third/rule")).toBe(null)
+    expect(problem("extra/closed")).toEqual({ messageId: "locked", names: ["extra/closed"] })
+    expect(problem("extra/open", ["house/no-raw-html"])).toEqual({
+      messageId: "locked",
+      names: ["extra/open"],
+    })
+    const lock = (body, markdown = listed) =>
+      HouseCommentCheck.lockProblem(body, markdown, prefixes, open)
+    expect(lock(" eslint-disable third/rule")).toBe(null)
+    expect(lock(" eslint-disable-next-line extra/open")).toBe(null)
+    expect(lock(" eslint-disable-next-line extra/open", null)).toEqual({
+      messageId: "suppression",
+      names: ["extra/open"],
+    })
+    expect(lock(" eslint-disable extra/closed, house/file-naming")).toEqual({
+      messageId: "locked",
+      names: ["extra/closed", "house/file-naming"],
+    })
+    expect(lock(" eslint-disable")).toEqual({ messageId: "bare", names: [] })
+  })
+
+  it("locks nothing with an empty prefix list, and every rule with an empty prefix", () => {
+    expect(HouseCommentCheck.lockProblem(" eslint-disable", null, [], [])).toBe(null)
+    expect(HouseCommentCheck.lockProblem(" eslint-disable house/no-comments", null, [])).toBe(null)
+    expect(HouseCommentCheck.lockProblem(" eslint-disable no-console", null, "")).toEqual({
+      messageId: "locked",
+      names: ["no-console"],
+    })
+    expect(HouseCommentCheck.lockProblem(" eslint-disable no-console", null, [""])).toEqual({
+      messageId: "locked",
+      names: ["no-console"],
+    })
+  })
+
+  it("names the namespaces a message is about", () => {
+    const prefixes = ["house/", "extra/"]
+    const locked = (names) => ({ messageId: "locked", names })
+    expect(HouseCommentCheck.namespaces(locked(["extra/closed"]), prefixes)).toBe("extra/*")
+    expect(HouseCommentCheck.namespaces(locked(["extra/a", "extra/b"]), prefixes)).toBe("extra/*")
+    expect(HouseCommentCheck.namespaces(locked(["house/a"]), "house/")).toBe("house/*")
+    expect(HouseCommentCheck.namespaces({ messageId: "bare", names: [] }, prefixes)).toBe(
+      "house/*, extra/*",
+    )
+    expect(HouseCommentCheck.namespaces({ messageId: "bare", names: [] }, "")).toBe("*")
+    expect(HouseCommentCheck.namespaces({ messageId: "comment", names: [] }, [])).toBe("")
+  })
+
+  it("keeps a second plugin's locked rule reported while ESLint honours its directive", () => {
+    const lint = (code, filename, suppressible) =>
+      new Linter({ configType: "flat", cwd: root }).verify(
+        code,
+        [
+          {
+            files: ["**/*.ts"],
+            languageOptions: { parser },
+            linterOptions: { reportUnusedDisableDirectives: "off" },
+            plugins: { house: housePlugin, extra: extraPlugin },
+            rules: {
+              "house/no-comments": ["error", { ...multi[0], suppressible }],
+              "extra/open": "error",
+              "extra/closed": "error",
+            },
+          },
+        ],
+        at(filename),
+      )
+    const ids = (messages) => messages.map((message) => message.ruleId ?? message.message)
+    const open = "// eslint-disable-next-line extra/open\nexport const flagged = 1\n"
+    expect(ids(lint(open, "src/core/extra.ts", extraLock.suppressible))).toEqual(["extra/closed"])
+    expect(ids(lint(open, "src/core/extra.ts", ["house/no-raw-html"]))).toEqual([
+      "house/no-comments",
+      "extra/closed",
+    ])
+    const closed = "// eslint-disable-next-line extra/closed\nexport const flagged = 1\n"
+    expect(ids(lint(closed, "src/core/extra.ts", extraLock.suppressible))).toEqual([
+      "house/no-comments",
+      "extra/open",
+    ])
   })
 
   it("restores the #! of a shebang body", () => {

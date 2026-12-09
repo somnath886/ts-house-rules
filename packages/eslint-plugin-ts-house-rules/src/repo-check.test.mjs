@@ -290,6 +290,51 @@ describe("HouseRepoCheck with the stricter options", () => {
     ])
   })
 
+  it("locks every namespace of a prefix list, in the comment roots and outside them", () => {
+    const listed =
+      "# doc\n\n## Suppressions\n\n- `extra/print-safe` — static\n- `extra/closed` — no\n- `third/rule` — fine\n"
+    const files = {
+      "src/core/open.ts": "// eslint-disable-next-line extra/print-safe\nexport const a = 1\n",
+      "src/core/closed.ts": "// eslint-disable-next-line extra/closed\nexport const a = 1\n",
+      "src/core/third.ts": "// eslint-disable-next-line third/rule\nexport const a = 1\n",
+      "src/core/house.ts": "// eslint-disable-next-line house/sibling-test\nexport const a = 1\n",
+      "src/ui/open.ts": "// eslint-disable-next-line extra/print-safe\nexport const a = 1\n",
+      "src/ui/closed.ts": "/* eslint-disable extra/closed */\nexport const a = 1\n",
+      "src/ui/third.ts": "/* eslint-disable third/rule */\nexport const a = 1\n",
+      "src/ui/bare.ts": "/* eslint-disable */\nexport const a = 1\n",
+    }
+    for (const rel of Object.keys(files)) {
+      files[rel.replace(/\.ts$/, ".md")] = listed
+      files[rel.replace(/\.ts$/, ".test.ts")] = "export {}\n"
+    }
+    const prefixes = tree("prefixes", files)
+    const resolve = (config) =>
+      HouseSettings.resolve({ config: { roots: ["src"], commentRoots: ["src/core"], ...config } })
+    const both = { suppressionPrefix: ["house/", "extra/"] }
+    const open = { suppressible: ["house/no-raw-html", "extra/print-safe"] }
+    expect(run(prefixes, resolve({ ...both, ...open }))).toEqual([
+      "comment src/core/closed.ts:1",
+      "comment src/core/house.ts:1",
+      "comment src/ui/bare.ts:1",
+      "comment src/ui/closed.ts:1",
+    ])
+    expect(run(prefixes, resolve(both))).toEqual([
+      "comment src/core/closed.ts:1",
+      "comment src/core/house.ts:1",
+      "comment src/core/open.ts:1",
+      "comment src/ui/bare.ts:1",
+      "comment src/ui/closed.ts:1",
+      "comment src/ui/open.ts:1",
+    ])
+    expect(run(prefixes, resolve({}))).toEqual([
+      "comment src/core/house.ts:1",
+      "comment src/ui/bare.ts:1",
+    ])
+    expect(run(prefixes, resolve({ suppressionPrefix: [] }))).toEqual([
+      "comment src/core/house.ts:1",
+    ])
+  })
+
   it("makes a qualified test an orphan in the listed and exact modes", () => {
     const orphans = (orphanTests) =>
       run(

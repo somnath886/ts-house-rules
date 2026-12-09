@@ -149,6 +149,53 @@ describe("HouseSettings", () => {
     expect(HouseSettings.resolve({ config: { suppressible: [] } }).suppressible).toEqual([])
   })
 
+  it("takes the suppression prefix as a string or a list, and the last layer's list stands alone", () => {
+    expect(HouseSettings.resolve().suppressionPrefix).toBe("house/")
+    expect(
+      HouseSettings.resolve({ config: { suppressionPrefix: "acme/" } }).suppressionPrefix,
+    ).toBe("acme/")
+    const both = ["house/", "extra/"]
+    expect(
+      HouseSettings.resolve({ config: { suppressionPrefix: both } }).suppressionPrefix,
+    ).toEqual(both)
+    expect(
+      HouseSettings.resolve({
+        config: { suppressionPrefix: both },
+        options: { suppressionPrefix: ["extra/"] },
+      }).suppressionPrefix,
+    ).toEqual(["extra/"])
+    expect(
+      HouseSettings.resolve({
+        config: { suppressionPrefix: both },
+        options: { suppressionPrefix: [] },
+      }).suppressionPrefix,
+    ).toEqual([])
+    expect(
+      HouseSettings.resolve({
+        config: { suppressionPrefix: both },
+        options: { suppressionPrefix: "x/" },
+      }).suppressionPrefix,
+    ).toBe("x/")
+    expect(HouseSettings.resolve({ config: { suppressionPrefix: "" } }).suppressionPrefix).toBe("")
+    const extra = HouseSettings.resolve({
+      config: { suppressionPrefix: both, suppressible: ["house/no-raw-html", "extra/print-safe"] },
+    })
+    expect(extra.suppressible).toEqual(["house/no-raw-html", "extra/print-safe"])
+  })
+
+  it("refuses a suppression prefix that is not a string or a list of strings", () => {
+    const message = '"suppressionPrefix" is a string or a list of strings'
+    for (const suppressionPrefix of [7, null, true, {}, [1], ["house/", null], [["extra/"]]]) {
+      expect(() => defineHouseConfig({ suppressionPrefix })).toThrow(`house config: ${message}`)
+      expect(() => HouseSettings.resolve({ options: { suppressionPrefix } })).toThrow(
+        `house rule options: ${message}`,
+      )
+    }
+    for (const suppressionPrefix of ["house/", "", [], [""], ["house/", "extra/"]]) {
+      expect(defineHouseConfig({ suppressionPrefix }).suppressionPrefix).toBe(suppressionPrefix)
+    }
+  })
+
   it("lets the config replace the private folders", () => {
     const settings = HouseSettings.resolve({
       layers: { next: { privateFolders: [{ pattern: "^_" }] } },

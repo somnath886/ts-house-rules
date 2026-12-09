@@ -4,6 +4,30 @@ Every part of this repository shares one version: the installer and the plugin
 (`ts-house-rules`), `eslint-plugin-ts-house-rules` and `@ts-house-rules/docs`.
 Each entry lists the changes a project sees, changed defaults first.
 
+## 0.6.0
+
+Two additive options; no default changes and nothing a project must do. The installer, the
+plugin and the kits change only their version.
+
+- **`eslint-plugin-ts-house-rules`: `suppressionPrefix` takes a list.** It still takes one string
+  (default `"house/"`, unchanged); it now also takes a list of prefixes, so a project can put
+  its own rule namespace under the same suppression lock as `house/*`
+  (`suppressionPrefix: ["house/", "extra/"]`). A rule is locked when its name starts with any of
+  them; `suppressible` names rules from any of the prefixes, as before by full name. `[]` locks
+  nothing (and a bare `eslint-disable` outside the comment roots is then not reported); `""`,
+  alone or in a list, locks every rule, as a lone `""` did. A list given in the house config or
+  in rule options replaces the one before it, like a string. Anything but a string or a list of
+  strings is now refused by `defineHouseConfig`, the rule options and the rules' option schema
+  (it used to be accepted unchecked). The `locked` and `bare` messages of `house/no-comments`
+  name every matching namespace (`house/*, extra/*`); their message data key is now
+  `namespaces` (was `prefix`), the text is unchanged for a single prefix.
+- **`@ts-house-rules/docs`: `docs.orphanDirs`.** A list of root-relative folders (default `[]`)
+  where the `headings` format reports `orphan` too: a `.md`, at any depth below one of them,
+  whose base name matches no source beside it. Same rule id, message and baseline entry as in
+  the `house` format; guides and the `standalone` names are never reported, and a doc beside
+  only a test is an orphan, as in the `house` format. With the default, the `headings` format
+  reports no orphans, as before; the `house` format ignores the key.
+
 ## 0.5.0
 
 The first release on npm. Before it, the two check packages were at 0.2.0 and were installed as

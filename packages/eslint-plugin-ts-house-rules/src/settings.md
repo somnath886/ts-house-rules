@@ -19,7 +19,8 @@ const defineHouseConfig: (config: HouseConfig) => HouseConfig
 Merges and validates settings. Lists from presets are concatenated, so
 presets compose. The house config and rule options add to every list too,
 except `roots`, `testedRoots`, `commentRoots`, `skipDirs`,
-`testExtensions`, `privateFolders` and `suppressible`, which they replace.
+`testExtensions`, `privateFolders`, `suppressionPrefix` (when it is a
+list) and `suppressible`, which they replace.
 Plain objects (`naming`, `aliases`, `libLayout`) merge key by key;
 `libLayout: false` switches the layout off. Inside `naming` the lists are
 added to as well, unless the same object names them in `naming.replace`:
@@ -43,6 +44,7 @@ class HouseSettings {
   static cache: Map<string, object>
   static isPlain(value: unknown): boolean
   static unique(values: unknown[]): unknown[]
+  static isPrefix(value: unknown): boolean
   static merge(base: object, layer: object, replace?: Set<string>): object
   static rank(name: string): number
   static validate<T extends object>(value: T, label: string, keys: string[]): T
@@ -96,7 +98,9 @@ Static data:
   names come after, alphabetically.
 - `REPLACED_BY_CONFIG`: the lists the config and options replace: `roots`,
   `testedRoots`, `commentRoots`, `skipDirs`, `testExtensions`,
-  `privateFolders`, `suppressible`. A `skipDirs` list therefore stands
+  `privateFolders`, `suppressionPrefix`, `suppressible`. A
+  `suppressionPrefix` string always replaced; a list now does too, so the
+  rule options can narrow the config's list or clear it with `[]`. A `skipDirs` list therefore stands
   alone: the built-in names and a preset's additions apply only while the
   config sets none, so tracked sources in a folder named `coverage` or
   `build` can be checked.
@@ -109,6 +113,10 @@ Methods:
   - `value`: anything.
 - `unique(values)`: `values` without repeats, compared as JSON.
   - `values`: any list.
+- `isPrefix(value)`: `value` is a string or a list of strings: the shapes
+  `suppressionPrefix` accepts. `""` and `[]` pass; an empty string is a
+  prefix of every rule name (every rule locked), an empty list locks none.
+  - `value`: anything.
 - `merge(base, layer, replace)`: a new object with `layer` merged into
   `base`: arrays concatenated (or replaced for keys in `replace`), plain
   objects merged recursively, other defined values replaced.
@@ -126,8 +134,9 @@ Methods:
   - Throws `TypeError` "<label>: expected an object", "<label>: unknown
     key "<key>"", "<label>: "naming" must be an object", "<label>: unknown
     key "naming.<key>"", "<label>: "naming.replace" lists any of …" (not a
-    list, or a name outside `NAMING_LISTS`) or "<label>: "orphanTests" is
-    one of …".
+    list, or a name outside `NAMING_LISTS`), "<label>: "orphanTests" is
+    one of …" or "<label>: "suppressionPrefix" is a string or a list of
+    strings".
 - `define(config)`: `validate` for a house config (`KEYS` and
   `PASSTHROUGH_KEYS`), labelled `house config`.
   - `config`: the house config.
@@ -170,6 +179,8 @@ Methods:
 `settings.test.mjs`: defaults, layer order, replace and add semantics,
 `skipDirs` replaced by the config and by rule options, comment roots
 defaulting to the final roots, `naming.replace`, the orphan test mode and
-the suppressible rules, rule options and every error for an option the
-config would refuse, `libLayout` enabling, private folder regexes, caching,
+the suppressible rules, the suppression prefix as a string or a list
+(replaced by the options, cleared with `[]`, a second namespace's rule in
+`suppressible`) and every shape it refuses, rule options and every error
+for an option the config would refuse, `libLayout` enabling, private folder regexes, caching,
 the passthrough keys, and every `define` error.

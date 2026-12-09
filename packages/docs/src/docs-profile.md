@@ -12,7 +12,9 @@ public method named in a backtick span.
 
 `headings` is the format of an app whose docs predate the house format: one heading per
 export, consts and types included, with free-form prose under it. It runs no `orphan` or `dup`
-rule and checks no H1 or `Layer:` line, so a Markdown note beside the code is not a finding.
+rule and checks no H1 or `Layer:` line, so a Markdown note beside the code is not a finding. A
+project opts back into `orphan` for chosen folders with `docs.orphanDirs`
+(`DocsFindings.orphans`); the profile itself does not change.
 
 ## `DocsProfile`
 

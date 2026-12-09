@@ -58,6 +58,7 @@ class DocsConfig {
 | `roots`         | `["."]`                                                                                                 | folders walked for sources and docs                                                                    |
 | `requireDocs`   | `roots`                                                                                                 | folders whose sources must have a sibling doc (`nodoc`); a doc elsewhere in the roots is still checked |
 | `guides`        | `["docs"]`                                                                                              | folders of free-form Markdown: never orphans, and their code is not a source                           |
+| `orphanDirs`    | `[]`                                                                                                    | folders where the `headings` format reports `orphan` too, at any depth; the `house` format ignores it  |
 | `skipDirs`      | `node_modules`, `dist`, `build`, `coverage`, `out`, `public`, `vendor`, `__snapshots__`, `__fixtures__` | folder names skipped anywhere; folders starting with `.` are always skipped                            |
 | `privateDirs`   | `[]`                                                                                                    | paths (folders or files) skipped entirely                                                              |
 | `ignore`        | `["*.config.*"]`                                                                                        | file globs skipped (`*`, `?`, `**`); a glob without `/` matches the base name, one with `/` the path   |
@@ -117,8 +118,9 @@ class DocsConfig {
 ## Tests
 
 `docs-config.test.mjs`: the defaults and `requireDocs` following `roots`; lists replacing
-defaults, cleaned paths and languages, other top-level keys ignored; every refusal (not an
-object, `docs` not an object, an unknown key, a string list, an empty entry, an extension
+defaults, cleaned paths (`orphanDirs` too) and languages, other top-level keys ignored; every refusal (not an
+object, `docs` not an object, an unknown key, a string list (`orphanDirs` as a string too), an
+empty entry, an extension
 without a dot, an empty baseline); the rule lists and their refusals; path normalising; loading
 with nothing configured, from `package.json#house`, preferring `house.config.mjs`, from an
 explicit file (relative or absolute, or missing), and naming the file in an error.

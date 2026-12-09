@@ -71,6 +71,7 @@ export class HouseSettings {
     "skipDirs",
     "testExtensions",
     "privateFolders",
+    "suppressionPrefix",
     "suppressible",
   ])
 
@@ -113,6 +114,13 @@ export class HouseSettings {
     return index < 0 ? HouseSettings.LAYER_ORDER.length : index
   }
 
+  static isPrefix(value) {
+    return (
+      typeof value === "string" ||
+      (Array.isArray(value) && value.every((entry) => typeof entry === "string"))
+    )
+  }
+
   static validate(value, label, keys) {
     if (!HouseSettings.isPlain(value)) {
       throw new TypeError(`${label}: expected an object`)
@@ -142,6 +150,9 @@ export class HouseSettings {
       throw new TypeError(
         `${label}: "orphanTests" is one of ${modes.map((mode) => `"${mode}"`).join(", ")}`,
       )
+    }
+    if (value.suppressionPrefix !== undefined && !HouseSettings.isPrefix(value.suppressionPrefix)) {
+      throw new TypeError(`${label}: "suppressionPrefix" is a string or a list of strings`)
     }
     return value
   }

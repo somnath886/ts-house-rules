@@ -112,6 +112,47 @@ describe("DocsCli.run", () => {
     expect(lines.at(-1)).toBe("house-docs: 4 problem(s)")
   })
 
+  it("reports orphans in the headings format only in the orphan dirs, and baselines them", async () => {
+    const headingsDoc = (file, name) => `# ${file}\n\n## \`${name}\`\n\nThe ${name} value.\n`
+    write("src/a.md", headingsDoc("a.ts", "a"))
+    write("src/kit/b.ts", "export const b = 1\n")
+    write("src/kit/b.md", headingsDoc("b.ts", "b"))
+    write("src/kit/gone.md", "# gone.ts\n")
+    write("src/kit/deep/lost.md", "# lost.ts\n")
+    write("src/kit/only.test.ts", "export {}\n")
+    write("src/kit/only.md", "# only.ts\n")
+    write("src/kit/README.md", "# Kit\n")
+    write("src/loose.md", "# loose.ts\n")
+    write("docs/kit/guide.md", "# Guide\n")
+    write("none.config.mjs", 'export default { docs: { format: "headings" } }\n')
+    write(
+      "kit.config.mjs",
+      'export default { docs: { format: "headings", orphanDirs: ["src/kit", "docs"] } }\n',
+    )
+    expect(await run("--config", "none.config.mjs")).toBe(0)
+    write("house.config.mjs", 'export { default } from "./kit.config.mjs"\n')
+    expect(await run()).toBe(1)
+    expect(lines.slice(0, 4)).toEqual([
+      "orphan src/kit/deep/lost.md lost.md: no source shares its name",
+      "orphan src/kit/gone.md gone.md: no source shares its name",
+      "orphan src/kit/only.md only.md: no source shares its name",
+      "house-docs: 3 finding(s) in 3 doc(s); 3 new or worse, 0 fixed but still baselined",
+    ])
+    expect(await run("--update-baseline", "--allow-grow")).toBe(0)
+    expect(DocsBaseline.read(join(root, BASELINE))).toEqual({
+      "src/kit/deep/lost.md": { orphan: 1 },
+      "src/kit/gone.md": { orphan: 1 },
+      "src/kit/only.md": { orphan: 1 },
+    })
+    expect(await run()).toBe(0)
+    write("src/kit/gone.ts", "export const gone = 1\n")
+    write("src/kit/gone.md", headingsDoc("gone.ts", "gone"))
+    expect(await run()).toBe(1)
+    expect(lines[0]).toBe(
+      `fixed  src/kit/gone.md: orphan 0, baseline still allows 1; run ${DocsBaseline.UPDATE}`,
+    )
+  })
+
   it("ratchets the baseline: new fails, growth needs --allow-grow, fixes must shrink it", async () => {
     write("src/f.ts", "export function f(a: number) {}\n")
     write("src/f.md", "# f.ts\n\n## `f`\n\nAdds one.\n")

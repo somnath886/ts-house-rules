@@ -103,15 +103,30 @@ baselined.
 
 `docs.format` picks the format the check holds docs to.
 
-| Format              | Checks                                                                                                                                                         |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `"house"` (default) | every rule above, the format of [The house format](#the-house-format)                                                                                          |
-| `"headings"`        | `nodoc`, `parse`, `stale` and `undoc`: every source has a doc, every export a ``## `Name` `` heading (constants too), every public method a backticked mention |
+| Format              | Checks                                                                                                                                                                                             |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `"house"` (default) | every rule above, the format of [The house format](#the-house-format)                                                                                                                              |
+| `"headings"`        | `nodoc`, `parse`, `stale` and `undoc`: every source has a doc, every export a ``## `Name` `` heading (constants too), every public method a backticked mention; `orphan` in `docs.orphanDirs` only |
 
 The `headings` format is for a codebase whose docs name each export in a heading and describe it
-in prose, without declaration blocks. It has no `orphan`, `dup` or format findings. Where two
-sources in a folder share a base name (`a.ts`, `a.tsx`), one pairs with `a.md` and the other
-is reported as `nodoc`.
+in prose, without declaration blocks. It has no `orphan`, `dup` or format findings, except
+`orphan` in the folders listed in `docs.orphanDirs`. Where two sources in a folder share a base
+name (`a.ts`, `a.tsx`), one pairs with `a.md` and the other is reported as `nodoc`.
+
+To keep the `orphan` check in part of a `headings` codebase, list those folders:
+
+```js
+export default {
+  docs: { format: "headings", orphanDirs: ["lib/shared/kit", "components/kit"] },
+}
+```
+
+A `.md` in one of them, at any depth, whose base name matches no source beside it is an
+`orphan` finding, with the same rule id, message and baseline entry as in the `house` format.
+Guides, the `standalone` names (`README.md` and the like) and folders outside the list are not
+reported, and a doc beside only a test (`Foo.md` and `Foo.test.ts`) is an orphan, as it is in
+the `house` format. The default `[]` reports none; the `house` format reports every orphan and
+ignores the key.
 
 ## Usage
 
@@ -159,6 +174,7 @@ export default {
 | `roots`         | `["."]`                                                                                                 | folders walked for sources and docs                                                                               |
 | `requireDocs`   | same as `roots`                                                                                         | folders whose sources must have a doc; docs elsewhere in the roots are still checked                              |
 | `guides`        | `["docs"]`                                                                                              | free-form Markdown folders: never orphans, their code is not a source                                             |
+| `orphanDirs`    | `[]`                                                                                                    | folders (at any depth) where the `headings` format reports `orphan` too ([Formats](#formats)); `house` ignores it |
 | `skipDirs`      | `node_modules`, `dist`, `build`, `coverage`, `out`, `public`, `vendor`, `__snapshots__`, `__fixtures__` | folder names skipped anywhere (folders starting with `.` always are)                                              |
 | `privateDirs`   | `[]`                                                                                                    | paths skipped entirely                                                                                            |
 | `ignore`        | `["*.config.*"]`                                                                                        | file globs (`*`, `?`, `**`); without a `/` they match the base name, with one the whole path                      |
@@ -384,6 +400,11 @@ The entry exports `DocsBaseline`, `DocsCli`, `DocsConfig`, `DocsExports`, `DocsF
 `@ts-house-rules/docs/site`. Each module's own doc sits beside it in `src/`.
 
 ## Changes
+
+### 0.6.0
+
+- `docs.orphanDirs` (default `[]`): folders where the `headings` format reports `orphan` too
+  ([Formats](#formats)). Nothing changes without it, or in the `house` format.
 
 ### 0.5.0
 

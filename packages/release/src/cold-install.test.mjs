@@ -268,8 +268,8 @@ describe("ColdInstall.run", () => {
     expect(
       ColdInstall.run(["--out", out, "--cell", "eslint10-ts6"], { ...io, ...scripted() }),
     ).toBe(0)
-    expect(existsSync(join(out, "tarballs", "eslint-plugin-ts-house-rules-0.5.0.tgz"))).toBe(true)
-    expect(existsSync(join(out, "tarballs", "ts-house-rules-docs-0.5.0.tgz"))).toBe(true)
+    expect(existsSync(join(out, "tarballs", "eslint-plugin-ts-house-rules-0.6.0.tgz"))).toBe(true)
+    expect(existsSync(join(out, "tarballs", "ts-house-rules-docs-0.6.0.tgz"))).toBe(true)
     expect(lines).toContain("cold-install: eslint10-ts6 install warnings: none")
     expect(lines.at(-1)).toBe("cold-install: eslint10-ts6 ok")
     const again = join(temp(), "out")
@@ -285,7 +285,7 @@ describe("ColdInstall.run", () => {
     expect(ColdInstall.run(["--cell", "eslint10-ts6"], io)).toBe(0)
     const packed = lines[0].replace("cold-install: packed ", "")
     expect(packed).toMatch(
-      /cold-install-[^/\\]+[/\\]tarballs[/\\]eslint-plugin-ts-house-rules-0\.5\.0\.tgz$/,
+      /cold-install-[^/\\]+[/\\]tarballs[/\\]eslint-plugin-ts-house-rules-0\.6\.0\.tgz$/,
     )
     expect(existsSync(join(packed, "..", ".."))).toBe(false)
     expect(lines.at(-1)).toBe("cold-install: eslint10-ts6 ok")

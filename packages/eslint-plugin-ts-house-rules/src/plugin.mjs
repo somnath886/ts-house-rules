@@ -9,7 +9,7 @@ import { HouseSettings } from "./settings.mjs"
 import { siblingTest } from "./sibling-test.mjs"
 
 export const housePlugin = {
-  meta: { name: "eslint-plugin-ts-house-rules", version: "0.5.0", namespace: "house" },
+  meta: { name: "eslint-plugin-ts-house-rules", version: "0.6.0", namespace: "house" },
   rules: {
     "file-naming": fileNaming,
     "index-reexports-only": indexReexportsOnly,

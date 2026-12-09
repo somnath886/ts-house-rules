@@ -16,8 +16,10 @@ export class HouseCommentCheck {
   static lockProblem(body, markdown, prefix, suppressible = []) {
     const disabled = HouseSuppressions.disables(body)
     if (!disabled) return null
-    if (disabled.names.length === 0) return { messageId: "bare", names: [] }
-    const names = disabled.names.filter((name) => name.startsWith(prefix))
+    if (disabled.names.length === 0) {
+      return HouseSuppressions.prefixes(prefix).length > 0 ? { messageId: "bare", names: [] } : null
+    }
+    const names = disabled.names.filter((name) => HouseSuppressions.covered(name, prefix))
     const locked = names.filter((name) => HouseSuppressions.locked(name, prefix, suppressible))
     if (locked.length > 0) return { messageId: "locked", names: locked }
     if (names.length === 0) return null
@@ -25,6 +27,16 @@ export class HouseCommentCheck {
     const entries = HouseSuppressions.entries(HouseSuppressions.section(markdown))
     if (names.every((name) => entries.includes(name))) return null
     return { messageId: "suppression", names }
+  }
+
+  static namespaces(problem, prefix) {
+    const prefixes =
+      problem.messageId === "locked"
+        ? problem.names.map((name) => HouseSuppressions.prefixOf(name, prefix))
+        : HouseSuppressions.prefixes(prefix)
+    return [...new Set(prefixes.filter((entry) => entry !== null))]
+      .map((entry) => `${entry}*`)
+      .join(", ")
   }
 
   static body(comment) {
@@ -43,8 +55,8 @@ export const noComments = {
       comment: "Comments are not allowed here; move this into {{doc}}.",
       suppression:
         "Suppression '{{names}}' must be its own '- `rule` — reason' item under '## Suppressions' in {{doc}}.",
-      locked: "{{prefix}}* rules can never be suppressed ('{{names}}'); fix the code instead.",
-      bare: "A directive that names no rule silences {{prefix}}* rules too; name the rules it disables.",
+      locked: "{{namespaces}} rules can never be suppressed ('{{names}}'); fix the code instead.",
+      bare: "A directive that names no rule silences {{namespaces}} rules too; name the rules it disables.",
       form: "'{{names}}' can only be suppressed with eslint-disable-next-line, listed under '## Suppressions' in {{doc}}.",
     },
   },
@@ -67,7 +79,11 @@ export const noComments = {
           context.report({
             loc: comment.loc,
             messageId: problem.messageId,
-            data: { doc, prefix, names: problem.names.join(", ") },
+            data: {
+              doc,
+              namespaces: HouseCommentCheck.namespaces(problem, prefix),
+              names: problem.names.join(", "),
+            },
           })
         }
       },

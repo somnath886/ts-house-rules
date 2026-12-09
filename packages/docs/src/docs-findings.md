@@ -21,6 +21,7 @@ class DocsFindings {
   static BARREL_RULES: string[]
   static run(root: string, config: DocsOptions, parser?: Parser, tree?: Tree): Finding[]
   static tree(tree: Tree, config: DocsOptions): Finding[]
+  static orphans(tree: Tree, config: DocsOptions, rules?: Set<string>): string[]
   static doc({
     doc,
     source,
@@ -71,10 +72,21 @@ returned here.
     walk it also draws its pages from, so both see the same files.
 - `tree(tree, config)`: the tree findings of the format's `DocsProfile.treeRules`: `nodoc`,
   `orphan` and `dup` in `house`; only `nodoc` in `headings`, where a source that shares its
-  base name with the source the doc pairs with (`tree.shadowed`) is a `nodoc` too. The name is
-  the source's file name (for `dup`, the names joined by commas) or the doc's.
+  base name with the source the doc pairs with (`tree.shadowed`) is a `nodoc` too, and
+  `orphan` runs inside `docs.orphanDirs` (see `orphans`). The name is the source's file name
+  (for `dup`, the names joined by commas) or the doc's.
   - `tree`: from `DocsTree.collect`.
-  - `config`: the options, for the stems and `format`.
+  - `config`: the options, for the stems, `format` and `orphanDirs`.
+- `orphans(tree, config, rules)`: the docs reported as `orphan`: every `tree.orphans` entry
+  when the format's tree rules include `orphan` (`house`, where `orphanDirs` changes nothing);
+  otherwise (`headings`) only those inside one of `config.orphanDirs`, at any depth (`""`, from
+  `"."`, is the whole root). The default `orphanDirs: []` reports none, as before.
+  `tree.orphans` already leaves out guides and `standalone` names (`README.md` and the like),
+  and pairs a doc only with a source: `Foo.md` beside nothing but `Foo.test.ts` is an orphan,
+  in both formats. A missing `orphanDirs` (a hand-built config) counts as `[]`.
+  - `tree`: from `DocsTree.collect`.
+  - `config`: the options, for `format` and `orphanDirs`.
+  - `rules`: the format's tree rules; default `DocsProfile.treeRules(config.format)`.
 - `doc({ doc, source, markdown, code, parser, languages, barrels, barrelRules, format })`: the findings
   of one doc.
   - `doc`: the doc's relative path, printed in each finding.
@@ -99,6 +111,7 @@ set: a route-named doc Next would serve, or a guard that cannot run (no `next.co
 without a description, a source that does not parse, a barrel with a named re-export, an
 undocumented source, an orphan, a duplicate pair and a guide, reported in order; the same tree
 with no barrels and no required docs; `barrelRules` adding `undoc` to barrels; the rule lists;
-`tree` on a hand-made tree; `doc` with a Constants block in an accepted and a refused language. The `headings` tree rules
+`tree` on a hand-made tree; `orphans` in the `headings` format inside, below and outside the
+orphan dirs, with the default, with the whole root, and unchanged in `house`; `doc` with a Constants block in an accepted and a refused language. The `headings` tree rules
 are covered in `docs-profile.test.mjs`, the guard in `next-page-extensions.test.mjs`, and the
 site sharing these findings in `site/site-build.test.mjs`.

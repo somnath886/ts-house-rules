@@ -174,6 +174,70 @@ describe("HouseSuppressions", () => {
     expect(HouseSuppressions.allows(`${body}, house/no-comments`, listed, prefix, open)).toBe(false)
   })
 
+  it("reads the prefix setting as a string or a list of strings", () => {
+    expect(HouseSuppressions.prefixes("house/")).toEqual(["house/"])
+    expect(HouseSuppressions.prefixes(["house/", "extra/"])).toEqual(["house/", "extra/"])
+    expect(HouseSuppressions.prefixes([])).toEqual([])
+    expect(HouseSuppressions.prefixes("")).toEqual([""])
+    expect(HouseSuppressions.prefixes(["house/", 7, null])).toEqual(["house/"])
+    expect(HouseSuppressions.prefixes(undefined)).toEqual([])
+    expect(HouseSuppressions.prefixes(7)).toEqual([])
+  })
+
+  it("finds the longest prefix a rule name starts with", () => {
+    const prefixes = ["house/", "extra/"]
+    expect(HouseSuppressions.prefixOf("extra/print-safe", prefixes)).toBe("extra/")
+    expect(HouseSuppressions.prefixOf("house/no-comments", prefixes)).toBe("house/")
+    expect(HouseSuppressions.prefixOf("third/rule", prefixes)).toBeNull()
+    expect(HouseSuppressions.prefixOf("house/no-comments", ["", "house/"])).toBe("house/")
+    expect(HouseSuppressions.prefixOf("no-console", ["", "house/"])).toBe("")
+    expect(HouseSuppressions.prefixOf("no-console", "")).toBe("")
+    expect(HouseSuppressions.prefixOf("house/no-comments", [])).toBeNull()
+    expect(HouseSuppressions.covered("extra/a", prefixes)).toBe(true)
+    expect(HouseSuppressions.covered("third/a", prefixes)).toBe(false)
+  })
+
+  it("locks every namespace of a prefix list, and a third namespace stays open", () => {
+    const prefixes = ["house/", "extra/"]
+    expect(HouseSuppressions.locked("house/no-comments", prefixes)).toBe(true)
+    expect(HouseSuppressions.locked("extra/print-safe", prefixes)).toBe(true)
+    expect(HouseSuppressions.locked("third/rule", prefixes)).toBe(false)
+    expect(HouseSuppressions.locked("no-console", prefixes)).toBe(false)
+    expect(HouseSuppressions.locked("x/extra/y", prefixes)).toBe(false)
+    expect(HouseSuppressions.locked("house/no-comments", [])).toBe(false)
+    expect(HouseSuppressions.locked("no-console", "")).toBe(true)
+    expect(HouseSuppressions.locked("no-console", [""])).toBe(true)
+    expect(HouseSuppressions.locked("no-console", "", ["no-console"])).toBe(false)
+  })
+
+  it("honours a listed rule of the second namespace only when it is suppressible", () => {
+    const prefixes = ["house/", "extra/"]
+    const listed = [
+      "## Suppressions",
+      "",
+      "- `extra/print-safe` — static markup",
+      "- `extra/closed` — not honoured",
+      "- `third/rule` — another namespace",
+      "",
+    ].join("\n")
+    const open = ["house/no-raw-html", "extra/print-safe"]
+    const allows = (rules, suppressible = open) =>
+      HouseSuppressions.allows(` eslint-disable-next-line ${rules}`, listed, prefixes, suppressible)
+    expect(allows("extra/print-safe")).toBe(true)
+    expect(allows("extra/print-safe", ["house/no-raw-html"])).toBe(false)
+    expect(allows("extra/closed")).toBe(false)
+    expect(allows("third/rule")).toBe(true)
+    expect(allows("third/rule, extra/print-safe")).toBe(true)
+    expect(allows("third/rule, extra/closed")).toBe(false)
+    expect(allows("third/unlisted")).toBe(false)
+    expect(HouseSuppressions.allows(" eslint-disable-next-line extra/closed", listed, [])).toBe(
+      true,
+    )
+    expect(
+      HouseSuppressions.allows(" eslint-disable-next-line extra/closed", listed, "house/"),
+    ).toBe(true)
+  })
+
   it("reads a doc or returns null when it is missing", () => {
     const file = path.join(dir, "x.md")
     fs.writeFileSync(file, "# x")

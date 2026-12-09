@@ -55,8 +55,24 @@ export class HouseSuppressions {
     return names
   }
 
+  static prefixes(prefix) {
+    if (typeof prefix === "string") return [prefix]
+    if (!Array.isArray(prefix)) return []
+    return prefix.filter((entry) => typeof entry === "string")
+  }
+
+  static prefixOf(name, prefix) {
+    const matches = HouseSuppressions.prefixes(prefix).filter((entry) => name.startsWith(entry))
+    if (matches.length === 0) return null
+    return matches.reduce((longest, entry) => (entry.length > longest.length ? entry : longest))
+  }
+
+  static covered(name, prefix) {
+    return HouseSuppressions.prefixOf(name, prefix) !== null
+  }
+
   static locked(name, prefix, suppressible = []) {
-    return name.startsWith(prefix) && !suppressible.includes(name)
+    return HouseSuppressions.covered(name, prefix) && !suppressible.includes(name)
   }
 
   static allows(body, markdown, prefix, suppressible = []) {

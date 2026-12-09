@@ -293,10 +293,11 @@ with its own naming baseline keeps it.
 It has two: the house format (the default) and `docs.format: "headings"`
 (a doc per source, one `` ## `Name` `` heading per export, a backticked
 mention of each public method, no stale heading; none of the format
-rules). A
+rules; orphan docs only in the folders `docs.orphanDirs` lists). A
 project whose own checker defines the headings format may switch to it
 only after `house-docs check --all` and its own checker report the same
-findings on the same tree. Otherwise, if the project has its own docs
+findings on the same tree; where that checker reports orphan docs in some
+folders, list them in `docs.orphanDirs`. Otherwise, if the project has its own docs
 checker or docs rule, or the format rules
 (`constants`, `description`, `codeblock`, `codeblock-unparsed`,
 `signature`, `params`) fail across the existing docs, do not add

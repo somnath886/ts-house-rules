@@ -80,8 +80,8 @@ Nothing here runs in CI: there is no publish step and no npm token in the reposi
 6. Tag and push:
 
    ```sh
-   git tag v0.5.0
-   git push origin main v0.5.0
+   git tag v0.6.0
+   git push origin main v0.6.0
    ```
 
 ## After publishing
@@ -89,13 +89,13 @@ Nothing here runs in CI: there is no publish step and no npm token in the reposi
 In an empty folder outside any project:
 
 ```sh
-npm view eslint-plugin-ts-house-rules@0.5.0 version repository.url
-npm view @ts-house-rules/docs@0.5.0 version peerDependencies
-npm view ts-house-rules@0.5.0 version bin
+npm view eslint-plugin-ts-house-rules@0.6.0 version repository.url
+npm view @ts-house-rules/docs@0.6.0 version peerDependencies
+npm view ts-house-rules@0.6.0 version bin
 
 mkdir sample && cd sample && git init && npm init -y
-npx ts-house-rules@0.5.0 install --stacks next --dry-run
-pnpm add -D --save-exact eslint@10.16.0 typescript@6.0.3 typescript-eslint@8.75.0 eslint-plugin-ts-house-rules@0.5.0 @ts-house-rules/docs@0.5.0
+npx ts-house-rules@0.6.0 install --stacks next --dry-run
+pnpm add -D --save-exact eslint@10.16.0 typescript@6.0.3 typescript-eslint@8.75.0 eslint-plugin-ts-house-rules@0.6.0 @ts-house-rules/docs@0.6.0
 pnpm exec house-repo-check --help
 pnpm exec house-docs --help
 ```

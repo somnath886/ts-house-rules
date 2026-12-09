@@ -6,6 +6,9 @@ export class HouseRuleContext {
   static KEY_SCHEMAS = {
     root: { type: "string" },
     orphanTests: { enum: HouseSettings.ORPHAN_TESTS },
+    suppressionPrefix: {
+      anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }],
+    },
     naming: {
       type: "object",
       properties: Object.fromEntries(

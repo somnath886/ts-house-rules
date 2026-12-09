@@ -182,7 +182,8 @@ These hold where the project has adopted `house-docs check` (it is in a
 `house-docs check` fails on a missing doc, an orphan doc, a stale or missing
 export heading, and the format problems above, printing one line per
 problem (in the `headings` format: a missing doc, a stale or missing export
-heading and an unnamed public method only). Docs that do not meet the format yet are counted in its baseline,
+heading and an unnamed public method only, plus an orphan doc in the folders
+`docs.orphanDirs` lists). Docs that do not meet the format yet are counted in its baseline,
 which only shrinks: never add to it, fix the doc. After fixing a baselined
 doc, update the baseline with the check's update flag (see its README);
 growing it needs the user's explicit sign-off.

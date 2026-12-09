@@ -35,6 +35,12 @@ describe("HouseRuleContext", () => {
       expect.arrayContaining(["componentCase", "qualifiers", "reserved", "replace"]),
     )
     expect(HouseRuleContext.KEY_SCHEMAS.root).toEqual({ type: "string" })
+    expect(properties.suppressionPrefix).toEqual({
+      anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }],
+    })
+    expect(() =>
+      HouseRuleContext.settings(context({ options: [{ suppressionPrefix: [7] }] })),
+    ).toThrow('house rule options: "suppressionPrefix" is a string or a list of strings')
     expect(() =>
       HouseRuleContext.settings(context({ options: [{ orphanTests: "loose" }] })),
     ).toThrow('house rule options: "orphanTests" is one of')
@@ -57,6 +63,13 @@ describe("HouseRuleContext", () => {
       'Value "stems" should be equal to one of the allowed values',
     )
     expect(() => lint({ naming: { casing: "x" } })).toThrow('Unexpected property "casing"')
+    expect(() => lint({ suppressionPrefix: 7 })).toThrow("should match some schema in anyOf")
+    expect(() => lint({ suppressionPrefix: ["house/", 7] })).toThrow(
+      "should match some schema in anyOf",
+    )
+    expect(lint({ suppressionPrefix: ["house/", "extra/"], roots: [] })).toEqual([])
+    expect(lint({ suppressionPrefix: [], roots: [] })).toEqual([])
+    expect(lint({ suppressionPrefix: "", roots: [] })).toEqual([])
     expect(lint({ orphanTests: "exact", naming: { replace: ["reserved"] }, roots: [] })).toEqual([])
   })
 
@@ -72,6 +85,13 @@ describe("HouseRuleContext", () => {
     expect(settings.roots).toEqual(["app"])
     expect(settings.suppressionPrefix).toBe("acme/")
     expect(settings.skipDirs).toEqual(["generated"])
+    const listed = HouseRuleContext.settings(
+      context({
+        settings: { house: { config: { suppressionPrefix: ["house/", "extra/"] } } },
+        options: [{ suppressionPrefix: ["extra/"] }],
+      }),
+    )
+    expect(listed.suppressionPrefix).toEqual(["extra/"])
   })
 
   it("roots at the configured root or the ESLint cwd", () => {

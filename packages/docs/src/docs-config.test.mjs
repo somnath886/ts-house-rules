@@ -23,6 +23,7 @@ describe("DocsConfig.from and normalize", () => {
     expect(config.languages).toContain("tsx")
     expect(config.baselineRules).toEqual(DocsFindings.RULES)
     expect(config.barrelRules).toEqual(["stale"])
+    expect(config.orphanDirs).toEqual([])
     const custom = DocsConfig.from({ docs: { roots: ["./src/", "lib"] } })
     expect(custom.roots).toEqual(["src", "lib"])
     expect(custom.requireDocs).toEqual(["src", "lib"])
@@ -41,6 +42,10 @@ describe("DocsConfig.from and normalize", () => {
     })
     expect(config.requireDocs).toEqual(["src/lib"])
     expect(config.privateDirs).toEqual(["src/local"])
+    expect(DocsConfig.from({ docs: { orphanDirs: ["./lib/kit/", "."] } }).orphanDirs).toEqual([
+      "lib/kit",
+      "",
+    ])
     expect(config.languages).toEqual(["ts"])
     expect(config.skipDirs).toEqual(["gen"])
     expect(config.baseline).toBe("tools/docs-baseline.json")
@@ -54,6 +59,10 @@ describe("DocsConfig.from and normalize", () => {
       "`docs.roots` must be an array of non-empty strings",
     )
     expect(() => DocsConfig.from({ docs: { roots: [""] } })).toThrow(/non-empty strings/)
+    expect(() => DocsConfig.from({ docs: { orphanDirs: "lib" } })).toThrow(
+      "`docs.orphanDirs` must be an array of non-empty strings",
+    )
+    expect(() => DocsConfig.from({ docs: { orphanDirs: [""] } })).toThrow(/non-empty strings/)
     expect(() => DocsConfig.from({ docs: { extensions: ["ts"] } })).toThrow(/starts with a dot/)
     expect(() => DocsConfig.from({ docs: { baseline: "" } })).toThrow(/non-empty string/)
     expect(DocsConfig.from({ docs: { requireDocs: null } }).requireDocs).toEqual([""])

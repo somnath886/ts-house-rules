@@ -52,7 +52,7 @@ describe("ReleasePackages.versions", () => {
       ReleasePackages.PLUGIN_META,
       ReleasePackages.CHANGELOG,
     ])
-    expect([...new Set(versions.values())]).toEqual(["0.5.0"])
+    expect([...new Set(versions.values())]).toEqual(["0.6.0"])
   })
 })
 
@@ -203,7 +203,7 @@ describe("ReleasePackages.pack and unpack", () => {
     () => {
       const out = temp()
       const tarball = ReleasePackages.pack(installer, join(out, "tarballs"))
-      expect(tarball).toBe(join(out, "tarballs", "ts-house-rules-0.5.0.tgz"))
+      expect(tarball).toBe(join(out, "tarballs", "ts-house-rules-0.6.0.tgz"))
       const unpacked = ReleasePackages.unpack(tarball, join(out, "unpacked"))
       const bin = ReleasePackages.manifest(installer).bin["ts-house-rules"]
       const local = project("local")

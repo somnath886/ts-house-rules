@@ -15,6 +15,7 @@ export class DocsConfig {
     roots: ["."],
     requireDocs: null,
     guides: ["docs"],
+    orphanDirs: [],
     skipDirs: [
       "node_modules",
       "dist",
@@ -41,7 +42,7 @@ export class DocsConfig {
     ["baselineRules", DocsFindings.RULES],
     ["barrelRules", DocsFindings.DOC_RULES],
   ])
-  static PATHS = new Set(["roots", "requireDocs", "guides", "privateDirs"])
+  static PATHS = new Set(["roots", "requireDocs", "guides", "orphanDirs", "privateDirs"])
   static SHAPED = new Map([
     ["format", DocsProfile.normalize],
     ["routes", DocsRoutes.normalize],
