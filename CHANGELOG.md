@@ -1,7 +1,7 @@
 # Changelog
 
 Every part of this repository shares one version: the installer and the plugin
-(`ts-house-rules`), `eslint-plugin-ts-house-rules` and `@ts-house-rules/docs-check`.
+(`ts-house-rules`), `eslint-plugin-ts-house-rules` and `@ts-house-rules/docs`.
 Each entry lists the changes a project sees, changed defaults first.
 
 ## 0.5.0
@@ -24,7 +24,14 @@ git dependencies; there is no 0.3 or 0.4 of either.
   A line-keyed baseline is still read, and the next `house-repo-check --update-baseline`
   rewrites it.
 - **`eslint-plugin-ts-house-rules`: peer range** `eslint: ^9.39.0 || ^10.0.0` (was `^10.0.0`).
-- **`@ts-house-rules/docs-check`: peer ranges narrowed to what is tested**: `typescript`
+- **`@ts-house-rules/docs-check` is now `@ts-house-rules/docs`, and its bin `house-docs-check`
+  is now `house-docs check`.** The package holds the docs check and the docs site, under one bin
+  with two subcommands (`house-docs check`, `house-docs build`). There is no alias: replace
+  `house-docs-check` with `house-docs check` in scripts, hooks and CI, and the dependency
+  `@ts-house-rules/docs-check` with `@ts-house-rules/docs`. The `docs` key of `house.config.mjs`
+  is unchanged and the baseline file is read as before. The exported `DocsCheck` class is now
+  `DocsFindings`; `DocsCli` is no longer a bin of its own.
+- **`@ts-house-rules/docs`: peer ranges narrowed to what is tested**: `typescript`
   `>=5.9.3 <6.1.0` (was `>=5.0.0`, which also allowed TypeScript 7) and `typescript-eslint`
   `^8.69.0` (was `^8.0.0`).
 - **Installer: a shipped file you delete stays deleted.** It is recorded as declined and not
@@ -98,8 +105,8 @@ git dependencies; there is no 0.3 or 0.4 of either.
 
 ### Installing
 
-- `eslint-plugin-ts-house-rules` and `@ts-house-rules/docs-check` are published on npm:
-  `pnpm add -D --save-exact eslint-plugin-ts-house-rules @ts-house-rules/docs-check`. The
+- `eslint-plugin-ts-house-rules` and `@ts-house-rules/docs` are published on npm:
+  `pnpm add -D --save-exact eslint-plugin-ts-house-rules @ts-house-rules/docs`. The
   git-dependency form (`github:…&path:/packages/…`) is no longer needed.
 - The installer is published as `ts-house-rules`: `npx ts-house-rules@0.5.0 install`.
   `npx github:somnath886/ts-house-rules install` still works and unpacks the same files.
@@ -131,9 +138,28 @@ git dependencies; there is no 0.3 or 0.4 of either.
 - With `suppressible: []`, the `house/no-raw-html` message points at a per-file ESLint config
   override instead of a suppression that `house/no-comments` would refuse.
 
-### `@ts-house-rules/docs-check`
+### `@ts-house-rules/docs`
 
-- TypeScript 6.0 is supported. No change to the checks, the config or the baseline format.
+- TypeScript 6.0 is supported. The house format's checks and the baseline format are unchanged.
+- `house-docs build` renders the docs as a static site (one page per doc, a page per folder, a
+  home page and a report page) for an app (one tree) or a monorepo (`docs.site.packages`). The
+  renderers (`react`, `react-dom`, `react-markdown`, `remark-gfm`, `shiki`) are regular
+  dependencies. The site is exported from `@ts-house-rules/docs/site`.
+- The report page lists the same findings as `house-docs check --all`: both come from one engine
+  (`DocsFindings.run`).
+- `docs.format` selects the doc format: `"house"` (default) or `"headings"`, which checks only
+  that every source has a doc, every export a ``## `Name` `` heading, every public method a
+  backticked mention, and that no heading is stale (no format rules, no orphan or
+  duplicate-name findings).
+- `docs.site` configures the site (`name`, `out`, `sourceBase`, `packages`, `linkRoots`,
+  `requiredDirs`, `coverageNote`, `checkCommand`, `tones`); every key is validated and an error
+  names the key.
+- The check and the site skip the site's output folder (`docs.site.out`, and any folder holding
+  the `.docs-site` marker the build writes), so a built site is never checked or rendered.
+- `docs.next.pageExtensions` (with `docs.routes.under`) turns on the Next guard: a `next.config`
+  whose `pageExtensions` serve Markdown makes a doc in a route folder a page. The guard reports a
+  missing or unreadable `next.config` as a finding, never baselined, and `house-docs check`
+  prints whether the guard is on and what it read.
 
 ### Installer
 
@@ -171,7 +197,7 @@ git dependencies; there is no 0.3 or 0.4 of either.
 
 ### This repository
 
-- `.github/workflows/ci.yml`: `pnpm check` on Node 22 and 24, the plugin and docs-check suites
+- `.github/workflows/ci.yml`: `pnpm check` on Node 22 and 24, the plugin and docs suites
   on ESLint 9.39.5 and 10 with TypeScript 5.9.3 and 6.0.3, and a cold install of the packed
   tarballs.
 - `packages/release` (private): the version, pack and cold-install checks. `RELEASING.md` has

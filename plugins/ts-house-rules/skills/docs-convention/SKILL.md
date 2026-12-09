@@ -1,6 +1,6 @@
 ---
 name: docs-convention
-description: Write, rewrite or audit a source file's sibling .md doc. Where the project has its own docs checker or docs rule, writes in the project's format; otherwise in the house docs format (H1 and Layer line, one Constants block for exported consts, per export a description, a declaration code block, Parameters, Returns and Throws; Props for components). Use when the user asks to document a file, fix or audit docs, fix docs-check findings, or after creating or changing a source file whose doc must follow. Argument is a source path, a directory, or nothing (the files changed on the branch). If the project has its own skill for the same task, use that one instead.
+description: Write, rewrite or audit a source file's sibling .md doc. Where the project has its own docs checker or docs rule, writes in the project's format; otherwise in the house docs format (H1 and Layer line, one Constants block for exported consts, per export a description, a declaration code block, Parameters, Returns and Throws; Props for components). Use when the user asks to document a file, fix or audit docs, fix docs check findings, or after creating or changing a source file whose doc must follow. Argument is a source path, a directory, or nothing (the files changed on the branch). If the project has its own skill for the same task, use that one instead.
 argument-hint: "[source-path | directory]"
 ---
 
@@ -9,8 +9,8 @@ argument-hint: "[source-path | directory]"
 Every source file has a sibling `<name>.md` (core rules §5). This skill sets
 what goes in it. The project's `.claude/rules/house-core.md` wins if they
 disagree; without one, read `${CLAUDE_SKILL_DIR}/../../rules/house-core.md`.
-Where the project runs `house-docs-check`, it enforces the mechanical parts
-of the house format (see Checks).
+Where the project runs `house-docs check`, it enforces the mechanical parts
+of the format its config names (see Checks).
 
 **Project rules first.** The project's own rules (`.claude/rules/*.md`
 not named `house-*`, and `CLAUDE.md`) win over every `house-*.md` file and
@@ -28,18 +28,24 @@ Decide this before writing a line. Read `package.json` scripts and the
 project's rules:
 
 - **The project has its own docs checker** (a `docs:check` script, or any
-  gate script, that checks docs and does not run `house-docs-check`) **or
+  gate script, that checks docs and does not run `house-docs check`) **or
   its own docs rule: the project's format wins**, for every part of a doc,
   exported consts included (a project may want a heading per const where
   the house format wants one `## Constants` block; no doc passes both).
   Learn the format from the checker (its source, config and README), the
   project's rules, and two or three docs that pass it. Write and audit in
   that format, and run the project's checker through its script. Do not
-  run `house-docs-check` on those docs, do not report a difference from
+  run `house-docs check` on those docs, do not report a difference from
   the house format as a problem, and do not convert a doc from one format
   to the other unless the user asks for that migration.
-- **The project runs `house-docs-check`, or has no docs convention yet:**
-  the house format below.
+- **The project runs `house-docs check` with `docs.format: "headings"`**
+  (in `house.config.mjs` or `package.json#house`): one ``## `Name` ``
+  heading per export, consts and types included, and every public method
+  named in a backtick span. No `## Constants` block, and no fixed layout
+  under a heading; follow the project's rules and its existing docs for
+  the rest. The check does not run the format rules below in that profile.
+- **The project runs `house-docs check` with the default format, or has no
+  docs convention yet:** the house format below.
 
 ## The house format, top to bottom
 
@@ -151,7 +157,7 @@ Never throws.
    Write the doc in the order above.
 3. Copy signatures from the source exactly (names, optional marks, types).
 4. Run the project's docs check through its script (`pnpm docs:check` or
-   the manager's equivalent; `house-docs-check` only where that script runs
+   the manager's equivalent; `house-docs check` only where that script runs
    it) and the project's own Prettier on the doc
    (`pnpm exec prettier --write <doc>` or
    `npm exec --no -- prettier --write <doc>`; never a bare `npx`, which
@@ -170,12 +176,13 @@ the report only.
 
 ## Checks
 
-These hold where the project has adopted `house-docs-check` (it is in a
+These hold where the project has adopted `house-docs check` (it is in a
 `package.json` script); elsewhere the project's own checker is the check.
 
-`house-docs-check` fails on a missing doc, an orphan doc, a stale or missing
+`house-docs check` fails on a missing doc, an orphan doc, a stale or missing
 export heading, and the format problems above, printing one line per
-problem. Docs that do not meet the format yet are counted in its baseline,
+problem (in the `headings` format: a missing doc, a stale or missing export
+heading and an unnamed public method only). Docs that do not meet the format yet are counted in its baseline,
 which only shrinks: never add to it, fix the doc. After fixing a baselined
 doc, update the baseline with the check's update flag (see its README);
 growing it needs the user's explicit sign-off.

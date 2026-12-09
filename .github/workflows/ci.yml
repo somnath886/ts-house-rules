@@ -62,8 +62,8 @@ jobs:
           "typescript@${{ matrix.typescript }}"
           "typescript-eslint@${{ matrix.typescript-eslint }}"
       - run: pnpm exec eslint --version && pnpm exec tsc --version
-      - name: The ESLint plugin and docs-check suites
-        run: pnpm exec vitest run packages/eslint-plugin-ts-house-rules packages/docs-check
+      - name: The ESLint plugin and docs suites
+        run: pnpm exec vitest run packages/eslint-plugin-ts-house-rules packages/docs
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm docs:check

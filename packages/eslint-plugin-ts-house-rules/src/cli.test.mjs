@@ -181,7 +181,7 @@ describe("HouseRepoCheckCli.main", () => {
     expect(result.out).toContain("(1 in ratchet.json)")
   })
 
-  it("ignores the docs-check and commit hook keys of a shared config", async () => {
+  it("ignores the docs and commit hook keys of a shared config", async () => {
     const root = tree({
       "house.config.mjs":
         "export default { roots: ['src'], docs: { roots: ['src'], baseline: 'x.json' }, commitHygiene: { blocked: ['.env'] } }\n",

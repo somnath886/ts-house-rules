@@ -18,7 +18,8 @@ and two checks. See `README.md` for what each part does.
 - `.claude-plugin/marketplace.json`: the marketplace that lists the plugin.
 - `packages/eslint-plugin-ts-house-rules/`: the `house/*` ESLint rules,
   presets, `defineHouseConfig` and `house-repo-check`.
-- `packages/docs-check/`: `house-docs-check`.
+- `packages/docs/`: `house-docs` (`house-docs check` keeps a doc beside every
+  source; `house-docs build` renders the docs site).
 - `packages/installer/`: the `ts-house-rules` installer (the root
   `package.json` `bin`, so `npx ts-house-rules install` and
   `npx github:somnath886/ts-house-rules install` both run it). It copies
@@ -64,7 +65,7 @@ users goes in the rule templates, and guidance for this repo goes here.
   or growing a baseline. Report what was done and what was not checked.
 - Keep rule templates and the packages in step: a rule a template states
   should be one the `house/*` rules, `house-repo-check` or
-  `house-docs-check` enforce, or one a skill audits.
+  `house-docs check` enforce, or one a skill audits.
 
 ## Checks
 
@@ -89,7 +90,7 @@ suite, lint with the repo check, the docs check, and plugin validation.
 `pnpm test:cold` (not part of `pnpm check`: it downloads from npm) packs
 the two check packages and installs them into fresh projects on the
 supported ESLint and TypeScript pairs. CI (`.github/workflows/ci.yml`) runs
-`pnpm check` on Node 22 and 24, the plugin and docs-check suites on ESLint
+`pnpm check` on Node 22 and 24, the plugin and docs suites on ESLint
 9.39.5 and 10 with TypeScript 5.9.3 and 6.0.3, and the cold install.
 
 ## Versions

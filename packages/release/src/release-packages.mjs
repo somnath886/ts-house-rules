@@ -64,10 +64,19 @@ export class ReleasePackages {
       payload: [],
     },
     {
-      name: "@ts-house-rules/docs-check",
-      dir: "packages/docs-check",
-      required: ["LICENSE", "README.md", "package.json", "src/index.mjs", "src/cli.mjs"],
-      only: [/^(LICENSE|README\.md|package\.json)$/, /^src\/[^/]+\.(mjs|md)$/],
+      name: "@ts-house-rules/docs",
+      dir: "packages/docs",
+      required: [
+        "LICENSE",
+        "README.md",
+        "package.json",
+        "src/index.mjs",
+        "src/house-docs.mjs",
+        "src/cli.mjs",
+        "src/site/index.mjs",
+        "src/site/site-build.mjs",
+      ],
+      only: [/^(LICENSE|README\.md|package\.json)$/, /^src\/(site\/)?[^/]+\.(mjs|md)$/],
       payload: [],
     },
   ]
@@ -75,7 +84,7 @@ export class ReleasePackages {
   static VERSIONED = [
     "package.json",
     "packages/eslint-plugin-ts-house-rules/package.json",
-    "packages/docs-check/package.json",
+    "packages/docs/package.json",
     "packages/installer/package.json",
     "packages/kits/package.json",
     "packages/release/package.json",

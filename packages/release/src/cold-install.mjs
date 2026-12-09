@@ -23,7 +23,7 @@ export class ColdInstall {
 
   static PLUGIN = "eslint-plugin-ts-house-rules"
 
-  static DOCS = "@ts-house-rules/docs-check"
+  static DOCS = "@ts-house-rules/docs"
 
   static CELLS = [
     { name: "eslint10-ts6", eslint: "10.16.0", typescript: "6.0.3", typescriptEslint: "8.75.0" },
@@ -239,7 +239,7 @@ export class ColdInstall {
     }
     tool("eslint .", ["eslint", "."], 0)
     tool("house-repo-check", ["house-repo-check"], 0)
-    tool("house-docs-check", ["house-docs-check"], 0)
+    tool("house-docs check", ["house-docs", "check"], 0)
     ColdInstall.write(dir, ColdInstall.planted())
     const linted = exec("pnpm", ["exec", "eslint", "--format", "json", "."], dir)
     const ids = ColdInstall.ruleIds(linted.output)
@@ -249,8 +249,16 @@ export class ColdInstall {
       if (!ids.includes(rule)) problems.push(`eslint . (planted): ${rule} did not fire`)
     }
     tool("house-repo-check (planted)", ["house-repo-check"], 1)
-    const docs = tool("house-docs-check (planted)", ["house-docs-check"], 1)
-    if (!/nodoc/.test(docs.output)) problems.push("house-docs-check (planted): no nodoc finding")
+    const docs = tool("house-docs check (planted)", ["house-docs", "check"], 1)
+    if (!/nodoc/.test(docs.output)) problems.push("house-docs check (planted): no nodoc finding")
+    tool("house-docs build", ["house-docs", "build"], 0)
+    if (!existsSync(join(dir, "docs-site", "index.html"))) {
+      problems.push("house-docs build: no docs-site/index.html")
+    }
+    const after = tool("house-docs check (after build)", ["house-docs", "check"], 1)
+    if (after.output !== docs.output) {
+      problems.push("house-docs check (after build): the output differs from before the build")
+    }
     return { cell: cell.name, problems, warnings }
   }
 

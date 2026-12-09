@@ -31,7 +31,7 @@ manager's exec (`pnpm exec <tool>`, `npm exec --no -- <tool>`,
 `yarn <tool>`, `bunx --no-install <tool>`). Never `npx <tool>` or
 `npm exec` without `--no`: when the tool is missing they download a
 package of that name from the registry and run it, and `house-repo-check`
-and `house-docs-check` are bin names, not package names, so whatever
+and `house-docs` are bin names, not package names, so whatever
 answers to them there is not ours.
 
 - `eslint <scope>` (the project's config: its own rules, and the `house/*`
@@ -39,7 +39,7 @@ answers to them there is not ours.
 - `house-repo-check`, where installed (names, directories, `.md` names,
   orphan and missing tests, comments; against the naming baseline).
 - The docs check: the project's `docs:check` script, which is
-  `house-docs-check` only where the project adopted it (missing, orphan
+  `house-docs check` only where the project adopted it (missing, orphan
   and malformed docs, in the format that checker defines).
 - `tsc --noEmit`, or the project's typecheck script.
 

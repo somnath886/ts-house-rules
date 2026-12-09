@@ -13,8 +13,11 @@ node packages/release/src/cold-install.mjs --out <folder> --cell eslint9-ts5
 For each cell it writes a project (`package.json`, `house.config.mjs`, `eslint.config.mjs` and
 a source with its doc and test), installs it with a pnpm store that starts empty, checks the
 installed ESLint and TypeScript versions, and expects `eslint .`, `house-repo-check` and
-`house-docs-check` to pass. Then it adds one planted file and expects all three to fail with the
-right findings, so a check that silently loads nothing cannot pass. Runs `ColdInstall.run` when
+`house-docs check` to pass. Then it adds one planted file and expects all three to fail with the
+right findings, so a check that silently loads nothing cannot pass. Last it runs
+`house-docs build`, which needs the site's renderers to have installed with the package, expects
+`docs-site/index.html`, and runs `house-docs check` again: the output must not change, since the
+check never walks the site it built. Runs `ColdInstall.run` when
 executed directly and does nothing when imported.
 
 ## `ColdInstall`
@@ -28,7 +31,7 @@ class ColdInstall {
   static USAGE: string
   static PNPM: string
   static PLUGIN: "eslint-plugin-ts-house-rules"
-  static DOCS: "@ts-house-rules/docs-check"
+  static DOCS: "@ts-house-rules/docs"
   static CELLS: Cell[]
   static PLANTED_RULES: string[]
   static parse(argv: string[]): Options
@@ -90,7 +93,7 @@ class ColdInstall {
 - `ruleIds(output)`: the sorted rule ids of an ESLint JSON report; empty when it is not JSON.
   - `output`: what `eslint --format json` printed.
 - `check(cell, dir, tarballs, { exec, log })`: one cell from writing the project to the planted
-  run. The store is `<dir>-store`, beside the project. Returns what failed (empty when the cell
+  run and the site build after it. The store is `<dir>-store`, beside the project. Returns what failed (empty when the cell
   passed) and the install warnings; a failed install ends the cell.
   - `cell`: the version set.
   - `dir`: the project folder to create.
@@ -122,7 +125,7 @@ class ColdInstall {
 `cold-install.test.mjs`: argument parsing; the two cells and their tie to the published peer
 ranges; the outside check; the sample files and the planted file; `write` and `exec` on real
 folders and processes; warning and rule id extraction; `check` with a scripted `exec` (the
-command order, a failed install, a wrong version, a clean run that fails and a planted run that
-passes); `run` for bad arguments, a refused `--out`, and a real pack with scripted
+command order, a failed install, a wrong version, a clean run that fails, a planted run that
+passes and a site build that fails); `run` for bad arguments, a refused `--out`, and a real pack with scripted
 commands; and the temporary folder removed when `--out` is not given. The test downloads nothing; the real run is the `cold-install` CI job and
 `pnpm test:cold`.

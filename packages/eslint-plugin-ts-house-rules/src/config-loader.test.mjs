@@ -42,7 +42,7 @@ describe("HouseConfigLoader", () => {
     expect(await HouseConfigLoader.load(tree("empty", {}))).toEqual({ config: {}, source: null })
   })
 
-  it("passes the docs-check and commit hook keys through untouched", async () => {
+  it("passes the docs and commit hook keys through untouched", async () => {
     const root = tree("shared", {
       "house.config.mjs":
         "export default { roots: ['src'], docs: { roots: ['src'], requireDocs: true }, commitHygiene: { blocked: ['.env'] } }\n",

@@ -3,7 +3,7 @@
 Layer: `eslint-plugin-ts-house-rules`, Node only. Finds the house config for
 the repo check: `house.config.mjs`, then `house.config.js`, then the
 `house` key of `package.json`. The same file can feed ESLint through
-`HousePlugin.configure` and the docs-check package.
+`HousePlugin.configure` and the `@ts-house-rules/docs` package.
 
 ## `HouseConfigLoader`
 
