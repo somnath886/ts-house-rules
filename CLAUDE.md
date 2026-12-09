@@ -11,8 +11,14 @@ and two checks. See `README.md` for what each part does.
   - `.claude-plugin/plugin.json`: the manifest (name, version, description).
   - `skills/<name>/SKILL.md`: the skills. **The skills are the product.**
   - `rules/*.md`: the rule files the installer copies into a project's
-    `.claude/rules/` (`house-core.md`, `house-security.md`, and the stack layers
-    `house-next.md`, `house-vite.md`, `house-shadcn.md`, `house-library.md`).
+    `.claude/rules/` (`house-core.md`, `house-security.md`, `house-agents.md`,
+    and the stack layers `house-next.md`, `house-vite.md`, `house-shadcn.md`,
+    `house-library.md`).
+  - `agents/*.md`: the subagent definitions (`haiku-lookup`, `sonnet-writer`,
+    `opus-engineer`, `fable-engineer`), each pinned to a model with `model:`;
+    `house-agents.md` routes work to them. The plugin loads them, and the
+    installer copies them into `.claude/agents/`. Keep the rule's table and
+    the agents' descriptions in step.
   - `hooks/hooks.json` and `scripts/`: the commit-hygiene hook, its doc and
     its `node:test` test.
 - `.claude-plugin/marketplace.json`: the marketplace that lists the plugin.
@@ -25,8 +31,9 @@ and two checks. See `README.md` for what each part does.
   `npx github:somnath886/ts-house-rules install` both run it). It copies
   `rules/`, `skills/` and `scripts/commit-hygiene.mjs` into a project's
   `.claude/`, merges the hook into `settings.json`, and records hashes in
-  `.claude/ts-house-rules.json`. A new file under `skills/` ships
-  automatically; a new rule or script needs `InstallPlan`. `install-skip`
+  `.claude/ts-house-rules.json`. A new file under `skills/` or a new
+  `agents/<name>.md` ships automatically; a new rule or script needs
+  `InstallPlan`. `install-skip`
   holds `--skip` / `--restore`, `install-uninstall` the `uninstall`
   command, and `install-node` the Node check the bin runs first.
 - `packages/kits/`: the opt-in source kits the installer copies.

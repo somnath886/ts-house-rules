@@ -51,9 +51,9 @@ project deleted after an install, which later installs do not write again. `kits
 root. `ignored` is never written.
 
 - `FILE`: the file name inside `.claude/`.
-- `SHIPPED`: the path shapes an install writes: `rules/house-<name>.md`, `skills/<name>/...` and
-  `hooks/commit-hygiene.mjs`.
-- `NAME`: the shape of a skill or rule-layer name in `skip`.
+- `SHIPPED`: the path shapes an install writes: `rules/house-<name>.md`, `skills/<name>/...`,
+  `agents/<name>.md` and `hooks/commit-hygiene.mjs`.
+- `NAME`: the shape of a skill, agent or rule-layer name in `skip`.
 - `isRelativePath(path)`: whether `path` is a non-empty `/`-separated relative path with no
   empty, `.` or `..` segment and no backslash. Kit file keys must pass it; the CLI then keeps only
   those the kits can be copied to.
@@ -94,4 +94,4 @@ the installer could have written, and `InstallPlan` checks them again before tou
 `install-manifest.test.mjs`: the hash; a missing file; a round trip with sorted keys; malformed
 fields; `skip`, `declined` and `settingsCreated` round-tripped sorted, and their malformed
 entries dropped; `..`, absolute, backslash and unshipped keys dropped and listed; the shipped
-path shapes; invalid JSON and a non-object.
+path shapes, agent files included; invalid JSON and a non-object.

@@ -175,9 +175,16 @@ git dependencies; there is no 0.3 or 0.4 of either.
 - After a real install, when installed files are gitignored or ESLint or Prettier would process
   `.claude/`, the last line of output is a one-line `warning:`.
 - The manifest gains `settingsCreated`, `skip` and `declined`.
+- Installs the agent definitions into `.claude/agents/` and the `house-agents.md` rule; both
+  can be left out with `--skip` (by agent name, or `house-agents`).
 
 ### Skills and rules
 
+- New rule `house-agents.md` and four agents (`haiku-lookup`, `sonnet-writer`,
+  `opus-engineer`, `fable-engineer`), each pinned to its model. The rule routes work by risk
+  (Haiku for lookups; Sonnet for boilerplate, docs and tests; Opus for planning and building;
+  Fable for security, crypto, sync and critical reviews), and covers escalation, briefs,
+  parallel work, verification and handoffs. The plugin ships the agents too.
 - `setup` is rewritten: it maps the project's own conventions into `house.config.mjs`, installs
   the packages from npm at exact versions after checking their source and peers, wires ESLint
   with `HousePlugin.configure(house)`, dry-runs every check and decides rule by rule before

@@ -311,7 +311,7 @@ from [install-plan.md](install-plan.md), `Manifest` from
 ## Tests
 
 `cli.test.mjs`: parsing and rejection; the usage; a first install of the detected stacks with
-the hook and the manifest; stacks asked, remembered and changed; a dry run; conflicts refused
+the hook and the manifest; agents installed, skipped by name with `house-agents`, and restored; stacks asked, remembered and changed; a dry run; conflicts refused
 without a terminal, kept, kept silently, then overwritten after a new version; quit; a broken
 `settings.json`; a missing folder, an unknown stack and a broken manifest; a dry run from the
 real plugin folder; the bin run through a symlink; a tampered manifest naming files outside

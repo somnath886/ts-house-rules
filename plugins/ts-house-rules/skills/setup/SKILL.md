@@ -32,16 +32,17 @@ wrote in `.claude/ts-house-rules.json`. Always pin it to a release tag
 (`#v<version>`: the version in `.claude/ts-house-rules.json` to reinstall
 what the project has, or the release the user names); without a tag `npx`
 runs whatever the default branch holds that day. The rule files are `house-core.md`,
-`house-security.md` (always), and the stack layers `house-next.md`,
+`house-security.md` (always), `house-agents.md` (always, skippable), and the stack layers `house-next.md`,
 `house-vite.md`, `house-shadcn.md`, `house-library.md`. Its options:
 
 - The hook is opt-out: ask whether the user wants it, and pass `--no-hook`
   if not (a hook removed from `settings.json` later stays removed; `--hook`
   adds it back).
-- `--skip <names>` leaves out the named skills (by folder name) and stack
-  rule layers (`house-next`, `house-vite`, `house-shadcn`,
-  `house-library`; never `house-core` or `house-security`) and remembers
-  it. Offer it for every shipped skill the project already has its own
+- `--skip <names>` leaves out the named skills (by folder name), agents
+  (`haiku-lookup`, `sonnet-writer`, `opus-engineer`, `fable-engineer`),
+  stack rule layers (`house-next`, `house-vite`, `house-shadcn`,
+  `house-library`) and `house-agents`; never `house-core` or
+  `house-security`; and remembers it. Offer it for every shipped skill the project already has its own
   skill for, and for a layer the project's own rules replace.
   `--restore <names>` (or `--restore all`) brings them back, and also a
   shipped file the project deleted, which the installer otherwise treats

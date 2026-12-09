@@ -3,9 +3,10 @@
 House rules for TypeScript + React projects, in three parts that work
 together:
 
-- **Rules, skills and a hook for Claude Code** (`plugins/ts-house-rules`):
+- **Rules, skills, agents and a hook for Claude Code** (`plugins/ts-house-rules`):
   rule files for `.claude/rules/`, skills that scaffold, audit and maintain
-  code the house way, and a commit-hygiene hook. The installer
+  code the house way, subagent definitions that route work to the right
+  model, and a commit-hygiene hook. The installer
   (`packages/installer`) copies them into a project's `.claude/`.
 - **`eslint-plugin-ts-house-rules`** (`packages/eslint-plugin-ts-house-rules`):
   the `house/*` ESLint rules (file naming, private folders, `lib/` layers,
@@ -35,7 +36,9 @@ Every project gets `house-core.md` (names, functions as class methods, component
 size and purity, docs and tests, imports, moving files, commits) and
 `house-security.md` (no relayed upstream text, no user values in query strings,
 no fetching user URLs, server-side trust boundaries, server-only secrets,
-data rendered as text, invented test data). The stack layers add where
+data rendered as text, invented test data), and `house-agents.md` (which model
+does which work, escalation, how to brief and verify subagents; it can be
+skipped). The stack layers add where
 code lives: in Next, zod contracts in `lib/shared/api/`, API clients in
 `lib/client/api/`, route handlers in `app/api/`; in Vite, contracts beside
 the clients in `src/client/contracts/`; with shadcn, `cn` in `lib/utils.ts`
@@ -43,7 +46,7 @@ and PascalCase primitives in `components/ui/`.
 
 ## Install into a project
 
-The installer copies the rules, the skills and the commit-hygiene hook into
+The installer copies the rules, the skills, the agents and the commit-hygiene hook into
 the project's own `.claude/` folder, so they are committed with the code and
 load for everyone who clones it. Run it from the project root:
 
@@ -58,13 +61,14 @@ repository, without npm: `npx github:somnath886/ts-house-rules#v0.5.0 install`
 
 It detects the stacks (and asks you to confirm them), then writes:
 
-| Path in the project                | What                                                        |
-| ---------------------------------- | ----------------------------------------------------------- |
-| `.claude/rules/house-<name>.md`    | `house-core.md`, `house-security.md` and one file per stack |
-| `.claude/skills/<name>/`           | every skill below                                           |
-| `.claude/hooks/commit-hygiene.mjs` | the hook script                                             |
-| `.claude/settings.json`            | the hook entry, merged in; every other setting is kept      |
-| `.claude/ts-house-rules.json`      | the version, the stacks and a hash of every file it wrote   |
+| Path in the project                | What                                                                           |
+| ---------------------------------- | ------------------------------------------------------------------------------ |
+| `.claude/rules/house-<name>.md`    | `house-core.md`, `house-security.md`, `house-agents.md` and one file per stack |
+| `.claude/skills/<name>/`           | every skill below                                                              |
+| `.claude/agents/<name>.md`         | the four agents below                                                          |
+| `.claude/hooks/commit-hygiene.mjs` | the hook script                                                                |
+| `.claude/settings.json`            | the hook entry, merged in; every other setting is kept                         |
+| `.claude/ts-house-rules.json`      | the version, the stacks and a hash of every file it wrote                      |
 
 The `house-` prefix keeps the shipped rules apart from the project's own: a
 project's `conventions.md` or `security.md` is never touched, and where they
@@ -172,7 +176,7 @@ before setup must still pass after it.
 
 ### As a Claude Code plugin
 
-The same skills also install as a plugin
+The same skills and agents also install as a plugin
 (`/plugin marketplace add somnath886/ts-house-rules`, then
 `/plugin install ts-house-rules@ts-house-rules-market`), invoked as
 `/ts-house-rules:<name>`. Plugins cannot ship always-on rules, and a plugin
@@ -204,6 +208,27 @@ picks them up on its own when a request matches (except `setup`).
 | `house-security-review` | Reviews a diff against the security rules, pre-existing issues in touched files included.                  |
 | `move-file`             | Moves or renames a file with its `.md`, tests and snapshots, and updates every reference.                  |
 | `dependency-upgrade`    | Upgrades packages after checking peers, prefers maintained replacements to overrides, reruns gates.        |
+
+## Agents and model routing
+
+`house-agents.md` routes work by its risk, and the agents give each route
+a fixed model, so a subagent started by name always runs on the model its
+work needs:
+
+| Agent            | Model  | For                                                                                           |
+| ---------------- | ------ | --------------------------------------------------------------------------------------------- |
+| `haiku-lookup`   | Haiku  | Read-only lookups, file inventories, log and CI triage. Never edits.                          |
+| `sonnet-writer`  | Sonnet | Boilerplate, `.md` docs, fixtures and tests from a given case list. Never fixes product code. |
+| `opus-engineer`  | Opus   | Plans, features, UI, bug fixes, refactors, integration, upgrades, gates and reviews.          |
+| `fable-engineer` | Fable  | Security, crypto, auth, sync and migration work and reviews; final review of a risky diff.    |
+
+The rule also covers escalation (two failed attempts move up a tier; a
+critical path always gets a Fable review), what a brief must say, parallel
+work, verification and handoffs. Skip it or any agent with `--skip`
+(`house-agents`, `opus-engineer`, …). For agent tools other than Claude
+Code, copy `.claude/rules/house-agents.md` to `AGENTS.md` at the repository
+root. Agent definitions load when a session starts, and a settings
+variable that forces one model on workflow subagents overrides them there.
 
 ## Commit-hygiene hook
 

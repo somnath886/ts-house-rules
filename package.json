@@ -15,6 +15,7 @@
     "packages/kits/src",
     "plugins/ts-house-rules/.claude-plugin/plugin.json",
     "plugins/ts-house-rules/rules",
+    "plugins/ts-house-rules/agents",
     "plugins/ts-house-rules/skills",
     "plugins/ts-house-rules/scripts/commit-hygiene.mjs",
     "README.md",

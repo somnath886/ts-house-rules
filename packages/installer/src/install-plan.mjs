@@ -12,7 +12,7 @@ import { dirname, join, relative, sep } from "node:path"
 import { InstallManifest } from "./install-manifest.mjs"
 
 export class InstallPlan {
-  static ALWAYS = ["core", "security"]
+  static ALWAYS = ["core", "security", "agents"]
 
   static HOOK = { from: "scripts/commit-hygiene.mjs", to: "hooks/commit-hygiene.mjs" }
 
@@ -43,8 +43,21 @@ export class InstallPlan {
       const path = InstallPlan.posix(relative(sourceDir, file))
       sources.set(path, readFileSync(file, "utf8"))
     }
+    for (const name of InstallPlan.agentNames(sourceDir)) {
+      const file = `agents/${name}.md`
+      sources.set(file, readFileSync(join(sourceDir, file), "utf8"))
+    }
     sources.set(InstallPlan.HOOK.to, readFileSync(join(sourceDir, InstallPlan.HOOK.from), "utf8"))
     return sources
+  }
+
+  static agentNames(sourceDir) {
+    const dir = join(sourceDir, "agents")
+    if (!existsSync(dir)) return []
+    return readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && /^[a-z0-9-]+\.md$/.test(entry.name))
+      .map((entry) => entry.name.replace(/\.md$/, ""))
+      .sort()
   }
 
   static linkFree(claudeDir, path) {

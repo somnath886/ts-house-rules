@@ -1,9 +1,12 @@
 import { existsSync, readdirSync } from "node:fs"
 import { join } from "node:path"
+import { InstallPlan } from "./install-plan.mjs"
 import { InstallStacks } from "./install-stacks.mjs"
 
 export class InstallSkip {
   static MANDATORY = ["house-core", "house-security"]
+
+  static OPTIONAL_RULES = ["house-agents"]
 
   static HOOK = "commit-hygiene"
 
@@ -25,13 +28,20 @@ export class InstallSkip {
           .map((entry) => entry.name)
           .sort()
       : []
-    return { skills, layers: InstallStacks.ALL.map((stack) => `house-${stack}`) }
+    return {
+      skills,
+      agents: InstallPlan.agentNames(sourceDir),
+      layers: [
+        ...InstallStacks.ALL.map((stack) => `house-${stack}`),
+        ...InstallSkip.OPTIONAL_RULES,
+      ],
+    }
   }
 
   static nameOf(path) {
     const [folder, first] = path.split("/")
     if (folder === "skills") return first
-    if (folder === "rules") return first.replace(/\.md$/, "")
+    if (folder === "rules" || folder === "agents") return first.replace(/\.md$/, "")
     return InstallSkip.HOOK
   }
 
@@ -41,7 +51,9 @@ export class InstallSkip {
 
   static isSkippable(path) {
     return (
-      path.startsWith("skills/") || (path.startsWith("rules/") && !InstallSkip.isMandatory(path))
+      path.startsWith("skills/") ||
+      path.startsWith("agents/") ||
+      (path.startsWith("rules/") && !InstallSkip.isMandatory(path))
     )
   }
 
@@ -53,7 +65,11 @@ export class InstallSkip {
           `${InstallSkip.MANDATORY.join(" and ")} are part of every install`,
       )
     }
-    InstallSkip.checkKnown(names, [...available.layers, ...available.skills], "--skip")
+    InstallSkip.checkKnown(
+      names,
+      [...available.layers, ...available.skills, ...(available.agents ?? [])],
+      "--skip",
+    )
     return names
   }
 
@@ -64,7 +80,10 @@ export class InstallSkip {
       ...InstallSkip.MANDATORY,
       ...available.layers,
       ...available.skills,
-      ...remembered.filter((name) => !available.skills.includes(name)),
+      ...(available.agents ?? []),
+      ...remembered.filter(
+        (name) => !available.skills.includes(name) && !(available.agents ?? []).includes(name),
+      ),
     ]
     InstallSkip.checkKnown(names, known, "--restore")
     return names
@@ -74,7 +93,7 @@ export class InstallSkip {
     const unknown = names.filter((name) => !known.includes(name))
     if (unknown.length === 0) return
     throw new Error(
-      `${flag}: unknown skill or rule layer: ${unknown.join(", ")} (expected ${known.join(", ")})`,
+      `${flag}: unknown skill, agent or rule layer: ${unknown.join(", ")} (expected ${known.join(", ")})`,
     )
   }
 
