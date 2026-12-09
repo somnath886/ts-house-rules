@@ -1,6 +1,6 @@
 {
   "name": "@ts-house-rules/release",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "private": true,
   "description": "Release checks for this repository: one version everywhere, each published package packs only what it should, and the packed tarballs install and run in a fresh project.",
   "license": "MIT",

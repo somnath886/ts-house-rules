@@ -1,6 +1,6 @@
 {
   "name": "@ts-house-rules/kits",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "private": true,
   "description": "Opt-in source kits the installer copies into a project: result (Result, AsyncResult, SchemaResult) and api-client (BaseApiService, ApiReader, ApiFailure, transports).",
   "license": "MIT",

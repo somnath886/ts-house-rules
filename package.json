@@ -1,6 +1,6 @@
 {
   "name": "ts-house-rules",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "House rules for TypeScript + React projects: an installer that copies rules, skills and agents for Claude Code into a project's own .claude folder.",
   "license": "MIT",
   "type": "module",

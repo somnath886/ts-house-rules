@@ -51,11 +51,11 @@ the project's own `.claude/` folder, so they are committed with the code and
 load for everyone who clones it. Run it from the project root:
 
 ```sh
-npx ts-house-rules@0.6.1 install
+npx ts-house-rules@0.6.2 install
 ```
 
 Needs Node 18 or later. The same installer runs straight from the
-repository, without npm: `npx github:somnath886/ts-house-rules#v0.6.1 install`
+repository, without npm: `npx github:somnath886/ts-house-rules#v0.6.2 install`
 (both unpack the same files), or from a clone:
 `node /path/to/ts-house-rules/packages/installer/bin/ts-house-rules.mjs install`.
 
@@ -88,7 +88,7 @@ to a project skill for the same task (a project `new-lib-file` over
 own skills is safe.
 
 **Leaving things out.** `--skip <names>` leaves out skills (by folder name),
-agents (by file name without `.md`, such as `opus-engineer`), stack rule
+agents (by file name without `.md`, such as `engineer`), stack rule
 layers (`house-next`, `house-vite`, `house-shadcn`, `house-library`) and
 the delegation rule `house-agents`; the list is remembered in the manifest and printed on
 every run. A shipped file you delete after an install is treated the same
@@ -122,8 +122,8 @@ hand.
 ### Uninstall
 
 ```sh
-npx ts-house-rules@0.6.1 uninstall --dry-run
-npx ts-house-rules@0.6.1 uninstall
+npx ts-house-rules@0.6.2 uninstall --dry-run
+npx ts-house-rules@0.6.2 uninstall
 ```
 
 Deletes the files the manifest lists that you have not changed, removes
@@ -163,7 +163,7 @@ Every file comes with its `.md` and colocated test; the api files import
 
 Without a terminal (CI, or Claude running it), a conflict stops the install
 unless `--keep` or `--overwrite` is given. Always name a version
-(`ts-house-rules@0.6.1`, or `github:somnath886/ts-house-rules#<tag or commit>`).
+(`ts-house-rules@0.6.2`, or `github:somnath886/ts-house-rules#<tag or commit>`).
 
 Then start a new Claude Code session and run `/setup`. It reads the
 project's own conventions into a `house.config.mjs`, installs the two check
@@ -213,17 +213,19 @@ picks them up on its own when a request matches (except `setup`).
 a fixed model, so a subagent started by name always runs on the model its
 work needs:
 
-| Agent            | Model  | For                                                                                           |
-| ---------------- | ------ | --------------------------------------------------------------------------------------------- |
-| `haiku-lookup`   | Haiku  | Read-only lookups, file inventories, log and CI triage. Never edits.                          |
-| `sonnet-writer`  | Sonnet | Boilerplate, `.md` docs, fixtures and tests from a given case list. Never fixes product code. |
-| `opus-engineer`  | Opus   | Plans, features, UI, bug fixes, refactors, integration, upgrades, gates and reviews.          |
-| `fable-engineer` | Fable  | Security, crypto, auth, sync and migration work and reviews; final review of a risky diff.    |
+| Agent           | Model  | For                                                                                                                    |
+| --------------- | ------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `haiku-lookup`  | Haiku  | Read-only lookups, file inventories, log and CI triage. Never edits.                                                   |
+| `sonnet-writer` | Sonnet | Boilerplate, `.md` docs, fixtures and tests from a given case list. Never fixes product code.                          |
+| `engineer`      | Opus   | Plans, features, UI, bug fixes, refactors, integration, upgrades, gates and reviews, critical paths and security work. |
+
+Fable is the user's call: `engineer` runs on it only when the user asks in
+the session, and the main agent then passes `model: "fable"` for that task.
 
 The rule also covers escalation (two failed attempts move up a tier; a
-critical path always gets a Fable review), what a brief must say, parallel
-work, verification and handoffs. Skip it or any agent with `--skip`
-(`house-agents`, `opus-engineer`, …). For agent tools other than Claude
+critical path always gets an independent review), what a brief must say,
+parallel work, verification and handoffs. Skip it or any agent with
+`--skip` (`house-agents`, `engineer`, …). For agent tools other than Claude
 Code, copy `.claude/rules/house-agents.md` to `AGENTS.md` at the repository
 root. Agent definitions load when a session starts, and a settings
 variable that forces one model on workflow subagents overrides them there.
@@ -257,7 +259,7 @@ config's `commitHygiene.blocked` key is still accepted and unused.
 ## Packages
 
 ```sh
-pnpm add -D --save-exact eslint-plugin-ts-house-rules@0.6.1 @ts-house-rules/docs@0.6.1
+pnpm add -D --save-exact eslint-plugin-ts-house-rules@0.6.2 @ts-house-rules/docs@0.6.2
 ```
 
 | Package                        | Peers                                                            | Tested on                                             |

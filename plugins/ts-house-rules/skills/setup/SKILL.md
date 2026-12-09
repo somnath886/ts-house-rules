@@ -37,9 +37,9 @@ runs whatever the default branch holds that day. The rule files are `house-core.
 
 - The commit-hygiene hook is shelved: the installer does not install it,
   and an install over an older one removes the hook script and its
-  `settings.json` entry. Do not register it by hand; `--hook` is refused.
+  `settings.json` entry. Do not register it by hand; `--hook` is ignored with a warning.
 - `--skip <names>` leaves out the named skills (by folder name), agents
-  (`haiku-lookup`, `sonnet-writer`, `opus-engineer`, `fable-engineer`),
+  (`haiku-lookup`, `sonnet-writer`, `engineer`),
   stack rule layers (`house-next`, `house-vite`, `house-shadcn`,
   `house-library`) and `house-agents`; never `house-core` or
   `house-security`; and remembers it. Offer it for every shipped skill the project already has its own

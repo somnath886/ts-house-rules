@@ -52,7 +52,7 @@ describe("ReleasePackages.versions", () => {
       ReleasePackages.PLUGIN_META,
       ReleasePackages.CHANGELOG,
     ])
-    expect([...new Set(versions.values())]).toEqual(["0.6.1"])
+    expect([...new Set(versions.values())]).toEqual(["0.6.2"])
   })
 })
 
@@ -203,7 +203,7 @@ describe("ReleasePackages.pack and unpack", () => {
     () => {
       const out = temp()
       const tarball = ReleasePackages.pack(installer, join(out, "tarballs"))
-      expect(tarball).toBe(join(out, "tarballs", "ts-house-rules-0.6.1.tgz"))
+      expect(tarball).toBe(join(out, "tarballs", "ts-house-rules-0.6.2.tgz"))
       const unpacked = ReleasePackages.unpack(tarball, join(out, "unpacked"))
       const bin = ReleasePackages.manifest(installer).bin["ts-house-rules"]
       const local = project("local")
@@ -213,7 +213,7 @@ describe("ReleasePackages.pack and unpack", () => {
       const files = tree(local)
       expect(files.size).toBeGreaterThan(40)
       expect([...files.keys()]).toContain(".claude/skills/setup/SKILL.md")
-      expect([...files.keys()]).toContain(".claude/agents/opus-engineer.md")
+      expect([...files.keys()]).toContain(".claude/agents/engineer.md")
       expect([...files.keys()]).toContain(".claude/rules/house-agents.md")
       expect([...files.keys()]).toContain("lib/shared/result.ts")
       expect(tree(packed)).toEqual(files)

@@ -15,7 +15,8 @@ and two checks. See `README.md` for what each part does.
     and the stack layers `house-next.md`, `house-vite.md`, `house-shadcn.md`,
     `house-library.md`).
   - `agents/*.md`: the subagent definitions (`haiku-lookup`, `sonnet-writer`,
-    `opus-engineer`, `fable-engineer`), each pinned to a model with `model:`;
+    `engineer`), each pinned to a model with `model:` (`engineer` on Opus;
+    the caller passes `model: "fable"` only when the user asks);
     `house-agents.md` routes work to them. The plugin loads them, and the
     installer copies them into `.claude/agents/`. Keep the rule's table and
     the agents' descriptions in step.

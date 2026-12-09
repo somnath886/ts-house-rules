@@ -4,6 +4,33 @@ Every part of this repository shares one version: the installer and the plugin
 (`ts-house-rules`), `eslint-plugin-ts-house-rules` and `@ts-house-rules/docs`.
 Each entry lists the changes a project sees, changed defaults first.
 
+## 0.6.2
+
+One engineer agent instead of two. Routing critical-path work to Fable by default cost too much
+for everyday use, so Opus now does all real code work and Fable is the user's call. The check
+packages change only their version.
+
+### Changed defaults and behaviour (read before updating)
+
+- **`opus-engineer` and `fable-engineer` are replaced by `engineer`** (`model: opus`). It covers
+  both scopes: features, fixes, refactors, gates and reviews, and the critical paths (security,
+  crypto, auth, access control, payments, sync, production migrations, adversarial reviews).
+- **Fable only when the user asks.** `house-agents.md` now says the main agent starts
+  `engineer` with `model: "fable"` only when the user asks for it in the session, for that task
+  alone, and never picks Fable on its own. A critical-path diff still gets an independent
+  review, by a fresh `engineer` that did not build it; past two failed Opus attempts the agent
+  asks the user whether to use Fable.
+- **Upgrading removes the old agents.** Rerunning the installer deletes
+  `.claude/agents/opus-engineer.md` and `.claude/agents/fable-engineer.md` when they are
+  unchanged since the install, and installs `engineer.md`. A copy changed in the project is left
+  in place and reported (`left (yours, no longer shipped)`). A `--skip opus-engineer` or
+  `--skip fable-engineer` remembered in the manifest no longer matches anything; skip `engineer`
+  to leave the new agent out.
+
+### Fixed
+
+- The `setup` skill said `--hook` is refused; since 0.6.1 it is ignored with a warning.
+
 ## 0.6.1
 
 The commit-hygiene hook is shelved: three reviews found commands that commit a blocked file

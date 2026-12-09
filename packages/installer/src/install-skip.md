@@ -6,7 +6,7 @@ rules a project chose to leave out with `--skip`, and the names `--restore` brin
 | Name                           | Means                                               | `--skip` | `--restore` |
 | ------------------------------ | --------------------------------------------------- | -------- | ----------- |
 | a skill folder (`write-tests`) | every file under `.claude/skills/<name>/`           | yes      | yes         |
-| an agent (`opus-engineer`)     | the agent definition `.claude/agents/<name>.md`     | yes      | yes         |
+| an agent (`engineer`)          | the agent definition `.claude/agents/<name>.md`     | yes      | yes         |
 | `house-next`, `house-vite`, …  | the stack layer `.claude/rules/house-<stack>.md`    | yes      | yes         |
 | `house-agents`                 | the delegation rule `.claude/rules/house-agents.md` | yes      | yes         |
 | `house-core`, `house-security` | the rules every project gets                        | refused  | yes         |

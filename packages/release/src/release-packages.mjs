@@ -34,7 +34,7 @@ export class ReleasePackages {
         "plugins/ts-house-rules/rules/house-core.md",
         "plugins/ts-house-rules/rules/house-security.md",
         "plugins/ts-house-rules/rules/house-agents.md",
-        "plugins/ts-house-rules/agents/opus-engineer.md",
+        "plugins/ts-house-rules/agents/engineer.md",
         "plugins/ts-house-rules/skills/setup/SKILL.md",
       ],
       only: [

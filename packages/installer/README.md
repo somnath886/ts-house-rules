@@ -27,7 +27,7 @@ or writing anything.
   backup is never overwritten: a second, different copy of the same file gets a numeric suffix
   (`SKILL.md.1`), and no copy is made when the file already equals the shipped text.
 - A skipped file is remembered and not asked about again until the shipped version changes.
-- `--skip <names>` leaves out skills (by folder name), agents (by file name, `opus-engineer`),
+- `--skip <names>` leaves out skills (by folder name), agents (by file name, `engineer`),
   stack rule layers (`house-next`, `house-vite`, `house-shadcn`, `house-library`) and the
   delegation rule `house-agents`. The names are added to a list the manifest
   remembers and every run prints (`skipped: …`). `house-core` and `house-security` cannot be

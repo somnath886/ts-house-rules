@@ -1,6 +1,6 @@
 {
   "name": "eslint-plugin-ts-house-rules",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "House rules for TypeScript repos: file naming, private folders, lib layers, no comments, colocated tests, and a repo-wide check with a baseline ratchet",
   "license": "MIT",
   "type": "module",
