@@ -51,11 +51,11 @@ the project's own `.claude/` folder, so they are committed with the code and
 load for everyone who clones it. Run it from the project root:
 
 ```sh
-npx ts-house-rules@0.6.2 install
+npx ts-house-rules@0.7.0 install
 ```
 
 Needs Node 18 or later. The same installer runs straight from the
-repository, without npm: `npx github:somnath886/ts-house-rules#v0.6.2 install`
+repository, without npm: `npx github:somnath886/ts-house-rules#v0.7.0 install`
 (both unpack the same files), or from a clone:
 `node /path/to/ts-house-rules/packages/installer/bin/ts-house-rules.mjs install`.
 
@@ -122,8 +122,8 @@ hand.
 ### Uninstall
 
 ```sh
-npx ts-house-rules@0.6.2 uninstall --dry-run
-npx ts-house-rules@0.6.2 uninstall
+npx ts-house-rules@0.7.0 uninstall --dry-run
+npx ts-house-rules@0.7.0 uninstall
 ```
 
 Deletes the files the manifest lists that you have not changed, removes
@@ -163,7 +163,7 @@ Every file comes with its `.md` and colocated test; the api files import
 
 Without a terminal (CI, or Claude running it), a conflict stops the install
 unless `--keep` or `--overwrite` is given. Always name a version
-(`ts-house-rules@0.6.2`, or `github:somnath886/ts-house-rules#<tag or commit>`).
+(`ts-house-rules@0.7.0`, or `github:somnath886/ts-house-rules#<tag or commit>`).
 
 Then start a new Claude Code session and run `/setup`. It reads the
 project's own conventions into a `house.config.mjs`, installs the two check
@@ -206,6 +206,7 @@ picks them up on its own when a request matches (except `setup`).
 | `house-security-review` | Reviews a diff against the security rules, pre-existing issues in touched files included.                  |
 | `move-file`             | Moves or renames a file with its `.md`, tests and snapshots, and updates every reference.                  |
 | `dependency-upgrade`    | Upgrades packages after checking peers, prefers maintained replacements to overrides, reruns gates.        |
+| `project-docs`          | Writes and updates `docs/project/` from code, git and `.claude` notes; lists which notes can be deleted.   |
 
 ## Agents and model routing
 
@@ -259,7 +260,7 @@ config's `commitHygiene.blocked` key is still accepted and unused.
 ## Packages
 
 ```sh
-pnpm add -D --save-exact eslint-plugin-ts-house-rules@0.6.2 @ts-house-rules/docs@0.6.2
+pnpm add -D --save-exact eslint-plugin-ts-house-rules@0.7.0 @ts-house-rules/docs@0.7.0
 ```
 
 | Package                        | Peers                                                            | Tested on                                             |

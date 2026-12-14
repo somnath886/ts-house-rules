@@ -4,6 +4,44 @@ Every part of this repository shares one version: the installer and the plugin
 (`ts-house-rules`), `eslint-plugin-ts-house-rules` and `@ts-house-rules/docs`.
 Each entry lists the changes a project sees, changed defaults first.
 
+## 0.7.0
+
+A skill that keeps a project's context in the repository, so an assistant's plans, handoffs and
+memory can be deleted without losing it, and a security fix in the installer: update before
+running it in a repository you do not trust. The check packages change only their version.
+
+### Security
+
+- **The installer wrote through symlinks a repository could commit.** With
+  `.claude/ts-house-rules.json` as a symlink, an install replaced the file it pointed to with the
+  manifest. With `.claude` itself as one, every file was installed where it pointed, the user's own
+  `~/.claude` included, and `uninstall` removed files there. With `--apply-ignores`, a symlinked
+  `.gitignore` or `.prettierignore` had its target edited. All are now refused before anything is
+  written, in dry runs too.
+- **`--dir` followed a symlink in the repository.** `--dir apps/web` installed into (or uninstalled
+  from) whatever folder a committed `apps/web` link pointed to. Refused now; the message gives the
+  real path.
+- **Showing a diff at a conflict could run a program from the repository.** Git read the config of
+  a repository planted in an ordinary subfolder. The diff now runs outside the project, with
+  external diff programs off.
+
+### Changed defaults and behaviour (read before updating)
+
+- **A project whose `.claude` folder or manifest is a symlink on purpose** now gets an error from
+  `install` and `uninstall`. Run the installer in the project the folder belongs to
+  (`--dir <project>`), or replace the link. The same goes for a `--dir` below the working folder
+  that passes a symlink: pass the real path.
+- The diff at a conflict no longer uses an external diff program from your own git config.
+
+### Added
+
+- **The `project-docs` skill.** It writes and updates `docs/project/` (overview, architecture,
+  development, status, milestones, decisions, releases, lessons) from the code, git history,
+  existing docs and the working files under `.claude` and `~/.claude`, and checks each claim
+  against the code. It ends with a table of working files that are safe to delete, to trim, to
+  keep or to ask about, and touches only the entries the user picks. `project-docs check` audits the docs
+  and writes nothing. Rerunning the installer adds it; `--skip project-docs` leaves it out.
+
 ## 0.6.2
 
 One engineer agent instead of two. Routing critical-path work to Fable by default cost too much
