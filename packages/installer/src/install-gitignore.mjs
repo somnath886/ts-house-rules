@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process"
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { InstallLink } from "./install-link.mjs"
 
 export class InstallGitignore {
   static DIR = ".claude"
@@ -107,11 +108,28 @@ export class InstallGitignore {
     }
   }
 
+  static refuseLink(root) {
+    InstallLink.refuse(
+      join(root, InstallGitignore.FILE),
+      InstallGitignore.FILE,
+      "edit it by hand, or rerun without --apply-ignores",
+    )
+  }
+
+  static changes(root, ignored) {
+    const file = join(root, InstallGitignore.FILE)
+    const text = existsSync(file) ? readFileSync(file, "utf8") : ""
+    return InstallGitignore.plan(text, ignored).text !== text
+  }
+
   static apply(root, ignored) {
     const file = join(root, InstallGitignore.FILE)
     const text = existsSync(file) ? readFileSync(file, "utf8") : ""
     const plan = InstallGitignore.plan(text, ignored)
-    if (plan.text !== text) writeFileSync(file, plan.text)
+    if (plan.text !== text) {
+      InstallGitignore.refuseLink(root)
+      writeFileSync(file, plan.text)
+    }
     return plan
   }
 }

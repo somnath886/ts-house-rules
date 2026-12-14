@@ -28,6 +28,7 @@ class InstallToolIgnores {
   static prettier(root: string, pkg: Record<string, unknown> | null): string | null
   static findings(root: string): { eslint: string | null; prettier: string | null }
   static advice(root: string): string[]
+  static refuseLink(root: string): void
   static applyPrettier(root: string): boolean
 }
 ```
@@ -65,15 +66,18 @@ class InstallToolIgnores {
   - `root`: the project root.
 - `advice(root)`: the lines from `eslint` and `prettier`, in that order.
   - `root`: the project root.
+- `refuseLink(root)`: throws (`InstallLink.refuse`) when `.prettierignore` is a symlink.
+  - `root`: the project root.
 - `applyPrettier(root)`: appends `PRETTIER_LINE` to `.prettierignore` when `prettier` asks for
   it, creating the file when it is missing and keeping its line endings; `false`, with nothing
-  written, when Prettier is not used or the line is already there.
+  written, when Prettier is not used or the line is already there. Throws as `refuseLink` does
+  when the line is missing.
   - `root`: the project root.
 
 ## Security
 
 Never imports or runs the project's config. It writes one file, `.prettierignore`, and only
-through `applyPrettier`; it never writes an ESLint config or `.eslintignore`.
+through `applyPrettier`, never through a symlink; it never writes an ESLint config or `.eslintignore`.
 
 ## Tests
 
@@ -81,5 +85,5 @@ through `applyPrettier`; it never writes an ESLint config or `.eslintignore`.
 `.claude/rules` does not count); the accepted ignore forms; legacy `.eslintignore` and
 `eslintIgnore`; Prettier found from a config file and a `prettier` key; `QUOTED`, `LINE` and the
 readers; `findings` per tool; `applyPrettier` creating the file, appending to one with its line
-endings, doing nothing the second time or without Prettier, and never touching the ESLint
+endings, doing nothing the second time or without Prettier, refusing a symlink, and never touching the ESLint
 config.

@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs"
 import { homedir, tmpdir } from "node:os"
-import { dirname, join, parse, resolve } from "node:path"
+import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { InstallGitignore } from "./install-gitignore.mjs"
 import { InstallKits } from "./install-kits.mjs"
@@ -79,6 +79,8 @@ export class InstallCli {
     declined: "declined (deleted here)",
   }
 
+  static DIFF = ["diff", "--no-index", "--no-ext-diff", "--no-textconv"]
+
   static SKIPPED_LABEL = "left (yours, skipped)"
 
   static parse(argv) {
@@ -137,7 +139,9 @@ export class InstallCli {
     writeFileSync(incoming, entry.text)
     try {
       const current = join(entry.base ?? claudeDir, entry.path)
-      execFileSync("git", ["diff", "--no-index", "--", current, incoming], {
+      execFileSync("git", [...InstallCli.DIFF, "--", current, incoming], {
+        cwd: dir,
+        env: { ...process.env, GIT_CEILING_DIRECTORIES: dirname(dir) },
         stdio: "inherit",
       })
     } catch (error) {
@@ -422,13 +426,24 @@ export class InstallCli {
     }
   }
 
-  static applyIgnores(root, ignored) {
+  static ignoreEdits(root, ignored, tools) {
+    const edits = {
+      gitignore: ignored.length > 0 && InstallGitignore.changes(root, ignored),
+      prettier: tools.prettier !== null,
+    }
+    if (edits.gitignore) InstallGitignore.refuseLink(root)
+    if (edits.prettier) InstallToolIgnores.refuseLink(root)
+    return edits
+  }
+
+  static applyIgnores(root, ignored, edits) {
     const changed = []
-    if (ignored.length > 0) {
+    if (edits.gitignore) {
       const plan = InstallGitignore.apply(root, ignored)
       if (plan.replaced.length > 0 || plan.added.length > 0) changed.push(InstallGitignore.FILE)
     }
-    if (InstallToolIgnores.applyPrettier(root)) changed.push(InstallToolIgnores.PRETTIER_IGNORE)
+    if (edits.prettier && InstallToolIgnores.applyPrettier(root))
+      changed.push(InstallToolIgnores.PRETTIER_IGNORE)
     return changed
   }
 
@@ -448,6 +463,20 @@ export class InstallCli {
         : "fix the ignores listed above, or rerun with --apply-ignores " +
           "(it edits .gitignore and .prettierignore, never an ESLint config)"
     return `warning: ${parts.join("; ")}: ${fix}`
+  }
+
+  static projectRoot(cwd, dir) {
+    const root = resolve(cwd, dir ?? ".")
+    if (!existsSync(root)) throw new Error(`no such folder: ${root}`)
+    const below = relative(cwd, root)
+    const inside = below !== "" && below.split(sep)[0] !== ".." && !isAbsolute(below)
+    if (inside && !InstallPlan.linkFree(cwd, InstallPlan.posix(below))) {
+      throw new Error(
+        `refused (symlink): --dir ${dir} passes a symlink and is really ${realpathSync(root)}; ` +
+          "pass that path if it is the project you mean",
+      )
+    }
+    return root
   }
 
   static projectProblem(root) {
@@ -470,8 +499,7 @@ export class InstallCli {
   }
 
   static async install(options, io) {
-    const root = resolve(io.cwd, options.dir ?? ".")
-    if (!existsSync(root)) throw new Error(`no such folder: ${root}`)
+    const root = InstallCli.projectRoot(io.cwd, options.dir)
     const problem = InstallCli.projectProblem(root)
     if (problem !== null) throw new Error(problem)
     const source = options.source === null ? InstallCli.SOURCE : resolve(io.cwd, options.source)
@@ -511,7 +539,8 @@ export class InstallCli {
     const installed = [...entries, ...kitPlan.entries]
     const ignored = InstallCli.gitignored(root, installed)
     const tools = InstallToolIgnores.findings(root)
-    if (options.applyIgnores) {
+    const edits = options.applyIgnores ? InstallCli.ignoreEdits(root, ignored, tools) : null
+    if (edits !== null) {
       InstallCli.reportIgnorePlan(root, ignored, tools, options.dryRun, io.log)
     } else {
       InstallCli.reportIgnored(ignored, io.log)
@@ -553,7 +582,7 @@ export class InstallCli {
     for (const key of Object.keys(done)) done[key].push(...kitDone[key])
     manifest.settingsCreated = existsSync(settings.file) && previous.settingsCreated
     InstallManifest.write(claudeDir, manifest)
-    const ignoreFiles = options.applyIgnores ? InstallCli.applyIgnores(root, ignored) : []
+    const ignoreFiles = edits === null ? [] : InstallCli.applyIgnores(root, ignored, edits)
     io.log(
       `done: ${done.written.length} written, ${done.removed.length} removed, ` +
         `${done.skipped.length} kept as yours, ${done.orphaned.length} left` +
@@ -599,8 +628,7 @@ export class InstallCli {
   }
 
   static uninstall(options, io) {
-    const root = resolve(io.cwd, options.dir ?? ".")
-    if (!existsSync(root)) throw new Error(`no such folder: ${root}`)
+    const root = InstallCli.projectRoot(io.cwd, options.dir)
     const claudeDir = join(root, ".claude")
     if (!existsSync(join(claudeDir, InstallManifest.FILE))) {
       throw new Error(`nothing to uninstall: ${claudeDir} has no ${InstallManifest.FILE}`)

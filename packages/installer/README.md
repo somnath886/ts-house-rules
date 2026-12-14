@@ -53,6 +53,11 @@ or writing anything.
   later installs update them like the rules; a dropped kit's files are left in place.
 - It installs only into a project root, a folder with a `package.json` or a `.git`; it refuses
   the home folder and the filesystem root.
+- It never writes through a symlink. A symlinked `.claude` folder or manifest stops an install, a
+  dry run and an uninstall; with `--apply-ignores`, so does a symlinked `.gitignore` or
+  `.prettierignore` that needs a change. A `--dir` below the working folder that passes a symlink
+  is refused with the real path, which you can pass instead. A symlink further down in `.claude/` is reported
+  (`refused (symlink)`) and left while the rest is installed.
 - The commit-hygiene hook is shelved: no install copies `.claude/hooks/commit-hygiene.mjs` or
   writes to `.claude/settings.json`. An install over an older one deletes the hook script when it
   is unchanged (a changed one, or one the project kept, is left and reported), removes only the

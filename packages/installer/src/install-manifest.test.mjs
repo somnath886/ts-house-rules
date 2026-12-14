@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
@@ -126,6 +126,20 @@ describe("InstallManifest", () => {
     expect(InstallManifest.isShippedPath("skills/a/..")).toBe(false)
     expect(InstallManifest.isShippedPath("hooks/other.mjs")).toBe(false)
     expect(InstallManifest.isShippedPath(7)).toBe(false)
+  })
+  it("reads and writes neither a symlinked manifest nor one in a symlinked folder", () => {
+    const target = join(dir, "target.json")
+    writeFileSync(target, "{}")
+    symlinkSync(target, join(dir, InstallManifest.FILE))
+    const folder = join(dir, "folder")
+    symlinkSync(dir, folder)
+    for (const claudeDir of [dir, folder]) {
+      expect(() => InstallManifest.read(claudeDir)).toThrow(/^refused \(symlink\)/)
+      expect(() => InstallManifest.write(claudeDir, InstallManifest.empty())).toThrow(
+        /^refused \(symlink\)/,
+      )
+    }
+    expect(readFileSync(target, "utf8")).toBe("{}")
   })
   it("throws on invalid JSON and on a non-object", () => {
     writeFileSync(join(dir, InstallManifest.FILE), "{")

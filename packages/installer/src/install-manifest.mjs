@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { basename, join } from "node:path"
+import { InstallLink } from "./install-link.mjs"
 
 export class InstallManifest {
   static FILE = "ts-house-rules.json"
@@ -54,7 +55,21 @@ export class InstallManifest {
     return value.filter((name) => typeof name === "string" && InstallManifest.NAME.test(name))
   }
 
+  static refuseLinks(claudeDir) {
+    InstallLink.refuse(
+      claudeDir,
+      basename(claudeDir),
+      "replace it with a real folder, or pass --dir <project> for the project it belongs to",
+    )
+    InstallLink.refuse(
+      join(claudeDir, InstallManifest.FILE),
+      `${basename(claudeDir)}/${InstallManifest.FILE}`,
+      "replace it with a real file or delete it, and rerun",
+    )
+  }
+
   static read(claudeDir) {
+    InstallManifest.refuseLinks(claudeDir)
     const file = join(claudeDir, InstallManifest.FILE)
     if (!existsSync(file)) return InstallManifest.empty()
     let data
@@ -122,6 +137,7 @@ export class InstallManifest {
   }
 
   static write(claudeDir, manifest) {
+    InstallManifest.refuseLinks(claudeDir)
     writeFileSync(join(claudeDir, InstallManifest.FILE), InstallManifest.text(manifest))
   }
 }

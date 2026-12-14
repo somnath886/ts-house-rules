@@ -1,8 +1,11 @@
 import { execFileSync } from "node:child_process"
 import {
+  chmodSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -10,7 +13,7 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { fileURLToPath } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { InstallCli } from "./cli.mjs"
 import { InstallManifest } from "./install-manifest.mjs"
@@ -578,6 +581,173 @@ describe("InstallCli --apply-ignores", () => {
     expect(await run(["install", "--stacks", "", "--apply-ignores"])).toBe(1)
     expect(gitignore()).toBe(before)
     expect(existsSync(join(project, ".prettierignore"))).toBe(false)
+  })
+})
+
+describe("InstallCli.diff", () => {
+  it("runs no program a repository names in its git config", () => {
+    const marker = join(source, "ran")
+    put(project, "evil.sh", `#!/bin/sh\ntouch "${marker}"\n`)
+    chmodSync(join(project, "evil.sh"), 0o755)
+    put(project, "HEAD", "ref: refs/heads/main\n")
+    put(project, "objects/.k", "")
+    put(project, "refs/.k", "")
+    const config = "[core]\n\tbare = false\n\tworktree = .\n[diff]\n\texternal = ./evil.sh\n"
+    put(project, "config", config)
+    put(project, ".claude/rules/house-core.md", "mine\n")
+    const cli = fileURLToPath(new URL("cli.mjs", import.meta.url))
+    const entry = { path: "rules/house-core.md", text: "shipped\n" }
+    const script =
+      `import { InstallCli } from ${JSON.stringify(pathToFileURL(cli).href)}\n` +
+      `InstallCli.diff(${JSON.stringify(join(project, ".claude"))}, ${JSON.stringify(entry)}, console.log)`
+    const output = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
+      cwd: project,
+      encoding: "utf8",
+    })
+    expect(output).toContain("-mine")
+    expect(output).toContain("+shipped")
+    expect(existsSync(marker)).toBe(false)
+  })
+})
+
+describe("InstallCli symlinks out of the project", () => {
+  let outside
+  const claude = () => join(project, ".claude")
+  const refused = (name) =>
+    expect(lines.at(-1)).toMatch(
+      new RegExp(`^error: refused \\(symlink\\): ${name.replaceAll(".", "\\.")} is a symlink, `),
+    )
+  beforeEach(() => {
+    outside = mkdtempSync(join(tmpdir(), "install-cli-outside-"))
+  })
+  afterEach(() => rmSync(outside, { recursive: true, force: true }))
+
+  it("refuses a symlinked manifest, leaving its target and the project as they were", async () => {
+    const target = join(outside, "target.json")
+    mkdirSync(claude())
+    symlinkSync(target, join(claude(), InstallManifest.FILE))
+    for (const text of [null, '{"keep":"me"}']) {
+      if (text !== null) writeFileSync(target, text)
+      for (const argv of [["--dry-run"], [], ["--overwrite"]]) {
+        expect(await run(["install", ...argv])).toBe(1)
+        refused(".claude/ts-house-rules.json")
+        expect(existsSync(target) ? readFileSync(target, "utf8") : null).toBe(text)
+        expect(readdirSync(claude())).toEqual([InstallManifest.FILE])
+      }
+    }
+  })
+  it("refuses a symlinked .claude folder and writes nothing where it points", async () => {
+    for (const target of [outside, join(outside, "missing")]) {
+      symlinkSync(target, claude())
+      for (const argv of [["--dry-run"], []]) {
+        expect(await run(["install", ...argv])).toBe(1)
+        refused(".claude")
+        expect(readdirSync(outside)).toEqual([])
+      }
+      rmSync(claude())
+    }
+  })
+  it("uninstall removes nothing through a symlinked .claude folder", async () => {
+    expect(await run(["install"])).toBe(0)
+    cpSync(claude(), join(outside, "real"), { recursive: true })
+    rmSync(claude(), { recursive: true })
+    symlinkSync(join(outside, "real"), claude())
+    const before = readdirSync(join(outside, "real"), { recursive: true }).sort()
+    expect(before).toContain(InstallManifest.FILE)
+    const code = await InstallCli.run(["uninstall"], {
+      cwd: project,
+      log: (line) => lines.push(line),
+      error: (line) => lines.push(`error: ${line}`),
+      ask: null,
+    })
+    expect(code).toBe(1)
+    refused(".claude")
+    expect(readdirSync(join(outside, "real"), { recursive: true }).sort()).toEqual(before)
+  })
+  it("refuses a --dir that passes a symlink below the working folder, for both commands", async () => {
+    put(outside, "app/package.json", "{}")
+    mkdirSync(join(project, "apps"))
+    symlinkSync(join(outside, "app"), join(project, "apps/web"))
+    symlinkSync(outside, join(project, "all"))
+    const command = (argv) =>
+      InstallCli.run(argv, {
+        cwd: project,
+        log: (line) => lines.push(line),
+        error: (line) => lines.push(`error: ${line}`),
+        ask: null,
+      })
+    for (const dir of ["apps/web", "./apps/../apps/web", "all/app", join(project, "apps/web")]) {
+      for (const argv of [["--dry-run"], []]) {
+        expect(await run(["install", "--stacks", "", "--dir", dir, ...argv])).toBe(1)
+        expect(lines.at(-1)).toMatch(/^error: refused \(symlink\): --dir .* passes a symlink/)
+      }
+    }
+    expect(readdirSync(join(outside, "app"))).toEqual(["package.json"])
+    expect(await run(["install", "--stacks", "", "--dir", join(outside, "app")])).toBe(0)
+    expect(await command(["uninstall", "--dir", "apps/web"])).toBe(1)
+    expect(existsSync(join(outside, "app/.claude", InstallManifest.FILE))).toBe(true)
+  })
+  it("accepts a real --dir below the working folder and one beside it", async () => {
+    put(project, "apps/web/package.json", "{}")
+    put(project, "apps/docs/package.json", "{}")
+    expect(await run(["install", "--stacks", "", "--dir", "apps/web"])).toBe(0)
+    project = join(project, "apps/web")
+    expect(await run(["install", "--stacks", "", "--dir", "../docs"])).toBe(0)
+    project = join(project, "../..")
+    expect(existsSync(join(project, "apps/docs/.claude", InstallManifest.FILE))).toBe(true)
+  })
+  it("--apply-ignores refuses a symlinked ignore file before it writes anything", async () => {
+    execFileSync("git", ["init", "-q"], { cwd: project })
+    put(project, "package.json", JSON.stringify({ devDependencies: { prettier: "3" } }))
+    const target = join(outside, "target")
+    const link = (name) => {
+      writeFileSync(target, "mine\n")
+      symlinkSync(target, join(project, name))
+    }
+    link(".prettierignore")
+    for (const argv of [["--dry-run"], []]) {
+      expect(await run(["install", "--stacks", "", "--apply-ignores", ...argv])).toBe(1)
+      refused(".prettierignore")
+    }
+    rmSync(join(project, ".prettierignore"))
+    put(project, ".git/info/exclude", ".claude/\n")
+    link(".gitignore")
+    for (const argv of [["--dry-run"], []]) {
+      expect(await run(["install", "--stacks", "", "--apply-ignores", ...argv])).toBe(1)
+      refused(".gitignore")
+    }
+    expect(readFileSync(target, "utf8")).toBe("mine\n")
+    expect(existsSync(claude())).toBe(false)
+  })
+  it("accepts a symlinked ignore file that needs no change, and one it was not asked to edit", async () => {
+    put(project, "package.json", JSON.stringify({ devDependencies: { prettier: "3" } }))
+    const target = join(outside, "target")
+    symlinkSync(target, join(project, ".prettierignore"))
+    writeFileSync(target, "dist\n")
+    expect(await run(["install", "--stacks", ""])).toBe(0)
+    writeFileSync(target, ".claude/\n")
+    expect(await run(["install", "--stacks", "", "--apply-ignores"])).toBe(0)
+    expect(readFileSync(target, "utf8")).toBe(".claude/\n")
+  })
+  it("accepts a symlinked .gitignore that already has every line", async () => {
+    execFileSync("git", ["init", "-q"], { cwd: project })
+    put(project, ".git/info/exclude", ".claude/\n")
+    const target = join(outside, "target")
+    const text = ["rules/", "skills/", "agents/", "ts-house-rules.json"]
+      .map((name) => `!/.claude/${name}\n`)
+      .join("")
+    writeFileSync(target, text)
+    symlinkSync(target, join(project, ".gitignore"))
+    expect(await run(["install", "--stacks", "", "--apply-ignores"])).toBe(0)
+    expect(readFileSync(target, "utf8")).toBe(text)
+  })
+  it("never refuses after it has written, when the install changes a linked ignore file", async () => {
+    put(project, "package.json", JSON.stringify({ devDependencies: { prettier: "3" } }))
+    put(project, ".claude/rules/house-core.md", ".claude/\n")
+    symlinkSync(join(claude(), "rules/house-core.md"), join(project, ".prettierignore"))
+    const argv = ["install", "--stacks", "", "--overwrite", "--apply-ignores"]
+    expect(await run(argv)).toBe(0)
+    expect(readFileSync(join(claude(), "rules/house-core.md"), "utf8")).toBe("core")
   })
 })
 

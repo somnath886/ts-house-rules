@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { InstallLink } from "./install-link.mjs"
 
 export class InstallToolIgnores {
   static FLAT_CONFIGS = [
@@ -120,8 +121,17 @@ export class InstallToolIgnores {
     return [eslint, prettier].filter((line) => line !== null)
   }
 
+  static refuseLink(root) {
+    InstallLink.refuse(
+      join(root, InstallToolIgnores.PRETTIER_IGNORE),
+      InstallToolIgnores.PRETTIER_IGNORE,
+      "edit it by hand, or rerun without --apply-ignores",
+    )
+  }
+
   static applyPrettier(root) {
     if (InstallToolIgnores.findings(root).prettier === null) return false
+    InstallToolIgnores.refuseLink(root)
     const file = join(root, InstallToolIgnores.PRETTIER_IGNORE)
     const text = existsSync(file) ? readFileSync(file, "utf8") : ""
     const eol = text.includes("\r\n") ? "\r\n" : "\n"

@@ -24,6 +24,8 @@ class InstallGitignore {
     text: string,
     ignored: Ignored[],
   ): { text: string; replaced: string[]; added: string[]; manual: string[] }
+  static refuseLink(root: string): void
+  static changes(root: string, ignored: Ignored[]): boolean
   static apply(
     root: string,
     ignored: Ignored[],
@@ -67,15 +69,21 @@ the file, line and pattern of the rule that ignores it.
   endings are kept; with nothing to replace or add the text is returned unchanged.
   - `text`: the current file, empty when there is none.
   - `ignored`: from `check`.
+- `refuseLink(root)`: throws (`InstallLink.refuse`) when `.gitignore` is a symlink.
+  - `root`: the project root.
+- `changes(root, ignored)`: whether `apply` would write the file.
+  - `root`: the project root.
+  - `ignored`: from `check`.
 - `apply(root, ignored)`: writes `plan` to `.gitignore` when it changes the text, and returns
-  the plan. Running it again after a successful apply changes nothing, because `check` then
+  the plan. Throws as `refuseLink` does, with nothing written. Running it again after a successful apply changes nothing, because `check` then
   reports nothing.
   - `root`: the project root.
   - `ignored`: from `check`.
 
 ## Security
 
-Writes one file, the project root's `.gitignore`, and only through `apply`. Calls git with array
+Writes one file, the project root's `.gitignore`, and only through `apply`, never through a
+symlink (it could point at any file of the user's). Calls git with array
 arguments, no shell, `core.fsmonitor` off and `--no-index`, so it reads only `.gitignore` files
 and the exclude settings.
 
@@ -86,4 +94,5 @@ with its negations; a `.claude/` rule that must be replaced; a repository fsmoni
 runs; negated matches skipped; whole-folder patterns; negation lines; empty advice; a plan that
 appends only the missing negations, replaces a whole-folder rule of this file, keeps CRLF and
 leaves a rule from another file to the user; `apply` making the files committable, changing
-nothing the second time and creating no file when nothing is ignored.
+nothing the second time, creating no file when nothing is ignored and refusing a symlink;
+`changes` with and without ignored files.

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
@@ -148,6 +148,18 @@ describe("InstallGitignore.plan and apply", () => {
     const again = InstallGitignore.apply(root, InstallGitignore.check(root, PATHS))
     expect(again.added).toEqual([])
     expect(readFileSync(join(root, ".gitignore"), "utf8")).toBe(text)
+  })
+  it("changes says whether apply would write, and apply never writes through a symlink", () => {
+    repo("/.claude/*\n")
+    const ignored = InstallGitignore.check(root, PATHS)
+    expect(InstallGitignore.changes(root, ignored)).toBe(true)
+    expect(InstallGitignore.changes(root, [])).toBe(false)
+    const target = join(root, "target")
+    writeFileSync(target, "mine\n")
+    rmSync(join(root, ".gitignore"))
+    symlinkSync(target, join(root, ".gitignore"))
+    expect(() => InstallGitignore.apply(root, ignored)).toThrow(/^refused \(symlink\): \.gitignore/)
+    expect(readFileSync(target, "utf8")).toBe("mine\n")
   })
   it("apply fixes a .claude/ rule and creates no file when nothing is ignored", () => {
     repo(".claude/\n")

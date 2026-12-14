@@ -101,6 +101,7 @@ class InstallCli {
   static VALUES: Map<string, string>
   static SWITCHES: Map<string, string>
   static LABELS: Record<Action, string>
+  static DIFF: string[]
   static SKIPPED_LABEL: string
   static parse(argv: string[]): Options
   static version(source: string): string
@@ -150,12 +151,22 @@ class InstallCli {
     dryRun: boolean,
     log: (line: string) => void,
   ): void
-  static applyIgnores(root: string, ignored: Ignored[]): string[]
+  static ignoreEdits(
+    root: string,
+    ignored: Ignored[],
+    tools: ToolFindings,
+  ): { gitignore: boolean; prettier: boolean }
+  static applyIgnores(
+    root: string,
+    ignored: Ignored[],
+    edits: { gitignore: boolean; prettier: boolean },
+  ): string[]
   static ignoreWarning(ignored: Ignored[], tools: ToolFindings, applied: boolean): string | null
   static install(options: Options, io: Io): Promise<0 | 1>
   static uninstall(options: Options, io: Io): 0
   static terminal(): Promise<{ ask: Ask | null; close: () => void }>
   static run(argv: string[], io?: Partial<Io>): Promise<0 | 1 | 2>
+  static projectRoot(cwd: string, dir: string | null): string
   static projectProblem(root: string): string | null
   static isMain(url: string, entry: string | undefined): boolean
 }
@@ -192,6 +203,7 @@ from [install-plan.md](install-plan.md), `Manifest` from
   with its option key.
 - `LABELS`: the word printed before each path in the report (`refused (symlink)` for a blocked
   entry, `declined (deleted here)` for a declined one).
+- `DIFF`: the git arguments `diff` runs with, external diff and text conversion programs off.
 - `SKIPPED_LABEL`: the label of a file the project changed whose name is now skipped.
 - `parse(argv)`: the options; a leading `install` is optional, and `uninstall` selects the
   other command.
@@ -312,11 +324,18 @@ from [install-plan.md](install-plan.md), `Manifest` from
   - `tools`: from `InstallToolIgnores.findings`.
   - `dryRun`: words the heading as "would make".
   - `log`: the printer.
-- `applyIgnores(root, ignored)`: `InstallGitignore.apply` when files are ignored, then
-  `InstallToolIgnores.applyPrettier`; returns the ignore files it changed, which the closing
+- `ignoreEdits(root, ignored, tools)`: which ignore files `--apply-ignores` has to change, decided
+  before the install writes anything, so a refusal never comes after a partial install.
+  - `root`: the project root.
+  - `ignored`: from `gitignored`.
+  - `tools`: from `InstallToolIgnores.findings`.
+  - Throws when one that needs a change is a symlink.
+- `applyIgnores(root, ignored, edits)`: `InstallGitignore.apply` and
+  `InstallToolIgnores.applyPrettier`, each only when `edits` asks for it; returns the ignore files it changed, which the closing
   `Next:` line then lists among the files to commit.
   - `root`: the project root.
   - `ignored`: from `gitignored`.
+  - `edits`: from `ignoreEdits`.
 - `ignoreWarning(ignored, tools, applied)`: the one-line `warning:` that ends a real install
   while files are still gitignored or a tool would still process `.claude/`; `null` when
   neither holds. It names `--apply-ignores` only when that flag could fix something.
@@ -328,14 +347,17 @@ from [install-plan.md](install-plan.md), `Manifest` from
   backup folder it leaves, then the removal unless it is a dry run.
   - `options`: from `parse`.
   - `io`: the working folder and the printers.
-  - Throws on a missing folder, a folder with no manifest, or a broken manifest.
+  - Throws as `projectRoot` does, and on a folder with no manifest, a broken manifest, or a
+    symlinked `.claude` folder or manifest.
 - `install(options, io)`: the whole install: stacks, the skip list, plan, report, the conflict
   choices, then the writes, the old hook's removal from `settings.json`, the manifest and the
   ignores. Without a terminal and without `--overwrite`
   or `--keep`, any conflict stops it before anything is written.
   - `options`: from `parse`.
   - `io`: the working folder, the printers and `ask`.
-  - Throws on a missing folder, an unknown stack or a broken manifest (`run` prints it).
+  - Throws on a missing folder, an unknown stack or a broken manifest (`run` prints it), on a
+    symlinked `.claude` folder or manifest, and, with `--apply-ignores`, on a symlinked
+    `.gitignore` or `.prettierignore` it would have to change. All before anything is written.
   - Lists each manifest entry it ignored (a path the installer never ships) before the plan.
   - Reports gitignored files after the plan, in a dry run too, and then tells the user to fix
     `.gitignore` before committing. It never edits `.gitignore` itself.
@@ -356,6 +378,12 @@ from [install-plan.md](install-plan.md), `Manifest` from
   - `argv`: the arguments after the script.
   - `io`: `cwd` defaults to `process.cwd()`, `log` and `error` to the console, `ask` to
     `terminal()`, and `node` to `process.versions.node`.
+- `projectRoot(cwd, dir)`: the absolute folder to work in.
+  - `cwd`: the working folder.
+  - `dir`: the `--dir` value, or `null` for `cwd` itself.
+  - Throws when the folder is missing, and when it lies below `cwd` and the way there passes a
+    symlink: the repository chose where that leads, so the message names the real path for the
+    user to pass instead. A path outside `cwd` is the user's own choice and is taken as given.
 - `projectProblem(root)`: why `root` is not a folder to install into, or `null`. Refused: the
   home folder (its `.claude` holds the user's own settings, rules and skills for every project),
   the filesystem root, and a folder with neither a
@@ -367,6 +395,14 @@ from [install-plan.md](install-plan.md), `Manifest` from
   not.
   - `url`: `import.meta.url`.
   - `entry`: `process.argv[1]`.
+
+## Security
+
+The installer runs inside repositories that may be hostile. It writes nothing through a symlink
+(`InstallLink`, `InstallPlan.linkFree`, `projectRoot`). `diff` runs git in its own temporary
+folder, with discovery stopped there, because git runs programs named in the config of the
+repository it finds (`diff.external`, `core.pager`), and a repository can carry such a config in
+an ordinary subfolder.
 
 ## Tests
 
@@ -390,7 +426,10 @@ declined, reported once, shown in dry runs and restored, with the mandatory rule
 files and the backup folder, refusing other flags, a symlinked folder and a tampered manifest;
 an older Node stopped with a message, from `run` and from the bin; `--overwrite` keeping a backup
 copy and saying where; the home folder, the filesystem root and a folder that is not a project refused with nothing
-written; `isMain`, and `src/cli.mjs` run directly.
+written; a symlinked `.claude` folder, manifest, `.gitignore` or `.prettierignore` refused by an install,
+a dry run and (the folder) `uninstall` with the target unchanged, and an ignore link that needs
+no change accepted; a `--dir` through a symlink refused and a real one accepted; a planted
+`diff.external` that never runs; `isMain`, and `src/cli.mjs` run directly.
 
 `cli.hook-shelved.test.mjs`: a fresh install with no hook script, no `settings.json` and
 `hook: false`; `--hook` warned about and ignored, `--no-hook` a no-op; an upgrade from a 0.6.0 install (dry

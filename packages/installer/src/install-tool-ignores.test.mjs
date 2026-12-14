@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
@@ -109,6 +109,15 @@ describe("InstallToolIgnores.findings and applyPrettier", () => {
     expect(InstallToolIgnores.applyPrettier(root)).toBe(true)
     expect(ignore()).toBe("dist\r\nout\r\n.claude/\r\n")
     expect(InstallToolIgnores.findings(root).prettier).toBeNull()
+  })
+  it("applyPrettier never writes through a symlink", () => {
+    pkg({ devDependencies: { prettier: "3" } })
+    write("target", "mine\n")
+    symlinkSync(join(root, "target"), join(root, ".prettierignore"))
+    expect(() => InstallToolIgnores.applyPrettier(root)).toThrow(
+      /^refused \(symlink\): \.prettierignore/,
+    )
+    expect(readFileSync(join(root, "target"), "utf8")).toBe("mine\n")
   })
   it("applyPrettier leaves a project without Prettier alone, and never touches ESLint", () => {
     pkg({ dependencies: { next: "16.0.0" } })

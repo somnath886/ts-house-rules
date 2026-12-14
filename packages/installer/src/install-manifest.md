@@ -31,6 +31,7 @@ class InstallManifest {
   static hash(text: string): string
   static empty(): Manifest
   static names(value: unknown): string[]
+  static refuseLinks(claudeDir: string): void
   static read(claudeDir: string): Manifest
   static sorted(map: Record<string, string>): Record<string, string>
   static text(manifest: Manifest): string
@@ -68,6 +69,10 @@ root. `ignored` is never written.
 - `empty()`: the manifest of a project with no earlier install.
 - `names(value)`: the strings of `value` that match `NAME`; empty when it is not an array.
   - `value`: the manifest's `skip`.
+- `refuseLinks(claudeDir)`: throws (`InstallLink.refuse`) when `claudeDir` or the manifest in it
+  is a symlink, a dangling one included. `read` and `write` call it first, so an install, a dry
+  run and an uninstall all stop before they touch a file.
+  - `claudeDir`: the project's `.claude` folder; it may not exist yet.
 - `read(claudeDir)`: the manifest, or `empty()` when the file is missing; fields with the wrong
   type read as empty. A `files` or `kept` key that is not a shipped path (`isShippedPath`), or
   whose value is not a string, is dropped and listed in `ignored`, so a tampered manifest can
@@ -75,7 +80,7 @@ root. `ignored` is never written.
   shipped path is dropped and listed the same way, and a `skip` entry that is not a name is
   dropped.
   - `claudeDir`: the project's `.claude` folder.
-  - Throws when the file is not JSON or not an object.
+  - Throws when the file is not JSON or not an object, and as `refuseLinks` does.
 - `sorted(map)`: `map` with its keys in order, so the file diffs cleanly.
   - `map`: `files` or `kept`.
 - `text(manifest)`: the file contents, two-space JSON ending in a newline, with `skip` and
@@ -84,6 +89,7 @@ root. `ignored` is never written.
 - `write(claudeDir, manifest)`: writes `text(manifest)` to `FILE`.
   - `claudeDir`: the project's `.claude` folder, which must exist.
   - `manifest`: the manifest to write.
+  - Throws as `refuseLinks` does.
 
 ## Security
 
@@ -91,9 +97,14 @@ The manifest is committed and arrives through pull requests, so it is untrusted 
 decide which files a later install deletes or overwrites without asking. `read` keeps only keys
 the installer could have written, and `InstallPlan` checks them again before touching a file.
 
+The manifest and the `.claude` folder can also be symlinks in a hostile repository. Writing
+through the first would replace a file outside the project with the manifest; through the second,
+every installed file would land wherever it points, such as the user's own `~/.claude`.
+
 ## Tests
 
 `install-manifest.test.mjs`: the hash; a missing file; a round trip with sorted keys; malformed
 fields; `skip`, `declined` and `settingsCreated` round-tripped sorted, and their malformed
 entries dropped; `..`, absolute, backslash and unshipped keys dropped and listed; the shipped
-path shapes, agent files included; invalid JSON and a non-object.
+path shapes, agent files included; a symlinked manifest and a symlinked folder neither read nor
+written; invalid JSON and a non-object.
