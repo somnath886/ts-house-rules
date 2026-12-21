@@ -2,7 +2,7 @@
 
 Layer: `@ts-house-rules/installer` `src/` (Node only). Refuses the files and folders the
 installer would otherwise write through a symlink. `InstallPlan.linkFree` covers the paths below
-`.claude/`; this covers `.claude` itself, the manifest and the ignore files.
+`.agents/` and `.claude/`; this covers those two folders themselves, the manifest and the ignore files.
 
 ## `InstallLink`
 

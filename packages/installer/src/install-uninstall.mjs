@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { InstallClaude } from "./install-claude.mjs"
 import { InstallGitignore } from "./install-gitignore.mjs"
 import { InstallManifest } from "./install-manifest.mjs"
 import { InstallPlan } from "./install-plan.mjs"
@@ -13,20 +14,20 @@ export class InstallUninstall {
     blocked: "refused (symlink)",
   }
 
-  static entries(claudeDir, manifest) {
+  static entries(baseDir, manifest) {
     const entries = []
     for (const [path, hash] of Object.entries(manifest.files)) {
-      if (!InstallPlan.safe(claudeDir, path)) {
+      if (!InstallPlan.safe(baseDir, path)) {
         entries.push({ path, action: "blocked" })
         continue
       }
-      const current = InstallPlan.read(claudeDir, path)
+      const current = InstallPlan.read(baseDir, path)
       if (current === null) continue
       entries.push({ path, action: InstallManifest.hash(current) === hash ? "remove" : "changed" })
     }
     for (const path of Object.keys(manifest.kept)) {
-      if (path in manifest.files || !InstallPlan.safe(claudeDir, path)) continue
-      if (InstallPlan.read(claudeDir, path) !== null) entries.push({ path, action: "kept" })
+      if (path in manifest.files || !InstallPlan.safe(baseDir, path)) continue
+      if (InstallPlan.read(baseDir, path) !== null) entries.push({ path, action: "kept" })
     }
     return entries.sort((a, b) => (a.path < b.path ? -1 : 1))
   }
@@ -59,26 +60,41 @@ export class InstallUninstall {
   static ignoreLinesLeft(root) {
     const file = join(root, InstallGitignore.FILE)
     if (!existsSync(file)) return false
-    const line = InstallGitignore.negation(`${InstallGitignore.DIR}/${InstallManifest.FILE}`)
-    return readFileSync(file, "utf8").split(/\r?\n/).includes(line)
+    const lines = readFileSync(file, "utf8").split(/\r?\n/)
+    return [InstallManifest.DIR, InstallManifest.LEGACY_DIR].some((dir) =>
+      lines.includes(InstallGitignore.negation(`${dir}/${InstallManifest.FILE}`)),
+    )
   }
 
-  static apply(claudeDir, entries, settings) {
+  static links(claudeDir, agentsDir, manifest) {
+    return manifest.links.filter((unit) =>
+      InstallClaude.removable(claudeDir, agentsDir, unit, manifest.copies),
+    )
+  }
+
+  static unlink(claudeDir, units) {
+    for (const unit of units) InstallClaude.remove(claudeDir, unit)
+    if (units.length > 0 && existsSync(claudeDir) && readdirSync(claudeDir).length === 0) {
+      rmdirSync(claudeDir)
+    }
+  }
+
+  static apply(baseDir, entries, settings) {
     const done = { removed: [], left: [], blocked: [] }
     for (const entry of entries) {
       if (entry.action === "blocked") done.blocked.push(entry.path)
       else if (entry.action !== "remove") done.left.push(entry.path)
-      else if (!InstallPlan.safe(claudeDir, entry.path)) done.blocked.push(entry.path)
+      else if (!InstallPlan.safe(baseDir, entry.path)) done.blocked.push(entry.path)
       else {
-        rmSync(join(claudeDir, entry.path))
-        InstallPlan.pruneEmpty(claudeDir, entry.path)
+        rmSync(join(baseDir, entry.path))
+        InstallPlan.pruneEmpty(baseDir, entry.path)
         done.removed.push(entry.path)
       }
     }
     if (settings.action === "delete") rmSync(settings.file)
     if (settings.action === "write") writeFileSync(settings.file, settings.text)
-    rmSync(join(claudeDir, InstallManifest.FILE), { force: true })
-    if (existsSync(claudeDir) && readdirSync(claudeDir).length === 0) rmdirSync(claudeDir)
+    rmSync(join(baseDir, InstallManifest.FILE), { force: true })
+    if (existsSync(baseDir) && readdirSync(baseDir).length === 0) rmdirSync(baseDir)
     return done
   }
 }

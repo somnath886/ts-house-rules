@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Set up ts-house-rules in a TypeScript + React project, new or existing. Detects the stack (Next App Router, Vite + React, shadcn + Tailwind, library/monorepo), makes sure the installer has put the matching rules in .claude/rules/, reads the project's own conventions and checkers into house.config.mjs, installs eslint-plugin-ts-house-rules and the docs check from npm at an exact version, dry-runs every rule and reports the counts before enabling any, and never leaves the project's lint red. Asks before changing anything.
+description: Set up ts-house-rules in a TypeScript + React project, new or existing. Detects the stack (Next App Router, Vite + React, shadcn + Tailwind, library/monorepo), makes sure the installer has put the matching rules in .agents/rules/, reads the project's own conventions and checkers into house.config.mjs, installs eslint-plugin-ts-house-rules and the docs check from npm at an exact version, dry-runs every rule and reports the counts before enabling any, and never leaves the project's lint red. Asks before changing anything.
 when_to_use: The user asks to install, set up, adopt, update or remove the house rules, conventions or checks in a project.
 argument-hint: "[next|vite|shadcn|library ...]"
 disable-model-invocation: true
@@ -25,23 +25,26 @@ Three promises hold from the first step to the last:
 the plugin). With no argument, detect the stacks and confirm them with the
 user.
 
-The rules, the skills and the agents are copied into the
-project's `.claude/` by the installer,
+The rules and the skills are copied into the project's `.agents/` by the
+installer,
 `npx github:somnath886/ts-house-rules#<tag> install`, which records what it
-wrote in `.claude/ts-house-rules.json`. Always pin it to a release tag
-(`#v<version>`: the version in `.claude/ts-house-rules.json` to reinstall
+wrote in `.agents/ts-house-rules.json`. Always pin it to a release tag
+(`#v<version>`: the version in `.agents/ts-house-rules.json` to reinstall
 what the project has, or the release the user names); without a tag `npx`
 runs whatever the default branch holds that day. The rule files are `house-core.md`,
-`house-security.md` (always), `house-agents.md` (always, skippable), and the stack layers `house-next.md`,
-`house-vite.md`, `house-shadcn.md`, `house-library.md`. Its options:
+`house-security.md` (always), and the stack layers `house-next.md`,
+`house-vite.md`, `house-shadcn.md`, `house-library.md`. Claude Code does
+not read `.agents/`, so the installer also puts a link to each skill and
+rule in `.claude/`; the files themselves are only in `.agents/`. An install
+from before 1.0.0 is moved from `.claude/` to `.agents/` by the same command.
+Its options:
 
-- The commit-hygiene hook is shelved: the installer does not install it,
-  and an install over an older one removes the hook script and its
-  `settings.json` entry. Do not register it by hand; `--hook` is ignored with a warning.
-- `--skip <names>` leaves out the named skills (by folder name), agents
-  (`haiku-lookup`, `sonnet-writer`, `engineer`),
+- The installer sets up no commit check (step 7 offers it). An install over
+  0.3 to 0.6.0 removes the old commit-hygiene hook script and its
+  `settings.json` entry; `--hook` is ignored with a warning.
+- `--skip <names>` leaves out the named skills (by folder name) and
   stack rule layers (`house-next`, `house-vite`, `house-shadcn`,
-  `house-library`) and `house-agents`; never `house-core` or
+  `house-library`); never `house-core` or
   `house-security`; and remembers it. Offer it for every shipped skill the project already has its own
   skill for, and for a layer the project's own rules replace.
   `--restore <names>` (or `--restore all`) brings them back, and also a
@@ -76,7 +79,7 @@ workspace, ask whether the rules go at the root (default) or per app.
 
 ## 2. Install the rules
 
-1. If `.claude/ts-house-rules.json` exists and its `stacks` match the
+1. If `.agents/ts-house-rules.json` exists and its `stacks` match the
    confirmed list, the rules are in place: go to step 3.
 2. Otherwise ask, then run the installer with the confirmed stacks, first as
    a dry run:
@@ -86,9 +89,9 @@ workspace, ask whether the rules go at the root (default) or per app.
    user the conflicts and ask, per file or for all, whether to overwrite or
    keep theirs. Recommend keeping the project's own skills (`--skip` them):
    the shipped skills defer to a project skill for the same task. An
-   overwritten file is copied to `.claude/ts-house-rules-backup/` first;
+   overwritten file is copied to `.agents/ts-house-rules-backup/` first;
    tell the user where it is. Then run it again without `--dry-run`, with
-   `--keep` or `--overwrite` (Claude's shell is not a terminal, so the
+   `--keep` or `--overwrite` (an agent's shell is not a terminal, so the
    installer cannot ask itself; for a per-file choice, tell the user to run
    it in their terminal). Changing the stacks later is the same command
    with a new `--stacks`.
@@ -99,9 +102,10 @@ workspace, ask whether the rules go at the root (default) or per app.
    example an app that, by design, calls an endpoint URL its user
    configured), so the user can decide; do not edit the project's files.
 
-Then make sure the project's `CLAUDE.md` mentions the rules: add (or ask to
-add) one line, "The house rules live in `.claude/rules/` and load in every
-session; the `ts-house-rules` skills follow them."
+Never write to the project's `AGENTS.md`, `CLAUDE.md` or another agent
+instruction file. Claude Code loads the rules through the links. For other
+agents, give the user this line to add to `AGENTS.md` themselves: "Before
+changing code, read every file in `.agents/rules/` and follow it."
 
 ## 3. Read the project's own conventions
 
@@ -109,7 +113,7 @@ A new project has none: use the defaults in step 5. An existing project
 usually has some, and the house config must say the same thing they do.
 Read, and change nothing:
 
-- its rule files and `CLAUDE.md`;
+- its rule files, `AGENTS.md` and `CLAUDE.md`;
 - `eslint.config.*`: every local rule or plugin (an `eslint-rules/` folder,
   a workspace plugin), its `files` globs, ignores and options;
 - `package.json` scripts and what each gate script really runs (`lint`,
@@ -148,8 +152,8 @@ project's own rule.
 Two dev dependencies carry the checks, both published on npm:
 
 - `eslint-plugin-ts-house-rules`: the `house/*` ESLint rules, a preset per
-  stack, `defineHouseConfig`, `HousePlugin.configure` and the
-  `house-repo-check` CLI.
+  stack, `defineHouseConfig`, `HousePlugin.configure`, and the
+  `house-repo-check` and `house-commit-check` CLIs.
 - `@ts-house-rules/docs`: the `house-docs` CLI (`house-docs check`, and
   `house-docs build` for the docs site).
 
@@ -271,9 +275,10 @@ export default defineHouseConfig({
   root in Next, `@/` → `src` in Vite). An unknown key is an error.
 - `docs` configures `house-docs check` and `house-docs build`; leave it
   out when the docs check is not adopted (step 6).
-- `commitHygiene.blocked` is still accepted but unused while the
-  commit-hygiene hook is shelved; leave it out of a new config and leave
-  an existing one alone.
+- `commitHygiene` configures `house-commit-check`: `blocked` lists globs of
+  real-data samples (default `mocks/**`, `**/*.har`; a list replaces it) and
+  `allowed` the files a match is wrong for. Leave it out when the commit
+  check is not adopted (step 7).
 
 ## 6. Dry run, then decide rule by rule
 
@@ -372,15 +377,15 @@ Show each change and ask.
    presets by hand (`...house.configs.next`): ESLint would then never read
    `house.config.mjs`, and would lint with defaults the repo check does not
    share.
-2. Make ESLint and Prettier skip `.claude/` when the installer reported
-   them missing: `globalIgnores([".claude/**"])` in the flat config by
+2. Make ESLint and Prettier skip `.agents/` when the installer reported
+   them missing: `globalIgnores([".agents/**"])` in the flat config by
    hand; the `.prettierignore` and `.gitignore` lines with the installer's
    `--apply-ignores`, after showing the lines it printed (for example
-   `!/.claude/agents/`, `!/.claude/ts-house-rules.json`, or replacing a
+   `!/.claude/skills/`, `!/.agents/ts-house-rules.json`, or replacing a
    `.claude/` rule with `/.claude/*`). Without them, the project's naming
    rules fail on the installed files, a lint-staged `eslint --fix` aborts
    the commit, Prettier rewrites installed files so the next install
-   reports them as conflicts, and the agents and the manifest stay on one
+   reports them as conflicts, and the links and the manifest stay on one
    machine.
    ESLint only warns about an ignored file passed by name, so if
    lint-staged runs it with `--max-warnings 0`, add `--no-warn-ignored`
@@ -393,6 +398,15 @@ Show each change and ask.
    aggregate gate (`check`, CI, a git hook) only with the user's yes.
 4. `.gitignore`: make sure `.env*` (with `!.env.example`) and the folders
    that hold real data samples (ask the user which) are ignored.
+5. The commit check, if the user wants it. Run
+   `pnpm exec house-commit-check --all` first and go through what it reports
+   with the user: a file that is safe to commit goes into
+   `commitHygiene.allowed`, a real secret is replaced and untracked. Then add
+   `pnpm exec house-commit-check` as the last command of the hook the project
+   already has (Husky, Lefthook, simple-git-hooks, `core.hooksPath`), never a
+   second hook system. With none, offer the `.githooks/` setup in the
+   package README. Offer `house-commit-check --all` as a CI step too:
+   `git commit --no-verify` skips the hook.
 
 ## 8. Prove nothing went red
 
@@ -410,5 +424,6 @@ List every file written or changed, what was skipped and why, the detected
 stacks, the conventions mapped and not mapped, the versions installed, the
 dry-run counts per rule, and for each rule or check whether it is enabled,
 scoped, off (with its dated note) or not adopted. Give the before and after
-result of each gate script. Remind the user to commit `.claude/` (including
-`ts-house-rules.json`) and to rerun the installer to update.
+result of each gate script. Remind the user to commit `.agents/` (including
+`ts-house-rules.json`) and the links in `.claude/`, and to rerun the
+installer to update.

@@ -123,7 +123,7 @@ names them (see [Stricter naming](#stricter-naming)).
 | `suppressionPrefix` | Rules that can never be suppressed, apart from those in `suppressible`: a prefix or a list of prefixes (`["house/", "extra/"]`); default `house/`. `[]` locks nothing; `""` locks every rule.                                                                        |
 | `suppressible`      | Rules under the prefixes that a listed `## Suppressions` entry may still suppress (full names, from any prefix); default `house/no-raw-html`. `[]` locks every rule under the prefixes.                                                                              |
 | `docs`              | Not used here: read by the `@ts-house-rules/docs` package. Passed through unvalidated.                                                                                                                                                                               |
-| `commitHygiene`     | Not used here: read by the commit hook, shelved since 0.6.1 (`{ blocked: string[] }`). Passed through unvalidated.                                                                                                                                                   |
+| `commitHygiene`     | Read by `house-commit-check` only: `{ blocked, allowed }`, see [Commit check](#commit-check).                                                                                                                                                                        |
 
 Patterns are root-relative segments where `*` matches inside one segment and
 `**` any number of segments (`packages/*/src`, `**/app`). Any other key is
@@ -347,6 +347,63 @@ The same check is available as `HouseRepoCheck` (`files`, `violations`) and
 `HouseBaseline` (`read`, `compare`) for a test that pins the baseline;
 compare through `HouseBaseline`, not line by line, so comment counts are
 honoured.
+
+## Commit check
+
+`house-commit-check` refuses a commit whose staged files look like secrets
+(`.env*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*` and the like,
+`credentials*.json`, `.netrc`, `.git-credentials`, an `.npmrc` with a literal
+token) or match the project's list of data samples. Samples such as
+`.env.example` pass, and so does deleting a file. It reads what git is about
+to commit, so it does not matter which agent, editor or command staged it.
+
+Nothing registers it for you. Add it as the last command of the pre-commit
+hook the project already has (Husky, Lefthook, simple-git-hooks):
+
+```sh
+pnpm exec house-commit-check
+```
+
+Without a hook manager, commit an executable `.githooks/pre-commit`:
+
+```sh
+#!/bin/sh
+exec pnpm exec house-commit-check
+```
+
+and point each clone at it from `package.json`:
+`"prepare": "git config core.hooksPath .githooks"`.
+
+Run `house-commit-check --all` in CI. It checks every tracked file, and
+`git commit --no-verify` cannot skip it.
+
+```js
+export default defineHouseConfig({
+  commitHygiene: {
+    blocked: ["mocks/**", "**/*.har", "exports/**/*.csv"],
+    allowed: [".env.test", "certs/public-ca.pem"],
+  },
+})
+```
+
+- `blocked`: globs of files never to commit, from the repository root.
+  Default `mocks/**` and `**/*.har`; your list replaces it.
+- `allowed`: globs the check lets through, whatever they match. Default none.
+- `**` crosses folders, `*` and `?` do not, `{a,b}` is a choice, and `[id]`
+  is itself.
+
+The config is `house.config.mjs` at the repository root, or the file named
+with `--config`. Exit codes: `0` nothing to refuse, `1` files refused, `2` it
+could not check (a git, config or usage error), which stops the commit too.
+
+It stops accidents, not someone who means to get past it, and it does not
+catch everything:
+
+- it goes by file name, so a key pasted into `config.ts` passes; use a
+  secret scanner for contents;
+- git runs no pre-commit hook for `--no-verify` or for a merge without
+  conflicts, which is why CI should run `--all`;
+- by the time CI fails the file has been pushed: replace a real secret.
 
 ## Changes
 

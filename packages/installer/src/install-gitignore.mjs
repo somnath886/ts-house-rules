@@ -4,13 +4,9 @@ import { join } from "node:path"
 import { InstallLink } from "./install-link.mjs"
 
 export class InstallGitignore {
-  static DIR = ".claude"
-
   static FILE = ".gitignore"
 
-  static REPLACEMENT = "/.claude/*"
-
-  static WHOLE_DIR = new Set([".claude", "**/.claude"])
+  static WHOLE_DIR = /^\/?(?:\*\*\/)?(\.agents|\.claude)\/?$/
 
   static check(root, paths) {
     if (paths.length === 0) return []
@@ -46,30 +42,28 @@ export class InstallGitignore {
   }
 
   static wholeDir(pattern) {
-    const bare = pattern.replace(/^\//, "").replace(/\/$/, "")
-    return InstallGitignore.WHOLE_DIR.has(bare)
+    return InstallGitignore.WHOLE_DIR.test(pattern)
+  }
+
+  static replacement(pattern) {
+    return `/${InstallGitignore.WHOLE_DIR.exec(pattern)[1]}/*`
   }
 
   static negation(path) {
-    const rel = path.slice(InstallGitignore.DIR.length + 1)
-    const [first, ...rest] = rel.split("/")
-    return rest.length > 0
-      ? `!/${InstallGitignore.DIR}/${first}/`
-      : `!/${InstallGitignore.DIR}/${first}`
+    const [dir, first, ...rest] = path.split("/")
+    return rest.length > 0 ? `!/${dir}/${first}/` : `!/${dir}/${first}`
   }
 
   static advice(ignored) {
     if (ignored.length === 0) return []
     const lines = []
-    const replace = [
-      ...new Set(
-        ignored
-          .filter((entry) => InstallGitignore.wholeDir(entry.pattern))
-          .map((entry) => `${entry.source}:${entry.line}: ${entry.pattern}`),
-      ),
-    ]
-    for (const rule of replace) {
-      lines.push(`first replace the rule ${rule} with /${InstallGitignore.DIR}/*`)
+    const replace = new Map(
+      ignored
+        .filter((entry) => InstallGitignore.wholeDir(entry.pattern))
+        .map((entry) => [`${entry.source}:${entry.line}: ${entry.pattern}`, entry.pattern]),
+    )
+    for (const [rule, pattern] of replace) {
+      lines.push(`first replace the rule ${rule} with ${InstallGitignore.replacement(pattern)}`)
     }
     const negations = [...new Set(ignored.map((entry) => InstallGitignore.negation(entry.path)))]
     lines.push("then add to .gitignore:", ...negations.map((negation) => `  ${negation}`))
@@ -91,9 +85,10 @@ export class InstallGitignore {
       const line = lines[entry.line - 1]
       const ours = entry.source === InstallGitignore.FILE && line !== undefined
       if (ours && line.trim() === entry.pattern) {
-        lines[entry.line - 1] = InstallGitignore.REPLACEMENT
-        replaced.push(rule)
-      } else manual.push(rule)
+        const text = InstallGitignore.replacement(entry.pattern)
+        lines[entry.line - 1] = text
+        replaced.push(`${rule} with ${text}`)
+      } else manual.push(`${rule} with ${InstallGitignore.replacement(entry.pattern)}`)
     }
     const present = new Set(lines.map((line) => line.trim()))
     const negations = [...new Set(ignored.map((entry) => InstallGitignore.negation(entry.path)))]

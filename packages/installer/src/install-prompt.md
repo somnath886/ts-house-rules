@@ -15,7 +15,7 @@ class InstallPrompt {
   static CHOICES: string
   static REASON: { true: string; false: string }
   static resolve(
-    conflicts: { path: string }[],
+    conflicts: { path: string; display?: string }[],
     { mode, ask, diff, log, manifest }: ResolveOptions,
   ): Promise<Map<string, "overwrite" | "skip"> | null>
   static stacks(detected: Stack[], { ask, parse }: StacksOptions): Promise<Stack[]>
@@ -34,7 +34,7 @@ class InstallPrompt {
 - `resolve(conflicts, { mode, ask, diff, log, manifest })`: a choice per conflicting path, or `null` when the user quits
   (the installer then writes nothing). `d` shows the diff and asks again; an unknown answer asks
   again; `O` and `S` apply to this file and every later one.
-  - `conflicts`: the plan entries whose action is `conflict`.
+  - `conflicts`: the plan entries whose action is `conflict`, named by `display` or as `.agents/<path>`.
   - `mode`: a choice for every file without asking (`--overwrite`, `--keep`), or `null`
     to ask.
   - `ask`: asks one question and resolves to the typed line.

@@ -1,7 +1,8 @@
 # install-uninstall.mjs
 
 Layer: `@ts-house-rules/installer` `src/` (Node only). Works out what `ts-house-rules uninstall`
-removes from a project's `.claude/` folder, and removes it.
+removes from a project: the files in `.agents/` (or in `.claude/`, for an install from before 1.0.0) and the
+links to them in `.claude/`. Then removes them.
 
 | Action    | When                                                                    | Apply                                      |
 | --------- | ----------------------------------------------------------------------- | ------------------------------------------ |
@@ -15,16 +16,18 @@ they are the project's own source, and the command line only lists them as left.
 
 ## `InstallUninstall`
 
-Plans and applies an uninstall. Paths are relative to `.claude/`, with `/` separators.
+Plans and applies an uninstall. Paths are relative to the installed folder, with `/` separators.
 
 ```ts
 class InstallUninstall {
   static LABELS: Record<"remove" | "changed" | "kept" | "blocked", string>
-  static entries(claudeDir: string, manifest: Manifest): UninstallEntry[]
+  static entries(baseDir: string, manifest: Manifest): UninstallEntry[]
   static settings(claudeDir: string, manifest: Manifest): SettingsPlan
   static ignoreLinesLeft(root: string): boolean
+  static links(claudeDir: string, agentsDir: string, manifest: Manifest): string[]
+  static unlink(claudeDir: string, units: string[]): void
   static apply(
-    claudeDir: string,
+    baseDir: string,
     entries: UninstallEntry[],
     settings: SettingsPlan,
   ): { removed: string[]; left: string[]; blocked: string[] }
@@ -37,9 +40,9 @@ null; error: string | null; local: boolean }`. `Manifest` is from
 [install-manifest.md](install-manifest.md).
 
 - `LABELS`: the word printed before each path.
-- `entries(claudeDir, manifest)`: one entry per manifest file that still exists and per kept
+- `entries(baseDir, manifest)`: one entry per manifest file that still exists and per kept
   file, sorted by path.
-  - `claudeDir`: the project's `.claude` folder.
+  - `baseDir`: the folder the manifest is in.
   - `manifest`: the manifest being uninstalled.
 - `settings(claudeDir, manifest)`: what to do with `settings.json`: `write` it without the
   commit-hygiene hook an install up to 0.6.0 registered (`InstallSettings.remove`), `delete` it
@@ -51,24 +54,32 @@ null; error: string | null; local: boolean }`. `Manifest` is from
   - `claudeDir`: the project's `.claude` folder.
   - `manifest`: for `hook` and `settingsCreated`.
 - `ignoreLinesLeft(root)`: whether the project's `.gitignore` still re-includes the manifest
-  (`!/.claude/ts-house-rules.json`), the sign that `--apply-ignores` lines stay behind.
+  (`!/.agents/ts-house-rules.json`, or the `.claude` one of an older install), the sign that `--apply-ignores` lines stay behind.
   - `root`: the project root.
-- `apply(claudeDir, entries, settings)`: deletes the `remove` entries (checking
-  `InstallPlan.safe` again), prunes the folders that leaves empty, writes or deletes the
-  settings file, deletes the manifest, and removes `.claude/` itself when nothing is left in it.
-  Returns what was removed, left and refused.
+- `links(claudeDir, agentsDir, manifest)`: the recorded links and untouched copies in `.claude/`
+  that can go (`InstallClaude.removable`).
   - `claudeDir`: the project's `.claude` folder.
+  - `agentsDir`: the project's `.agents` folder.
+  - `manifest`: for `links` and `copies`.
+- `unlink(claudeDir, units)`: removes them, and `.claude/` when that leaves it empty.
+  - `claudeDir`: the project's `.claude` folder.
+  - `units`: from `links`.
+- `apply(baseDir, entries, settings)`: deletes the `remove` entries (checking
+  `InstallPlan.safe` again), prunes the folders that leaves empty, writes or deletes the
+  settings file, deletes the manifest, and removes `baseDir` itself when nothing is left in it.
+  Returns what was removed, left and refused.
+  - `baseDir`: the folder the manifest is in.
   - `entries`: from `entries`.
   - `settings`: from `settings`.
 
-It restores nothing from `.claude/ts-house-rules-backup/` and never deletes that folder, and it
+It restores nothing from `ts-house-rules-backup/` and never deletes that folder, and it
 leaves the `.gitignore` and `.prettierignore` lines `--apply-ignores` added.
 
 ## Security
 
 Deletes only files the manifest lists whose hash still matches, at shipped paths reached without
 a symlink, so a tampered manifest or a symlinked folder cannot point a removal outside
-`.claude/`.
+the folder.
 
 ## Tests
 

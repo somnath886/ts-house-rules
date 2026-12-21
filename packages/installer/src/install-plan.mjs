@@ -12,7 +12,7 @@ import { dirname, join, relative, sep } from "node:path"
 import { InstallManifest } from "./install-manifest.mjs"
 
 export class InstallPlan {
-  static ALWAYS = ["core", "security", "agents"]
+  static ALWAYS = ["core", "security"]
 
   static BACKUP_DIR = "ts-house-rules-backup"
 
@@ -41,24 +41,11 @@ export class InstallPlan {
       const path = InstallPlan.posix(relative(sourceDir, file))
       sources.set(path, readFileSync(file, "utf8"))
     }
-    for (const name of InstallPlan.agentNames(sourceDir)) {
-      const file = `agents/${name}.md`
-      sources.set(file, readFileSync(join(sourceDir, file), "utf8"))
-    }
     return sources
   }
 
-  static agentNames(sourceDir) {
-    const dir = join(sourceDir, "agents")
-    if (!existsSync(dir)) return []
-    return readdirSync(dir, { withFileTypes: true })
-      .filter((entry) => entry.isFile() && /^[a-z0-9-]+\.md$/.test(entry.name))
-      .map((entry) => entry.name.replace(/\.md$/, ""))
-      .sort()
-  }
-
-  static linkFree(claudeDir, path) {
-    let current = claudeDir
+  static linkFree(baseDir, path) {
+    let current = baseDir
     for (const segment of path.split("/")) {
       current = join(current, segment)
       let stat
@@ -79,6 +66,8 @@ export class InstallPlan {
     backupUpdates: false,
     declinable: () => false,
     restore: () => false,
+    moves: new Set(),
+    movedFrom: null,
   }
 
   static BACKUP_LIMIT = 1000
@@ -87,27 +76,29 @@ export class InstallPlan {
     return { ...InstallPlan.DEFAULTS, ...options }
   }
 
-  static safe(claudeDir, path, allowed = InstallPlan.DEFAULTS.allowed) {
-    return allowed(path) && InstallPlan.linkFree(claudeDir, path)
+  static safe(baseDir, path, allowed = InstallPlan.DEFAULTS.allowed) {
+    return allowed(path) && InstallPlan.linkFree(baseDir, path)
   }
 
-  static read(claudeDir, path) {
-    const file = join(claudeDir, path)
+  static read(baseDir, path) {
+    const file = join(baseDir, path)
     return existsSync(file) ? readFileSync(file, "utf8") : null
   }
 
-  static build(claudeDir, sources, manifest, options = {}) {
-    const { allowed, removes, normalize, declinable, restore } = InstallPlan.options(options)
+  static build(baseDir, sources, manifest, options = {}) {
+    const { allowed, removes, normalize, declinable, restore, moves, movedFrom } =
+      InstallPlan.options(options)
     const fingerprint = (text) => InstallManifest.hash(normalize(text))
     const declined = manifest.declined ?? []
     const entries = []
     for (const [path, text] of sources) {
       const upstream = fingerprint(text)
-      if (!InstallPlan.safe(claudeDir, path, allowed)) {
+      if (!InstallPlan.safe(baseDir, path, allowed)) {
         entries.push({ path, action: "blocked", text, upstream })
         continue
       }
-      const current = InstallPlan.read(claudeDir, path)
+      const base = moves.has(path) ? { base: movedFrom } : {}
+      const current = InstallPlan.read(base.base ?? baseDir, path)
       const known = path in manifest.files || path in manifest.kept || declined.includes(path)
       if (current === null && known && declinable(path) && !restore(path)) {
         entries.push({ path, action: "declined", text, upstream, fresh: !declined.includes(path) })
@@ -119,15 +110,15 @@ export class InstallPlan {
       else if (manifest.files[path] === fingerprint(current)) action = "update"
       else if (manifest.kept[path] === upstream) action = "kept"
       else action = "conflict"
-      entries.push({ path, action, text, upstream })
+      entries.push({ path, action, text, upstream, ...base })
     }
     for (const path of Object.keys(manifest.files)) {
       if (sources.has(path)) continue
-      if (!InstallPlan.safe(claudeDir, path, allowed)) {
+      if (!InstallPlan.safe(baseDir, path, allowed)) {
         entries.push({ path, action: "blocked", text: null, upstream: null })
         continue
       }
-      const current = InstallPlan.read(claudeDir, path)
+      const current = InstallPlan.read(baseDir, path)
       if (current === null) continue
       const unchanged = manifest.files[path] === fingerprint(current)
       const action = removes && unchanged ? "remove" : "orphan"
@@ -142,9 +133,9 @@ export class InstallPlan {
     return counts
   }
 
-  static pruneEmpty(claudeDir, path) {
-    let dir = dirname(join(claudeDir, path))
-    while (dir.startsWith(claudeDir + sep) && existsSync(dir) && readdirSync(dir).length === 0) {
+  static pruneEmpty(baseDir, path) {
+    let dir = dirname(join(baseDir, path))
+    while (dir.startsWith(baseDir + sep) && existsSync(dir) && readdirSync(dir).length === 0) {
       rmdirSync(dir)
       dir = dirname(dir)
     }
@@ -154,10 +145,10 @@ export class InstallPlan {
     return `${InstallPlan.BACKUP_DIR}/${prefix}${path}`
   }
 
-  static backup(claudeDir, path, options = {}) {
-    const root = options.backupRoot ?? claudeDir
+  static backup(baseDir, path, options = {}) {
+    const root = options.backupRoot ?? baseDir
     const target = InstallPlan.backupPath(path, options.backupPrefix ?? "")
-    const content = readFileSync(join(claudeDir, path))
+    const content = readFileSync(join(baseDir, path))
     for (let copy = 0; copy < InstallPlan.BACKUP_LIMIT; copy += 1) {
       const candidate = copy === 0 ? target : `${target}.${copy}`
       if (!InstallPlan.linkFree(root, candidate)) return null
@@ -172,21 +163,21 @@ export class InstallPlan {
     return null
   }
 
-  static apply(claudeDir, entries, choices, base, options = {}) {
+  static apply(baseDir, entries, choices, base, options = {}) {
     const { allowed, backupUpdates } = InstallPlan.options(options)
     const manifest = { ...base, files: {}, kept: {}, declined: [] }
     const done = InstallPlan.nothingDone()
     for (const entry of entries) {
-      const file = join(claudeDir, entry.path)
+      const file = join(baseDir, entry.path)
       const overwrite = entry.action === "conflict" && choices.get(entry.path) === "overwrite"
       const touches = ["create", "update", "remove"].includes(entry.action) || overwrite
       const replaces = overwrite || (backupUpdates && entry.action === "update")
-      const safe = !touches || InstallPlan.safe(claudeDir, entry.path, allowed)
-      const current = replaces && safe ? InstallPlan.read(claudeDir, entry.path) : null
+      const safe = !touches || InstallPlan.safe(baseDir, entry.path, allowed)
+      const current = replaces && safe ? InstallPlan.read(baseDir, entry.path) : null
       const backsUp = current !== null && current !== entry.text
       if (entry.action === "blocked" || !safe) {
         done.blocked.push(entry.path)
-      } else if (backsUp && InstallPlan.backup(claudeDir, entry.path, options) === null) {
+      } else if (backsUp && InstallPlan.backup(baseDir, entry.path, options) === null) {
         done.blocked.push(entry.path)
       } else if (["create", "update"].includes(entry.action) || overwrite) {
         if (backsUp) done.backedUp.push(entry.path)
@@ -201,7 +192,7 @@ export class InstallPlan {
         done.skipped.push(entry.path)
       } else if (entry.action === "remove") {
         rmSync(file)
-        InstallPlan.pruneEmpty(claudeDir, entry.path)
+        InstallPlan.pruneEmpty(baseDir, entry.path)
         done.removed.push(entry.path)
       } else if (entry.action === "orphan") {
         done.orphaned.push(entry.path)

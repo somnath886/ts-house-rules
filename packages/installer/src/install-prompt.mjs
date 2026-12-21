@@ -1,3 +1,5 @@
+import { InstallManifest } from "./install-manifest.mjs"
+
 export class InstallPrompt {
   static CHOICES =
     "[o]verwrite (yours is backed up)  [s]kip  [d]iff  [O]verwrite all  [S]kip all  [q]uit (nothing written)"
@@ -17,7 +19,7 @@ export class InstallPrompt {
       }
       const reason =
         InstallPrompt.REASON[entry.path in manifest.files || entry.path in manifest.kept]
-      log(`\nConflict: .claude/${entry.path} (${reason})`)
+      log(`\nConflict: ${entry.display ?? `${InstallManifest.DIR}/${entry.path}`} (${reason})`)
       for (;;) {
         const answer = ((await ask(`  ${InstallPrompt.CHOICES} > `)) ?? "q").trim()
         if (answer === "o") choices.set(entry.path, "overwrite")

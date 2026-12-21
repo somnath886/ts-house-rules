@@ -40,11 +40,11 @@ export class InstallToolIgnores {
 
   static PRETTIER_IGNORE = ".prettierignore"
 
-  static PRETTIER_LINE = ".claude/"
+  static PRETTIER_LINE = ".agents/"
 
-  static QUOTED = /["'`](?:\*\*\/)?\/?\.claude(?:\/(?:\*\*?)?)?["'`]/
+  static QUOTED = /["'`](?:\*\*\/)?\/?\.agents(?:\/(?:\*\*?)?)?["'`]/
 
-  static LINE = /^\s*(?:\*\*\/)?\/?\.claude(?:\/(?:\*\*?)?)?\s*$/m
+  static LINE = /^\s*(?:\*\*\/)?\/?\.agents(?:\/(?:\*\*?)?)?\s*$/m
 
   static text(root, file) {
     const path = join(root, file)
@@ -86,7 +86,7 @@ export class InstallToolIgnores {
     const flat = InstallToolIgnores.first(root, InstallToolIgnores.FLAT_CONFIGS)
     if (flat !== null) {
       if (InstallToolIgnores.QUOTED.test(flat.text)) return null
-      return `${flat.file}: add ".claude/**" to its ignores, for example globalIgnores([".claude/**"])`
+      return `${flat.file}: add ".agents/**" to its ignores, for example globalIgnores([".agents/**"])`
     }
     const legacy = InstallToolIgnores.first(root, InstallToolIgnores.LEGACY_CONFIGS)
     if (legacy === null && (pkg === null || pkg.eslintConfig === undefined)) return null
@@ -94,7 +94,7 @@ export class InstallToolIgnores {
     if (ignore !== null && InstallToolIgnores.LINE.test(ignore)) return null
     const listed = Array.isArray(pkg?.eslintIgnore) ? pkg.eslintIgnore : []
     if (listed.some((entry) => InstallToolIgnores.LINE.test(String(entry)))) return null
-    return ".eslintignore: add the line .claude/"
+    return ".eslintignore: add the line .agents/"
   }
 
   static prettier(root, pkg) {

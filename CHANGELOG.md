@@ -4,6 +4,54 @@ Every part of this repository shares one version: the installer and the plugin
 (`ts-house-rules`), `eslint-plugin-ts-house-rules` and `@ts-house-rules/docs`.
 Each entry lists the changes a project sees, changed defaults first.
 
+## 1.0.0
+
+The rules and skills now work with any coding agent, not only Claude Code, and the package no longer
+says how to run your agents. A new commit check replaces the withdrawn commit-hygiene hook.
+
+### Changed defaults and behaviour (read before updating)
+
+- **Everything is installed into `.agents/` instead of `.claude/`.** Codex, GitHub Copilot and
+  Gemini CLI read skills there. Claude Code does not, so the installer puts a relative link
+  to each skill and rule in `.claude/` (a copy where the system refuses links).
+- **Updating moves an existing install.** The same `install` command moves the installed files from
+  `.claude/` to `.agents/`, keeps your edits, and carries over the stacks, the skip list, the
+  declined files and the kits. Your own files in `.claude/` stay. Run it with `--dry-run` first,
+  then commit both folders.
+- **The ignore lines change with it.** ESLint and Prettier need to ignore `.agents/`; the installer
+  prints the lines, and `--apply-ignores` writes them. The `.claude/` lines can stay.
+- **Nothing writes to `CLAUDE.md` or `AGENTS.md`.** The installer never did; the `setup` and
+  `project-docs` skills had the agent add a line and now give you the line instead. Agents other
+  than Claude Code need one to load the rules: "Before changing code, read every file in
+  .agents/rules/ and follow it."
+- **`commitHygiene` in the house config is read again**, by the new `house-commit-check` only. An
+  unknown key or a value that is not a list of globs is an error there.
+- **The shelved commit-hygiene hook is deleted from the repository.** It read shell commands before
+  Claude Code ran them, and reviews kept finding commands it misread. Installing over 0.3 to 0.6.0
+  still removes it from a project.
+
+### Added
+
+- **`house-commit-check`** in `eslint-plugin-ts-house-rules`: refuses a commit whose staged files
+  look like secrets or match `commitHygiene.blocked`. A project runs it from its own git pre-commit
+  hook, so it works with any coding agent, and with `--all` in CI. It reads what git is about to
+  commit, not the command that staged it. When it cannot check, it fails and the commit stops.
+  Nothing installs it by default; the `setup` skill offers it.
+- **`commitHygiene.allowed`**: globs of files the check should let through.
+- The names it refuses now include `*.p12`, `*.pfx`, `.netrc` and `.git-credentials`.
+
+### Rules
+
+- `house-core.md` section 7: never commit with `--no-verify`, and ask before adding to
+  `commitHygiene.allowed`.
+
+### Removed
+
+- **The `haiku-lookup`, `sonnet-writer` and `engineer` agents, and the `house-agents.md` rule** that
+  fixed which model does which work and how to delegate. Projects and workflows change, so that is
+  yours to define. An update deletes the copies you have not changed and leaves the ones you have;
+  to keep an unchanged one, copy it to another name first. `--skip` no longer accepts these names.
+
 ## 0.7.0
 
 A skill that keeps a project's context in the repository, so an assistant's plans, handoffs and

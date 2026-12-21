@@ -4,7 +4,13 @@ import { basename, join } from "node:path"
 import { InstallLink } from "./install-link.mjs"
 
 export class InstallManifest {
+  static DIR = ".agents"
+
+  static LEGACY_DIR = ".claude"
+
   static FILE = "ts-house-rules.json"
+
+  static UNIT = /^(?:rules\/house-[a-z0-9-]+\.md|skills\/[a-z0-9-]+)$/
 
   static SHIPPED = [
     /^rules\/house-[a-z0-9-]+\.md$/,
@@ -46,6 +52,8 @@ export class InstallManifest {
       kept: {},
       kitFiles: {},
       kitKept: {},
+      links: [],
+      copies: {},
       ignored: [],
     }
   }
@@ -55,22 +63,31 @@ export class InstallManifest {
     return value.filter((name) => typeof name === "string" && InstallManifest.NAME.test(name))
   }
 
-  static refuseLinks(claudeDir) {
+  static units(value) {
+    if (!Array.isArray(value)) return []
+    return value.filter((unit) => typeof unit === "string" && InstallManifest.UNIT.test(unit))
+  }
+
+  static exists(dir) {
+    return existsSync(join(dir, InstallManifest.FILE))
+  }
+
+  static refuseLinks(baseDir) {
     InstallLink.refuse(
-      claudeDir,
-      basename(claudeDir),
+      baseDir,
+      basename(baseDir),
       "replace it with a real folder, or pass --dir <project> for the project it belongs to",
     )
     InstallLink.refuse(
-      join(claudeDir, InstallManifest.FILE),
-      `${basename(claudeDir)}/${InstallManifest.FILE}`,
+      join(baseDir, InstallManifest.FILE),
+      `${basename(baseDir)}/${InstallManifest.FILE}`,
       "replace it with a real file or delete it, and rerun",
     )
   }
 
-  static read(claudeDir) {
-    InstallManifest.refuseLinks(claudeDir)
-    const file = join(claudeDir, InstallManifest.FILE)
+  static read(baseDir) {
+    InstallManifest.refuseLinks(baseDir)
+    const file = join(baseDir, InstallManifest.FILE)
     if (!existsSync(file)) return InstallManifest.empty()
     let data
     try {
@@ -110,6 +127,8 @@ export class InstallManifest {
       kept: map(data.kept),
       kitFiles: map(data.kitFiles, relative),
       kitKept: map(data.kitKept, relative),
+      links: InstallManifest.units(data.links),
+      copies: map(data.copies),
       ignored,
     }
   }
@@ -132,12 +151,14 @@ export class InstallManifest {
       kept: InstallManifest.sorted(manifest.kept),
       kitFiles: InstallManifest.sorted(manifest.kitFiles ?? {}),
       kitKept: InstallManifest.sorted(manifest.kitKept ?? {}),
+      links: [...(manifest.links ?? [])].sort(),
+      copies: InstallManifest.sorted(manifest.copies ?? {}),
     }
     return `${JSON.stringify(data, null, 2)}\n`
   }
 
-  static write(claudeDir, manifest) {
-    InstallManifest.refuseLinks(claudeDir)
-    writeFileSync(join(claudeDir, InstallManifest.FILE), InstallManifest.text(manifest))
+  static write(baseDir, manifest) {
+    InstallManifest.refuseLinks(baseDir)
+    writeFileSync(join(baseDir, InstallManifest.FILE), InstallManifest.text(manifest))
   }
 }

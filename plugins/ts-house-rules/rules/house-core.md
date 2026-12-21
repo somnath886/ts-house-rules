@@ -1,12 +1,12 @@
 # House code conventions
 
 **Project rules win.** This file is installed by ts-house-rules. The
-project's own rules (every `.claude/rules/*.md` not named `house-*`, and
-`CLAUDE.md`) override it wherever they disagree: a stricter or looser
-rule, a narrower scope (for example no comments only in some folders) or
-a named exception. Follow the project's rule, never edit the project's
-files to match this one, and never report the difference as a
-violation.
+project's own rules (every file not named `house-*` in `.agents/rules/` or
+`.claude/rules/`, and its `AGENTS.md` or `CLAUDE.md`) override it wherever
+they disagree: a stricter or looser rule, a narrower scope (for example no
+comments only in some folders) or a named exception. Follow the project's
+rule, never edit the project's files to match this one, and never report the
+difference as a violation.
 
 The house rules for every file in this repo. The stack layers beside this
 file (`house-next.md`, `house-vite.md`, `house-shadcn.md`, `house-library.md`, whichever are present)
@@ -153,7 +153,11 @@ project has not installed, and never fetch one with `npx`.
   file, so the staged list can be reviewed before the commit.
 - Review `git diff --cached --name-only` before every commit: no secrets
   (`.env*`, keys, credentials), no real-data samples (`mocks/`, `.har`,
-  exports). No hook checks this: the review is the check.
+  exports). `house-commit-check` refuses such files where the project's
+  pre-commit hook runs it; it goes by file name, so the review still counts.
+- Never commit with `--no-verify`, and never add to `commitHygiene.allowed`
+  without asking the user. A real secret that was committed is replaced, not
+  only removed.
 - Run the gates before committing, as the project's `package.json` scripts
   name them: typecheck, lint, tests, and the repo check and docs check
   where the project has them.

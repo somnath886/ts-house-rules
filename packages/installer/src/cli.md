@@ -1,9 +1,10 @@
 # cli.mjs
 
 Layer: `@ts-house-rules/installer` `src/` (Node only; `bin/ts-house-rules.mjs` runs it, and so
-does running this file directly, `isMain`). Installs the rules, skills and agents into a
-project's own `.claude/` folder, so they live in the repository and load for everyone who
-clones it, and uninstalls them again. It refuses a folder that is not a project root
+does running this file directly, `isMain`). Installs the rules and skills into a
+project's own `.agents/` folder, which most coding agents read, with links to them in `.claude/`
+for Claude Code, so they live in the repository and load for everyone who clones it, and
+uninstalls them again. It refuses a folder that is not a project root
 (`projectProblem`) and a Node older than `InstallNode.MIN`.
 
 ```sh
@@ -32,6 +33,23 @@ node ../ts-house-rules/packages/installer/bin/ts-house-rules.mjs install --dir .
   dry run lists the names as `declined: …`. The mandatory rules are always written again.
 - `--restore <names>` brings names back: it takes them off the skip list and writes their
   declined files again. `--restore all` does it for everything.
+
+## Upgrading an install from before 1.0.0
+
+Older versions installed into `.claude/`. When that folder has a manifest and `.agents/` has none,
+an install first moves the recorded files, and whatever the project added to a recorded skill's
+folder, to `.agents/` ([install-migrate.md](install-migrate.md)); then it plans as for any update,
+so an edited file is a conflict and an untouched one is updated. What is no longer shipped (the
+agent definitions, `house-agents.md`, the old hook) is deleted from `.claude/` when unchanged and
+left when the project changed it. The skip list, the declined files, the stacks and the kits carry
+over, and the old manifest is deleted last. A dry run, a quit or a conflict without a terminal
+moves nothing. `uninstall` also works on such an install, without upgrading it.
+
+## Instruction files
+
+The installer never writes `AGENTS.md`, `CLAUDE.md` or another agent's instruction file. Claude
+Code loads the rules through the links; other agents need to be told to read them, so an install
+prints a line to add until one of `INSTRUCTIONS` mentions `.agents/rules`.
 
 ## The shelved commit-hygiene hook
 
@@ -67,17 +85,18 @@ older install it takes the hook out:
 leaves and reports the ones the project changed (`left (changed here)`) and the project's own
 files at shipped paths (`left (yours)`), removes an older install's hook from `settings.json`, deletes
 `settings.json` only when the manifest says the installer created it and nothing else is in it,
-deletes the manifest, and removes `.claude/` when it ends up empty. It restores nothing from
-`.claude/ts-house-rules-backup/` and says that the folder is there. Kit files stay: the
+deletes the manifest, removes the links in `.claude/`, and removes `.agents/` and `.claude/` when
+they end up empty. It restores nothing from
+`.agents/ts-house-rules-backup/` and says that the folder is there. Kit files stay: the
 project's code imports them. `--dry-run` lists all of it and removes nothing. It takes only
 `--dry-run`, `--dir` and `--help`.
 
 ## Ignores
 
-After a real install that leaves installed files gitignored, or `.claude/` open to ESLint or
+After a real install that leaves installed files gitignored, or `.agents/` open to ESLint or
 Prettier, the last line of output is a one-line `warning:` that repeats it. `--apply-ignores`
 makes the changes the advice lists: the negation lines in the project's `.gitignore` (replacing
-a rule of that file that excludes the whole folder with `/.claude/*`) and the `.claude/` line
+a rule of that file that excludes the whole folder with `/.agents/*` or `/.claude/*`) and the `.agents/` line
 in `.prettierignore`. It never edits an ESLint config or an ignore file outside the project
 root; those stay printed advice. It runs after every conflict has an answer, so a stopped
 install changes no ignore file, and running it again changes nothing.
@@ -98,6 +117,8 @@ class InstallCli {
   static HOOK_SHELVED: string
   static SOURCE: string
   static KITS_SOURCE: string
+  static INSTRUCTIONS: string[]
+  static POINTER: string[]
   static VALUES: Map<string, string>
   static SWITCHES: Map<string, string>
   static LABELS: Record<Action, string>
@@ -105,7 +126,7 @@ class InstallCli {
   static SKIPPED_LABEL: string
   static parse(argv: string[]): Options
   static version(source: string): string
-  static diff(claudeDir: string, entry: Entry, log: (line: string) => void): void
+  static diff(agentsDir: string, entry: Entry, log: (line: string) => void): void
   static chooseStacks(options: Options, manifest: Manifest, root: string, io: Io): Promise<Stack[]>
   static migrating(previous: Manifest): boolean
   static settingsPlan(claudeDir: string, previous: Manifest): SettingsPlan
@@ -122,7 +143,7 @@ class InstallCli {
   static reportKits(plan: KitPlan, log: (line: string) => void): void
   static applyKits(
     root: string,
-    claudeDir: string,
+    agentsDir: string,
     plan: KitPlan,
     choices: Map<string, "overwrite" | "skip">,
     manifest: Manifest,
@@ -134,14 +155,10 @@ class InstallCli {
   ): { skip: string[]; restored: string[] }
   static label(entry: Entry, skip?: string[]): string
   static isQuiet(entry: Entry): boolean
-  static report(
-    entries: Entry[],
-    settings: SettingsPlan,
-    log: (line: string) => void,
-    skip?: string[],
-    strayHook?: boolean,
-  ): void
-  static gitignored(root: string, entries: Entry[]): Ignored[]
+  static report(entries: Entry[], log: (line: string) => void, skip?: string[]): void
+  static reportLinks(plan: LinkEntry[], log: (line: string) => void): void
+  static pointer(root: string): string[]
+  static gitignored(root: string, entries: Entry[], links: LinkEntry[]): Ignored[]
   static reportIgnored(ignored: Ignored[], log: (line: string) => void): void
   static reportTools(advice: string[], log: (line: string) => void): void
   static reportIgnorePlan(
@@ -166,6 +183,7 @@ class InstallCli {
   static uninstall(options: Options, io: Io): 0
   static terminal(): Promise<{ ask: Ask | null; close: () => void }>
   static run(argv: string[], io?: Partial<Io>): Promise<0 | 1 | 2>
+  static commitList(claude: boolean, kits: boolean): string
   static projectRoot(cwd: string, dir: string | null): string
   static projectProblem(root: string): string | null
   static isMain(url: string, entry: string | undefined): boolean
@@ -183,7 +201,8 @@ the hook). `ToolFindings` is `{ eslint: string | null; prettier: string | null }
 `InstallToolIgnores.findings`. `KitPlan` is `{ kits, kitsDir, layout, entries, manifest, options,
 ignored, missing }`, from `kitPlan`. `Done` is from [install-plan.md](install-plan.md). `Io` is
 `{ cwd, log, error, ask }`, where `ask` is `null` without a terminal. `Entry` and `Action` are
-from [install-plan.md](install-plan.md), `Manifest` from
+from [install-plan.md](install-plan.md), `LinkEntry` from [install-claude.md](install-claude.md),
+`Manifest` from
 [install-manifest.md](install-manifest.md), `Stack` from [install-stacks.md](install-stacks.md),
 `Ignored` from [install-gitignore.md](install-gitignore.md); see also
 [install-tool-ignores.md](install-tool-ignores.md), [install-skip.md](install-skip.md),
@@ -197,6 +216,9 @@ from [install-plan.md](install-plan.md), `Manifest` from
 - `HOOK_SHELVED`: the warning `--hook` prints: the flag is ignored, because the hook is shelved and no longer installed.
 - `SOURCE`: the plugin folder in this repository, `plugins/ts-house-rules`.
 - `KITS_SOURCE`: the kits folder in this repository, `packages/kits/src`.
+- `INSTRUCTIONS`: the instruction files checked for a mention of the rules: `AGENTS.md`,
+  `CLAUDE.md` and `GEMINI.md`.
+- `POINTER`: the lines printed when none of them has one.
 - `VALUES`: the flags that take a value (`--stacks`, `--dir`, `--source`, `--with`,
   `--kits-dir`, `--kits-source`, `--skip`, `--restore`), each with its option key.
 - `SWITCHES`: `--overwrite`, `--keep`, `--dry-run`, `--apply-ignores`, `--help` and `-h`, each
@@ -213,9 +235,9 @@ from [install-plan.md](install-plan.md), `Manifest` from
     `HOOK_SHELVED` and go on.
 - `version(source)`: the plugin version from `.claude-plugin/plugin.json`.
   - `source`: the plugin folder.
-- `diff(claudeDir, entry, log)`: shows `git diff --no-index` between the project's file and the
+- `diff(agentsDir, entry, log)`: shows `git diff --no-index` between the project's file and the
   shipped one.
-  - `claudeDir`: the project's `.claude` folder.
+  - `agentsDir`: the project's `.agents` folder; an entry's own `base` wins.
   - `entry`: a conflict.
   - `log`: prints the note when git is missing.
 - `chooseStacks(options, manifest, root, io)`: `--stacks` if given, else the stacks of the last
@@ -255,7 +277,7 @@ from [install-plan.md](install-plan.md), `Manifest` from
   - `log`: prints one line.
   - `strayHook`: from `hookLeft`.
 - `display(entry)`: how a plan entry is printed: its own `display` (a kit file's path from the
-  project root) or `.claude/<path>`.
+  project root, a leftover's in `.claude/`) or `.agents/<path>`.
   - `entry`: a plan entry.
 - `kitPlan(root, options, previous, sourceDir)`: the kits to copy and where. The kits are
   `--with` (`InstallKits.parse`, `none` to drop them all) or the ones the manifest records; the
@@ -273,13 +295,13 @@ from [install-plan.md](install-plan.md), `Manifest` from
   file that changes, and the dependencies the project lacks (zod).
   - `plan`: from `kitPlan`.
   - `log`: the printer.
-- `applyKits(root, claudeDir, plan, choices, manifest)`: applies the kit entries with backups
-  under `.claude/ts-house-rules-backup/kits/`, and records `kits`, `kitsDir`, `kitFiles` and
+- `applyKits(root, agentsDir, plan, choices, manifest)`: applies the kit entries with backups
+  under `.agents/ts-house-rules-backup/kits/`, and records `kits`, `kitsDir`, `kitFiles` and
   `kitKept` in `manifest`; returns what was done.
   - `root`: the project root.
-  - `claudeDir`: the project's `.claude` folder, for the backups.
+  - `agentsDir`: the project's `.agents` folder, for the backups.
   - `plan`: from `kitPlan`.
-  - `choices`: from `InstallPrompt.resolve`, shared with the `.claude/` files.
+  - `choices`: from `InstallPrompt.resolve`, shared with the `.agents/` files.
   - `manifest`: the manifest about to be written; changed in place.
 - `skipPlan(options, previous, source)`: the skip list to apply and remember (the manifest's
   list with `--skip` added and `--restore` taken off, `InstallSkip.merge`) and the restored
@@ -296,18 +318,21 @@ from [install-plan.md](install-plan.md), `Manifest` from
 - `isQuiet(entry)`: whether an entry is not printed: an unchanged file, or a declined one that
   was already reported.
   - `entry`: a plan entry.
-- `report(entries, settings, log, skip, strayHook)`: one line per entry that is not quiet, then
-  `reportHook`.
-  - `entries`: from `InstallPlan.build`.
-  - `settings`: from `settingsPlan`.
+- `report(entries, log, skip)`: one line per entry that is not quiet.
+  - `entries`: from `InstallPlan.build` and `InstallMigrate.leftovers`.
   - `log`: prints one line.
   - `skip`: the skip list, for `label`.
-  - `strayHook`: from `hookLeft`.
-- `gitignored(root, entries)`: the files the install leaves in `.claude/` (every entry except
-  `remove`, `orphan`, `blocked` and `declined`, plus the manifest) that git ignores, from
+- `reportLinks(plan, log)`: one line per link in `.claude/` that is made, removed or not possible.
+  - `plan`: from `InstallClaude.plan`.
+  - `log`: prints one line.
+- `pointer(root)`: `POINTER`, or nothing when a file of `INSTRUCTIONS` mentions `.agents/rules`.
+  - `root`: the project root.
+- `gitignored(root, entries, links)`: the files the install leaves in `.agents/` (every entry except
+  `remove`, `orphan`, `blocked` and `declined`, plus the manifest) and the links that git ignores, from
   `InstallGitignore.check`; empty outside a git repository.
   - `root`: the project root.
   - `entries`: from `InstallPlan.build`.
+  - `links`: from `InstallClaude.plan`.
 - `reportIgnored(ignored, log)`: prints each ignored file with the rule that ignores it, then
   `InstallGitignore.advice`; nothing when the list is empty.
   - `ignored`: from `gitignored`.
@@ -337,7 +362,7 @@ from [install-plan.md](install-plan.md), `Manifest` from
   - `ignored`: from `gitignored`.
   - `edits`: from `ignoreEdits`.
 - `ignoreWarning(ignored, tools, applied)`: the one-line `warning:` that ends a real install
-  while files are still gitignored or a tool would still process `.claude/`; `null` when
+  while files are still gitignored or a tool would still process `.agents/`; `null` when
   neither holds. It names `--apply-ignores` only when that flag could fix something.
   - `ignored`: the files still ignored.
   - `tools`: the tool findings still open.
@@ -348,7 +373,7 @@ from [install-plan.md](install-plan.md), `Manifest` from
   - `options`: from `parse`.
   - `io`: the working folder and the printers.
   - Throws as `projectRoot` does, and on a folder with no manifest, a broken manifest, or a
-    symlinked `.claude` folder or manifest.
+    symlinked folder or manifest.
 - `install(options, io)`: the whole install: stacks, the skip list, plan, report, the conflict
   choices, then the writes, the old hook's removal from `settings.json`, the manifest and the
   ignores. Without a terminal and without `--overwrite`
@@ -356,15 +381,16 @@ from [install-plan.md](install-plan.md), `Manifest` from
   - `options`: from `parse`.
   - `io`: the working folder, the printers and `ask`.
   - Throws on a missing folder, an unknown stack or a broken manifest (`run` prints it), on a
-    symlinked `.claude` folder or manifest, and, with `--apply-ignores`, on a symlinked
+    symlinked `.agents` or `.claude` folder or manifest (a `.claude` that is a link to `.agents`
+    is fine), and, with `--apply-ignores`, on a symlinked
     `.gitignore` or `.prettierignore` it would have to change. All before anything is written.
   - Lists each manifest entry it ignored (a path the installer never ships) before the plan.
   - Reports gitignored files after the plan, in a dry run too, and then tells the user to fix
     `.gitignore` before committing. It never edits `.gitignore` itself.
-  - Reports the ESLint and Prettier ignores of `.claude/` the project lacks, in a dry run too,
+  - Reports the ESLint and Prettier ignores of `.agents/` the project lacks, in a dry run too,
     and never edits those files either.
   - After an install that overwrote files, says they were copied to
-    `.claude/ts-house-rules-backup/`.
+    `.agents/ts-house-rules-backup/`.
   - Records in the manifest `hook: false`, whether an earlier install created the
     `settings.json` that is still there (`settingsCreated`), the skip list and the declined
     files.
@@ -378,6 +404,9 @@ from [install-plan.md](install-plan.md), `Manifest` from
   - `argv`: the arguments after the script.
   - `io`: `cwd` defaults to `process.cwd()`, `log` and `error` to the console, `ask` to
     `terminal()`, and `node` to `process.versions.node`.
+- `commitList(claude, kits)`: the folders the closing `Next:` line says to commit.
+  - `claude`: whether anything changed in `.claude/`.
+  - `kits`: whether kits are installed.
 - `projectRoot(cwd, dir)`: the absolute folder to work in.
   - `cwd`: the working folder.
   - `dir`: the `--dir` value, or `null` for `cwd` itself.
@@ -385,7 +414,7 @@ from [install-plan.md](install-plan.md), `Manifest` from
     symlink: the repository chose where that leads, so the message names the real path for the
     user to pass instead. A path outside `cwd` is the user's own choice and is taken as given.
 - `projectProblem(root)`: why `root` is not a folder to install into, or `null`. Refused: the
-  home folder (its `.claude` holds the user's own settings, rules and skills for every project),
+  home folder (its `.agents` and `.claude` hold the user's own settings, rules and skills for every project),
   the filesystem root, and a folder with neither a
   `package.json` nor a `.git` (for example a project's `src/`). `install` checks it first, so
   even a dry run writes nothing.
@@ -407,11 +436,15 @@ an ordinary subfolder.
 ## Tests
 
 `cli.test.mjs`: parsing and rejection; the usage; a first install of the detected stacks with
-the manifest; agents installed, skipped by name with `house-agents`, and restored; stacks asked, remembered and changed; a dry run; conflicts refused
+the manifest; links made, left out where the project has its own skill, removed with the skill, and
+removed by `uninstall`; no instruction file written; an upgrade from `.claude/` with edits, extra
+files, a declined rule and retired files, with a dry run and a stopped install moving nothing;
+a 0.7.0 install uninstalled; `.claude` linked to `.agents`, or its `skills/` out of the project;
+stacks asked, remembered and changed; a dry run; conflicts refused
 without a terminal, kept, kept silently, then overwritten after a new version; quit; a broken
 `settings.json` left alone without a word; a missing folder, an unknown stack and a broken manifest; a dry run from the
 real plugin folder; the bin run through a symlink; a tampered manifest naming files outside
-`.claude/` deletes nothing; kits copied, updated, conflicted with a backup, never deleted, with
+`.agents/` deletes nothing; kits copied, updated, conflicted with a backup, never deleted, with
 the axios transport only for axios projects, `--kits-dir` in a workspace, a tampered kit entry
 ignored, and a kit file the project only reformatted treated as unchanged; gitignored files
 named with the lines to add (a `/.claude/*` layout) and the warning as the last line, and no
@@ -426,7 +459,7 @@ declined, reported once, shown in dry runs and restored, with the mandatory rule
 files and the backup folder, refusing other flags, a symlinked folder and a tampered manifest;
 an older Node stopped with a message, from `run` and from the bin; `--overwrite` keeping a backup
 copy and saying where; the home folder, the filesystem root and a folder that is not a project refused with nothing
-written; a symlinked `.claude` folder, manifest, `.gitignore` or `.prettierignore` refused by an install,
+written; a symlinked `.agents` folder, manifest, `.gitignore` or `.prettierignore` refused by an install,
 a dry run and (the folder) `uninstall` with the target unchanged, and an ignore link that needs
 no change accepted; a `--dir` through a symlink refused and a real one accepted; a planted
 `diff.external` that never runs; `isMain`, and `src/cli.mjs` run directly.
