@@ -627,9 +627,9 @@ export class InstallCli {
       io.log("quit: nothing written")
       return 1
     }
-    mkdirSync(agentsDir, { recursive: true })
     if (settings.changed && settings.remove) rmSync(settings.file)
     else if (settings.changed) writeFileSync(settings.file, settings.text)
+    mkdirSync(agentsDir, { recursive: true })
     const base = { version, stacks, hook: false, skip }
     InstallMigrate.move(claudeDir, agentsDir, moves)
     const { manifest, done } = InstallPlan.apply(agentsDir, entries, choices, base, planOptions)
