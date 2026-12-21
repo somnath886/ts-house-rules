@@ -97,7 +97,9 @@ the repo check, the docs check, and plugin validation.
 the two check packages and installs them into fresh projects on the
 supported ESLint and TypeScript pairs. CI (`.github/workflows/ci.yml`) runs
 `pnpm check` on Node 22 and 24, the plugin and docs suites on ESLint
-9.39.5 and 10 with TypeScript 5.9.3 and 6.0.3, and the cold install.
+9.39.5 and 10 with TypeScript 5.9.3 and 6.0.3, the cold install, and the
+installer on Node 18: its suite and the release suite under Vitest 3 (Vitest
+4 does not start there), then the packed installer with `npx` on 18.0.0.
 
 ## Versions
 
