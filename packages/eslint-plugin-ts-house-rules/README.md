@@ -33,7 +33,8 @@ pnpm add -D --save-exact eslint-plugin-ts-house-rules eslint typescript-eslint
 `typescript-eslint`'s configs (or its parser) yourself. The package's own
 suite runs on ESLint 9.39.5 and 10.16.0, each with TypeScript 5.9.3
 (typescript-eslint 8.69.0) and TypeScript 6.0.3 (typescript-eslint 8.75.0).
-TypeScript 7 is not supported: typescript-eslint 8 does not accept it.
+typescript-eslint 8 does not run on TypeScript 7. A project on 7 can keep it for `tsc` and
+[install 6.0 beside it](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6.0).
 
 Run the bin through a `package.json` script or your package manager's exec
 (`pnpm exec house-repo-check`), never `npx house-repo-check`: the bin name

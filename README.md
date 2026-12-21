@@ -268,7 +268,10 @@ pnpm add -D --save-exact eslint-plugin-ts-house-rules@0.7.0 @ts-house-rules/docs
 | `eslint-plugin-ts-house-rules` | `eslint` `^9.39.0 \|\| ^10.0.0`; optional `typescript-eslint` ^8 | ESLint 9.39.5 and 10.16.0, TypeScript 5.9.3 and 6.0.3 |
 | `@ts-house-rules/docs`         | `typescript` `>=5.9.3 <6.1.0`, `typescript-eslint` `^8.69.0`     | TypeScript 5.9.3 and 6.0.3                            |
 
-TypeScript 7 is not supported. Run the bins through a `package.json` script
+The checks need the TypeScript 5.9 or 6.0 API, which TypeScript 7 replaced. A
+project on TypeScript 7 can keep it for `tsc` and
+[install 6.0 beside it](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6.0);
+the `setup` skill offers this. Run the bins through a `package.json` script
 or the package manager's exec (`pnpm exec house-repo-check`,
 `pnpm exec house-docs check`), never `npx <bin>`: the bin names are not
 package names. See each package's README for its rules, options and

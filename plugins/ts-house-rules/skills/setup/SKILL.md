@@ -160,10 +160,15 @@ Two dev dependencies carry the checks, both published on npm:
    points elsewhere, stop and tell the user.
 2. Check the peers before installing: compare
    `npm view <name>@<version> peerDependencies` with the project's
-   `eslint`, `typescript` and `typescript-eslint`. If the project is behind
-   (an older ESLint major, a `.eslintrc*` config), stop: that upgrade is
-   its own change (the `dependency-upgrade` skill). Never an override or
-   `--force`.
+   `eslint`, `typescript` and `typescript-eslint`, and
+   `npm view typescript-eslint@<version> peerDependencies` with its
+   `typescript` too. Compare installed versions
+   (`node_modules/<name>/package.json`), not the ranges in `package.json`.
+   If the project is behind (an older ESLint major, a `.eslintrc*` config),
+   stop: that upgrade is its own change (the `dependency-upgrade` skill). If
+   its TypeScript is too new, follow "TypeScript is too new" below before
+   installing. Never an override, `--force` or `--legacy-peer-deps`, and
+   never read a pnpm, yarn or bun install that only warned as support.
 3. Ask, then install with the project's package manager (the lockfile
    tells), pinned to the exact versions:
 
@@ -182,6 +187,53 @@ exec (`pnpm exec house-repo-check`, `npm exec --no -- house-repo-check`,
 `yarn house-repo-check`, `bunx --no-install house-repo-check`). Never
 `npx house-repo-check` or `npx house-docs`: the bin names are not
 package names, so `npx` would download whatever package has that name.
+
+### TypeScript is too new
+
+TypeScript 7 does not have the compiler API that `typescript-eslint` 8 loads
+from the `typescript` package, so ESLint and `house-docs` crash on it and
+`house-repo-check` reports every `.ts` file as `parse`. The ranges decide,
+not this paragraph: when the newest `typescript-eslint` and
+`@ts-house-rules/docs` accept the project's version, use those and skip this
+section. Otherwise explain the problem and ask which way to go:
+
+- **Both versions side by side** (recommended for TypeScript 7). `tsc` stays
+  on 7, and tools that import `typescript` get the 6.0 API from Microsoft's
+  compatibility package. Keep the project's own 7.x version in the second
+  alias, and take the first from
+  `npm view @typescript/typescript6 version`:
+
+  ```json
+  "devDependencies": {
+    "@typescript/native": "npm:typescript@<the project's 7.x version>",
+    "typescript": "npm:@typescript/typescript6@<version>"
+  }
+  ```
+
+- **TypeScript 6.0 only**: `typescript` at the newest version the ranges
+  accept. One compiler, but the project gives up TypeScript 7.
+- **Rules and skills only**: keep the project as it is, skip steps 4 to 6,
+  do only the ignore files in step 7 (items 2 and 4), and say in the report
+  that no check was installed and why.
+
+For either of the first two:
+
+1. Change `typescript` where the project declares it (in a workspace, every
+   `package.json` or catalog entry that does), install, and do this before
+   adding the house packages: npm refuses them while `typescript` is 7.
+2. Check `tsc --version` through the package manager's exec: 7.x side by
+   side, 6.0.x otherwise. Side by side, `tsc6` runs the 6.0 compiler. pnpm
+   may warn about an unmet `@typescript/native` peer; `typescript-eslint`
+   lists it as optional, for an experimental backend that is off by default.
+3. Run step 3's gates again. Each one that passed must still pass, and a
+   lint that crashed on TypeScript 7 should now run. A tool that imports
+   `typescript` (a bundler plugin, a test transformer, a framework's build)
+   now gets 6.0, so run the production build too. If a gate that passed now
+   fails, show it and ask; restore `package.json` and the lockfile if the
+   user does not want the fix.
+4. Go on with the install above. In the report, name the change and when to
+   undo it: once both ranges accept the project's TypeScript 7, replace the
+   two entries with a plain `typescript`.
 
 ## 5. `house.config.mjs`
 
