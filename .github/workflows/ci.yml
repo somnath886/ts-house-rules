@@ -80,3 +80,38 @@ jobs:
           package-manager-cache: false
       - name: Pack both check packages and install them into fresh projects with an empty store
         run: node packages/release/src/cold-install.mjs --out "$RUNNER_TEMP/cold-install"
+
+  installer-node-18:
+    name: Installer on Node 18
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 18
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Switch to Vitest 3 (Vitest 4 does not start on Node 18)
+        run: pnpm add --save-dev --workspace-root vitest@3.2.7
+      - name: The installer suite, and the release suite that installs from the packed tarball
+        run: pnpm exec vitest run packages/installer packages/release/src/release-packages.test.mjs
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 18.0.0
+          package-manager-cache: false
+      - name: Install, update and uninstall with npx on the oldest supported Node
+        run: |
+          tarball="$RUNNER_TEMP/$(npm pack --silent --pack-destination "$RUNNER_TEMP")"
+          mkdir "$RUNNER_TEMP/sample"
+          cd "$RUNNER_TEMP/sample"
+          echo '{ "name": "sample", "dependencies": { "next": "16.0.0" } }' > package.json
+          node --version
+          npx --yes --package="$tarball" ts-house-rules install --stacks next --with result
+          test -f .agents/ts-house-rules.json
+          test -f .claude/skills/setup/SKILL.md
+          test -f lib/shared/result.ts
+          npx --yes --package="$tarball" ts-house-rules install --stacks next
+          npx --yes --package="$tarball" ts-house-rules uninstall
+          test ! -e .agents/ts-house-rules.json
+          test ! -e .claude/skills/setup
