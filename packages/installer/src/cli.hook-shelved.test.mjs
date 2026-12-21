@@ -29,7 +29,8 @@ const put = (base, file, text) => {
 }
 const read = (file) => readFileSync(join(claude(), file), "utf8")
 const settingsJson = () => JSON.parse(read("settings.json"))
-const manifest = () => InstallManifest.read(claude())
+const agents = () => join(project, ".agents")
+const manifest = () => InstallManifest.read(agents())
 const shelvedLines = () => lines.filter((line) => SHELVED.test(line))
 const run = async (argv) => {
   lines = []
@@ -55,26 +56,30 @@ const legacyInstall = async ({
   settingsCreated = false,
   recordAs = "files",
 } = {}) => {
-  expect(await run(["install", "--stacks", ""])).toBe(0)
+  const shipped = {
+    "rules/house-core.md": "core",
+    "rules/house-security.md": "security",
+    "skills/one/SKILL.md": "one",
+  }
+  const files = {}
+  for (const [path, text] of Object.entries(shipped)) {
+    put(claude(), path, text)
+    files[path] = InstallManifest.hash(text)
+  }
   if (hookText !== null) put(claude(), HOOK, hookText)
   if (settings !== null) put(claude(), "settings.json", `${JSON.stringify(settings, null, 2)}\n`)
-  const file = join(claude(), InstallManifest.FILE)
-  const data = JSON.parse(readFileSync(file, "utf8"))
-  data.version = "0.6.0"
-  data.hook = true
-  data.settingsCreated = settingsCreated
-  delete data.files[HOOK]
-  if (recordAs === "files") data.files[HOOK] = InstallManifest.hash("hook")
-  if (recordAs === "kept") data.kept = { ...data.kept, [HOOK]: InstallManifest.hash("hook") }
+  if (recordAs === "files") files[HOOK] = InstallManifest.hash("hook")
+  const data = { version: "0.6.0", stacks: [], hook: true, settingsCreated, files }
+  if (recordAs === "kept") data.kept = { [HOOK]: InstallManifest.hash("hook") }
   if (recordAs === "declined") data.declined = [HOOK]
-  writeFileSync(file, JSON.stringify(data, null, 2))
+  put(claude(), InstallManifest.FILE, JSON.stringify(data, null, 2))
 }
 
 beforeEach(() => {
   source = mkdtempSync(join(tmpdir(), "install-shelved-src-"))
   project = mkdtempSync(join(tmpdir(), "install-shelved-dst-"))
   put(source, ".claude-plugin/plugin.json", JSON.stringify({ version: "9.9.9" }))
-  for (const name of ["core", "security", "agents"]) put(source, `rules/house-${name}.md`, name)
+  for (const name of ["core", "security"]) put(source, `rules/house-${name}.md`, name)
   put(source, "skills/one/SKILL.md", "one")
   put(source, "scripts/commit-hygiene.mjs", "hook")
   put(project, "package.json", "{}")
@@ -92,7 +97,7 @@ describe("a fresh install with the hook shelved", () => {
     expect(Object.keys(manifest().files)).not.toContain(HOOK)
     expect(manifest().hook).toBe(false)
     expect(lines.some((line) => /hook|settings\.json/.test(line))).toBe(false)
-    expect(lines).toContain("done: 4 written, 0 removed, 0 kept as yours, 0 left")
+    expect(lines).toContain("done: 3 written, 0 removed, 0 kept as yours, 0 left")
   })
   it("warns on --hook and installs without it, and accepts --no-hook as a no-op", async () => {
     expect(await run(["install", "--stacks", "", "--hook"])).toBe(0)
@@ -145,7 +150,7 @@ describe("an upgrade from a 0.6.0 install", () => {
     })
     expect(Object.keys(manifest().files)).not.toContain(HOOK)
     expect(manifest()).toMatchObject({ version: "9.9.9", hook: false, settingsCreated: false })
-    expect(read("rules/house-core.md")).toBe("core")
+    expect(readFileSync(join(agents(), "rules/house-core.md"), "utf8")).toBe("core")
     const after = read("settings.json")
     expect(await run(["install"])).toBe(0)
     expect(shelvedLines()).toHaveLength(0)
@@ -245,7 +250,8 @@ describe("an upgrade from a 0.6.0 install", () => {
     chmodSync(join(claude(), "settings.json"), 0o444)
     expect(await run(["install"])).toBe(1)
     expect(read(HOOK)).toBe("hook")
-    expect(manifest().version).toBe("0.6.0")
+    expect(InstallManifest.read(claude()).version).toBe("0.6.0")
+    expect(existsSync(agents())).toBe(false)
     chmodSync(join(claude(), "settings.json"), 0o644)
     expect(await run(["install"])).toBe(0)
     expect(existsSync(join(claude(), "hooks"))).toBe(false)

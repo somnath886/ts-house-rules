@@ -1,7 +1,7 @@
 {
   "name": "ts-house-rules",
-  "version": "0.7.0",
-  "description": "House rules for TypeScript + React projects: an installer that copies rules, skills and agents for Claude Code into a project's own .claude folder.",
+  "version": "1.0.0",
+  "description": "House rules for TypeScript + React projects: an installer that copies rules and skills for coding agents into a project's own .agents folder.",
   "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@10.34.5",
@@ -15,7 +15,6 @@
     "packages/kits/src",
     "plugins/ts-house-rules/.claude-plugin/plugin.json",
     "plugins/ts-house-rules/rules",
-    "plugins/ts-house-rules/agents",
     "plugins/ts-house-rules/skills",
     "README.md",
     "CHANGELOG.md",
@@ -23,6 +22,7 @@
   ],
   "keywords": [
     "claude-code",
+    "agent-skills",
     "conventions",
     "typescript",
     "react",

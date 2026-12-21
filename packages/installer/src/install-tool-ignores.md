@@ -1,8 +1,8 @@
 # install-tool-ignores.mjs
 
-Layer: `@ts-house-rules/installer` `src/` (Node only). Says which ignores of `.claude/` the
+Layer: `@ts-house-rules/installer` `src/` (Node only). Says which ignores of `.agents/` the
 project's ESLint and Prettier lack. Without them, `eslint .` and a lint-staged `eslint --fix`
-report the installed files (a project's naming rules reject the `.claude` folder name and abort
+report the installed files (a project's naming rules reject the `.agents` folder name and abort
 the commit), and Prettier rewrites installed files in the project's style, so the next install
 sees them as changed and reports conflicts. It reads config files as text and never runs them.
 With `--apply-ignores` it adds the Prettier line itself; an ESLint config is never edited.
@@ -17,7 +17,7 @@ class InstallToolIgnores {
   static LEGACY_CONFIGS: string[]
   static PRETTIER_CONFIGS: string[]
   static PRETTIER_IGNORE: ".prettierignore"
-  static PRETTIER_LINE: ".claude/"
+  static PRETTIER_LINE: ".agents/"
   static QUOTED: RegExp
   static LINE: RegExp
   static text(root: string, file: string): string | null
@@ -38,10 +38,10 @@ class InstallToolIgnores {
 - `PRETTIER_CONFIGS`: the `.prettierrc*` and `prettier.config.*` names.
 - `PRETTIER_IGNORE`: the ignore file `applyPrettier` writes.
 - `PRETTIER_LINE`: the line it adds.
-- `QUOTED`: a quoted ignore pattern for the folder in a flat config (`".claude/**"`,
-  `'/.claude/'`, `` `**/.claude` ``); a path inside it (`".claude/rules/x.md"`) or a comment does
+- `QUOTED`: a quoted ignore pattern for the folder in a flat config (`".agents/**"`,
+  `'/.agents/'`, `` `**/.agents` ``); a path inside it (`".agents/rules/x.md"`) or a comment does
   not count.
-- `LINE`: an ignore-file line for the folder (`.claude`, `/.claude/`, `.claude/**`, `/.claude/*`).
+- `LINE`: an ignore-file line for the folder (`.agents`, `/.agents/`, `.agents/**`, `/.agents/*`).
 - `text(root, file)`: the file's text, or `null` when it is missing or unreadable.
   - `root`: the project root.
   - `file`: relative to it.
@@ -58,7 +58,7 @@ class InstallToolIgnores {
   `.eslintignore` line or a `package.json` `eslintIgnore` entry.
   - `root`: the project root.
   - `pkg`: from `packageJson`.
-- `prettier(root, pkg)`: `.prettierignore: add the line .claude/`, or `null` when Prettier is
+- `prettier(root, pkg)`: `.prettierignore: add the line .agents/`, or `null` when Prettier is
   not used (no dependency, config file or `prettier` key) or `.prettierignore` has `LINE`.
   - `root`: the project root.
   - `pkg`: from `packageJson`.
@@ -82,7 +82,7 @@ through `applyPrettier`, never through a symlink; it never writes an ESLint conf
 ## Tests
 
 `install-tool-ignores.test.mjs`: no tool; both ignores missing (a comment naming
-`.claude/rules` does not count); the accepted ignore forms; legacy `.eslintignore` and
+`.agents/rules` does not count); the accepted ignore forms; legacy `.eslintignore` and
 `eslintIgnore`; Prettier found from a config file and a `prettier` key; `QUOTED`, `LINE` and the
 readers; `findings` per tool; `applyPrettier` creating the file, appending to one with its line
 endings, doing nothing the second time or without Prettier, refusing a symlink, and never touching the ESLint

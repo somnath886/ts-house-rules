@@ -6,12 +6,13 @@ argument-hint: "<primitive-name ...>"
 
 # New shadcn component
 
-Follow the project's `.claude/rules/` (core, shadcn and the app layer).
+Follow the project's `.agents/rules/` (core, shadcn and the app layer).
 Without them, read `house-core.md` and `house-shadcn.md` from
-`${CLAUDE_SKILL_DIR}/../../rules/`.
+`../../rules/` from this skill's folder.
 
-**Project rules first.** The project's own rules (`.claude/rules/*.md`
-not named `house-*`, and `CLAUDE.md`) win over every `house-*.md` file and
+**Project rules first.** The project's own rules (every file
+not named `house-*` in `.agents/rules/` or `.claude/rules/`, and its
+`AGENTS.md` or `CLAUDE.md`) win over every `house-*.md` file and
 over this skill where they disagree, including a narrower scope or a
 named exception. Read them before the house files; follow them, and
 never report the difference as a violation.

@@ -11,7 +11,7 @@ describe("housePlugin", () => {
   it("exposes every rule and the presets", () => {
     expect(housePlugin.meta).toEqual({
       name: "eslint-plugin-ts-house-rules",
-      version: "0.7.0",
+      version: "1.0.0",
       namespace: "house",
     })
     expect(Object.keys(housePlugin.rules).sort()).toEqual([

@@ -1,7 +1,7 @@
 {
   "name": "ts-house-rules",
-  "version": "0.7.0",
-  "description": "House rules for TypeScript + React projects (Next app router, Vite + React, shadcn + Tailwind, library/monorepo): rule templates, scaffolding, API-contract, env, quality and maintenance skills, and model-routed agents.",
+  "version": "1.0.0",
+  "description": "House rules for TypeScript + React projects (Next app router, Vite + React, shadcn + Tailwind, library/monorepo): rule templates, scaffolding, API-contract, env, quality and maintenance skills.",
   "author": {
     "name": "somanc"
   },
