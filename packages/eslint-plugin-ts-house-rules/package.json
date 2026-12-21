@@ -10,6 +10,7 @@
   },
   "main": "./src/index.mjs",
   "bin": {
+    "house-commit-check": "./bin/house-commit-check.mjs",
     "house-repo-check": "./bin/house-repo-check.mjs"
   },
   "files": [

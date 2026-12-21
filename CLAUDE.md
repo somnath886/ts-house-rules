@@ -20,12 +20,10 @@ and two checks. See `README.md` for what each part does.
     `house-agents.md` routes work to them. The plugin loads them, and the
     installer copies them into `.claude/agents/`. Keep the rule's table and
     the agents' descriptions in step.
-  - `scripts/`: the commit-hygiene hook, its doc and its `node:test` test.
-    Shelved since 0.6.1: kept here for a later fix round, but neither the
-    plugin nor the installer registers or ships it.
 - `.claude-plugin/marketplace.json`: the marketplace that lists the plugin.
 - `packages/eslint-plugin-ts-house-rules/`: the `house/*` ESLint rules,
-  presets, `defineHouseConfig` and `house-repo-check`.
+  presets, `defineHouseConfig`, `house-repo-check` and `house-commit-check`
+  (the staged-file check a project runs from its git pre-commit hook).
 - `packages/docs/`: `house-docs` (`house-docs check` keeps a doc beside every
   source; `house-docs build` renders the docs site).
 - `packages/installer/`: the `ts-house-rules` installer (the root
@@ -83,7 +81,6 @@ Run these before committing a plugin change:
 ```sh
 claude plugin validate ./plugins/ts-house-rules
 claude plugin validate .
-node --test plugins/ts-house-rules/scripts/*.test.mjs
 npx prettier --check plugins .claude-plugin README.md CLAUDE.md
 grep -rniE "<names that must not appear>" plugins README.md CLAUDE.md
 ```
@@ -92,9 +89,9 @@ Then install into a scratch project of each stack the change covers
 (`node packages/installer/bin/ts-house-rules.mjs install --dir <scratch>`),
 run the changed skill there.
 
-`pnpm check` runs the first four of these and the packages' own gates:
-format check, typecheck, the Vitest suites (`pnpm test`), the shelved hook's `node:test`
-suite, lint with the repo check, the docs check, and plugin validation.
+`pnpm check` runs the first three of these and the packages' own gates:
+format check, typecheck, the Vitest suites (`pnpm test`), lint with
+the repo check, the docs check, and plugin validation.
 `pnpm test:cold` (not part of `pnpm check`: it downloads from npm) packs
 the two check packages and installs them into fresh projects on the
 supported ESLint and TypeScript pairs. CI (`.github/workflows/ci.yml`) runs
