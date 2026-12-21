@@ -22,25 +22,25 @@ describe("InstallToolIgnores.advice", () => {
     rmSync(join(root, "package.json"))
     expect(InstallToolIgnores.advice(root)).toEqual([])
   })
-  it("asks for both ignores when a flat config and Prettier do not ignore .claude", () => {
+  it("asks for both ignores when a flat config and Prettier do not ignore .agents", () => {
     pkg({ devDependencies: { eslint: "10.0.0", prettier: "3.0.0" } })
     write(
       "eslint.config.mjs",
-      '// Repo conventions (.claude/rules/conventions.md)\nexport default [{ ignores: [".next/**"] }]\n',
+      '// Repo conventions (.agents/rules/conventions.md)\nexport default [{ ignores: [".next/**"] }]\n',
     )
-    write(".prettierignore", "pnpm-lock.yaml\n# .claude is linted\n")
+    write(".prettierignore", "pnpm-lock.yaml\n# .agents is linted\n")
     expect(InstallToolIgnores.advice(root)).toEqual([
-      'eslint.config.mjs: add ".claude/**" to its ignores, for example globalIgnores([".claude/**"])',
-      ".prettierignore: add the line .claude/",
+      'eslint.config.mjs: add ".agents/**" to its ignores, for example globalIgnores([".agents/**"])',
+      ".prettierignore: add the line .agents/",
     ])
   })
   it("accepts the ignore forms a project may already have", () => {
     pkg({ devDependencies: { prettier: "3.0.0" } })
     for (const [config, ignore] of [
-      ['globalIgnores([".claude/**"])', ".claude/\n"],
-      ["{ ignores: ['.claude/'] }", "/.claude\n"],
-      ["{ ignores: [`**/.claude`] }", "  .claude/**  \n"],
-      ['{ ignores: ["/.claude/*"] }', "dist\n/.claude/*\n"],
+      ['globalIgnores([".agents/**"])', ".agents/\n"],
+      ["{ ignores: ['.agents/'] }", "/.agents\n"],
+      ["{ ignores: [`**/.agents`] }", "  .agents/**  \n"],
+      ['{ ignores: ["/.agents/*"] }', "dist\n/.agents/*\n"],
     ]) {
       write("eslint.config.js", config)
       write(".prettierignore", ignore)
@@ -49,34 +49,34 @@ describe("InstallToolIgnores.advice", () => {
   })
   it("reads legacy ESLint ignores from .eslintignore or package.json", () => {
     pkg({ eslintConfig: { root: true } })
-    expect(InstallToolIgnores.advice(root)).toEqual([".eslintignore: add the line .claude/"])
-    pkg({ eslintConfig: { root: true }, eslintIgnore: ["dist", ".claude/"] })
+    expect(InstallToolIgnores.advice(root)).toEqual([".eslintignore: add the line .agents/"])
+    pkg({ eslintConfig: { root: true }, eslintIgnore: ["dist", ".agents/"] })
     expect(InstallToolIgnores.advice(root)).toEqual([])
     pkg({})
     write(".eslintrc.json", "{}")
-    write(".eslintignore", ".claude\n")
+    write(".eslintignore", ".agents\n")
     expect(InstallToolIgnores.advice(root)).toEqual([])
   })
   it("finds Prettier from a config file or a prettier key", () => {
     pkg({ prettier: { semi: false } })
-    expect(InstallToolIgnores.advice(root)).toEqual([".prettierignore: add the line .claude/"])
+    expect(InstallToolIgnores.advice(root)).toEqual([".prettierignore: add the line .agents/"])
     pkg({})
     write(".prettierrc", "{}")
-    expect(InstallToolIgnores.advice(root)).toEqual([".prettierignore: add the line .claude/"])
+    expect(InstallToolIgnores.advice(root)).toEqual([".prettierignore: add the line .agents/"])
   })
 })
 
 describe("InstallToolIgnores helpers", () => {
-  it("QUOTED matches quoted ignore patterns and not paths inside .claude", () => {
-    expect(InstallToolIgnores.QUOTED.test('".claude/**"')).toBe(true)
-    expect(InstallToolIgnores.QUOTED.test("'/.claude/'")).toBe(true)
-    expect(InstallToolIgnores.QUOTED.test('".claude/rules/conventions.md"')).toBe(false)
-    expect(InstallToolIgnores.QUOTED.test("// see .claude/rules")).toBe(false)
+  it("QUOTED matches quoted ignore patterns and not paths inside .agents", () => {
+    expect(InstallToolIgnores.QUOTED.test('".agents/**"')).toBe(true)
+    expect(InstallToolIgnores.QUOTED.test("'/.agents/'")).toBe(true)
+    expect(InstallToolIgnores.QUOTED.test('".agents/rules/conventions.md"')).toBe(false)
+    expect(InstallToolIgnores.QUOTED.test("// see .agents/rules")).toBe(false)
   })
   it("LINE matches a whole ignore line only", () => {
-    expect(InstallToolIgnores.LINE.test("dist\n.claude/\n")).toBe(true)
-    expect(InstallToolIgnores.LINE.test(".claude/skills/\n")).toBe(false)
-    expect(InstallToolIgnores.LINE.test("# .claude\n")).toBe(false)
+    expect(InstallToolIgnores.LINE.test("dist\n.agents/\n")).toBe(true)
+    expect(InstallToolIgnores.LINE.test(".agents/skills/\n")).toBe(false)
+    expect(InstallToolIgnores.LINE.test("# .agents\n")).toBe(false)
   })
   it("text and first read files, and packageJson survives bad JSON", () => {
     expect(InstallToolIgnores.text(root, "missing")).toBeNull()
@@ -96,18 +96,18 @@ describe("InstallToolIgnores.findings and applyPrettier", () => {
     write("eslint.config.mjs", "export default []\n")
     const findings = InstallToolIgnores.findings(root)
     expect(findings.eslint).toMatch(/^eslint\.config\.mjs: add/)
-    expect(findings.prettier).toBe(".prettierignore: add the line .claude/")
+    expect(findings.prettier).toBe(".prettierignore: add the line .agents/")
     expect(InstallToolIgnores.advice(root)).toEqual([findings.eslint, findings.prettier])
   })
   it("applyPrettier creates the file, appends to one, and does nothing the second time", () => {
     pkg({ devDependencies: { prettier: "3" } })
     expect(InstallToolIgnores.applyPrettier(root)).toBe(true)
-    expect(ignore()).toBe(".claude/\n")
+    expect(ignore()).toBe(".agents/\n")
     expect(InstallToolIgnores.applyPrettier(root)).toBe(false)
-    expect(ignore()).toBe(".claude/\n")
+    expect(ignore()).toBe(".agents/\n")
     write(".prettierignore", "dist\r\nout")
     expect(InstallToolIgnores.applyPrettier(root)).toBe(true)
-    expect(ignore()).toBe("dist\r\nout\r\n.claude/\r\n")
+    expect(ignore()).toBe("dist\r\nout\r\n.agents/\r\n")
     expect(InstallToolIgnores.findings(root).prettier).toBeNull()
   })
   it("applyPrettier never writes through a symlink", () => {

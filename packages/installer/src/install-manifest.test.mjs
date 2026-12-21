@@ -41,7 +41,19 @@ describe("InstallManifest", () => {
       kitsDir: null,
       kitFiles: {},
       kitKept: {},
+      links: [],
+      copies: {},
       ignored: [],
+    })
+    InstallManifest.write(dir, {
+      ...manifest,
+      links: ["skills/b", "../b", "skills/b/SKILL.md", 7, "rules/house-a.md"],
+      copies: { "rules/house-a.md": "1", "../b": "2" },
+    })
+    expect(InstallManifest.read(dir)).toMatchObject({
+      links: ["rules/house-a.md", "skills/b"],
+      copies: { "rules/house-a.md": "1" },
+      ignored: ["../b"],
     })
     InstallManifest.write(dir, {
       ...manifest,

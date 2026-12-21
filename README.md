@@ -3,11 +3,12 @@
 House rules for TypeScript + React projects, in three parts that work
 together:
 
-- **Rules, skills and agents for Claude Code** (`plugins/ts-house-rules`):
-  rule files for `.claude/rules/`, skills that scaffold, audit and maintain
-  code the house way, and subagent definitions that route work to the right
-  model. The installer (`packages/installer`) copies them into a project's
-  `.claude/`.
+- **Rules and skills for coding agents** (`plugins/ts-house-rules`): rule
+  files and skills that scaffold, audit and maintain code the house way.
+  The installer (`packages/installer`) copies them into a project's
+  `.agents/`, the folder Codex, GitHub Copilot, Gemini CLI and others
+  read, and links them into `.claude/` for Claude Code. How you
+  plan, delegate and pick models is up to you: nothing here prescribes it.
 - **`eslint-plugin-ts-house-rules`** (`packages/eslint-plugin-ts-house-rules`):
   the `house/*` ESLint rules (file naming, private folders, `lib/` layers,
   index files that only re-export, no comments, colocated tests), a preset
@@ -38,9 +39,7 @@ Every project gets `house-core.md` (names, functions as class methods, component
 size and purity, docs and tests, imports, moving files, commits) and
 `house-security.md` (no relayed upstream text, no user values in query strings,
 no fetching user URLs, server-side trust boundaries, server-only secrets,
-data rendered as text, invented test data), and `house-agents.md` (which model
-does which work, escalation, how to brief and verify subagents; it can be
-skipped). The stack layers add where
+data rendered as text, invented test data). The stack layers add where
 code lives: in Next, zod contracts in `lib/shared/api/`, API clients in
 `lib/client/api/`, route handlers in `app/api/`; in Vite, contracts beside
 the clients in `src/client/contracts/`; with shadcn, `cn` in `lib/utils.ts`
@@ -48,27 +47,43 @@ and PascalCase primitives in `components/ui/`.
 
 ## Install into a project
 
-The installer copies the rules, the skills and the agents into
-the project's own `.claude/` folder, so they are committed with the code and
-load for everyone who clones it. Run it from the project root:
+The installer copies the rules and the skills into the project's own
+`.agents/` folder, so they are committed with the code and load for
+everyone who clones it. Run it from the project root:
 
 ```sh
-npx ts-house-rules@0.7.0 install
+npx ts-house-rules@1.0.0 install
 ```
 
 Needs Node 18 or later. The same installer runs straight from the
-repository, without npm: `npx github:somnath886/ts-house-rules#v0.7.0 install`
+repository, without npm: `npx github:somnath886/ts-house-rules#v1.0.0 install`
 (both unpack the same files), or from a clone:
 `node /path/to/ts-house-rules/packages/installer/bin/ts-house-rules.mjs install`.
 
 It detects the stacks (and asks you to confirm them), then writes:
 
-| Path in the project             | What                                                                           |
-| ------------------------------- | ------------------------------------------------------------------------------ |
-| `.claude/rules/house-<name>.md` | `house-core.md`, `house-security.md`, `house-agents.md` and one file per stack |
-| `.claude/skills/<name>/`        | every skill below                                                              |
-| `.claude/agents/<name>.md`      | the four agents below                                                          |
-| `.claude/ts-house-rules.json`   | the version, the stacks and a hash of every file it wrote                      |
+| Path in the project                 | What                                                                                 |
+| ----------------------------------- | ------------------------------------------------------------------------------------ |
+| `.agents/rules/house-<name>.md`     | `house-core.md`, `house-security.md` and one file per stack                          |
+| `.agents/skills/<name>/`            | every skill below                                                                    |
+| `.agents/ts-house-rules.json`       | the version, the stacks and a hash of every file it wrote                            |
+| `.claude/rules/`, `.claude/skills/` | a relative link to each rule and skill, because Claude Code does not read `.agents/` |
+
+**Which agent loads what.** The skills are found by every agent that reads
+`.agents/skills/`, and by Claude Code through the links. Claude Code also
+loads the rules through its links. Other agents have no common rules
+folder, so tell them in your `AGENTS.md`; the installer prints this line
+and never writes to `AGENTS.md`, `CLAUDE.md` or a file like them:
+
+```md
+Before changing code, read every file in .agents/rules/ and follow it.
+```
+
+Where the system refuses symlinks (Windows without Developer Mode), the
+links are copies, which each install refreshes. Git on Windows needs
+`core.symlinks=true` to check out links a teammate committed. Your own
+skill or rule at a linked path in `.claude/` is left alone, and is the one
+Claude Code uses.
 
 The `house-` prefix keeps the shipped rules apart from the project's own: a
 project's `conventions.md` or `security.md` is never touched, and where they
@@ -81,7 +96,7 @@ a file you changed (or one that was there before the first install) is a
 conflict. For each conflict it asks: overwrite, skip, show the diff,
 overwrite all, skip all, or quit (nothing is written until every conflict
 has an answer). A file you overwrite is first copied to
-`.claude/ts-house-rules-backup/`; a backup is never overwritten (a second,
+`.agents/ts-house-rules-backup/`; a backup is never overwritten (a second,
 different copy gets a numeric suffix, `SKILL.md.1`), so delete that folder
 when you no longer need it. A file you skip is remembered and not asked
 about again until the shipped version changes. Every shipped skill defers
@@ -89,10 +104,15 @@ to a project skill for the same task (a project `new-lib-file` over
 `new-module`, a project `verify` over `verify-in-browser`), so keeping your
 own skills is safe.
 
-**Leaving things out.** `--skip <names>` leaves out skills (by folder name),
-agents (by file name without `.md`, such as `engineer`), stack rule
-layers (`house-next`, `house-vite`, `house-shadcn`, `house-library`) and
-the delegation rule `house-agents`; the list is remembered in the manifest and printed on
+**Upgrading from 0.x**, which installed into `.claude/`, is the same command
+too. It moves the installed files to `.agents/` with your edits, puts the
+links in their place, and removes the agent definitions and
+`house-agents.md`, which are no longer shipped (one you changed stays).
+Your own files in `.claude/` are not touched. Try it with `--dry-run`.
+
+**Leaving things out.** `--skip <names>` leaves out skills (by folder name)
+and stack rule layers (`house-next`, `house-vite`, `house-shadcn`,
+`house-library`); the list is remembered in the manifest and printed on
 every run. A shipped file you delete after an install is treated the same
 way: it is recorded as declined and not written again. `--restore <names>`
 (or `--restore all`) brings skipped and declined files back.
@@ -105,7 +125,7 @@ written.
 | `--stacks <list>`   | `next`, `vite`, `shadcn`, `library`, comma-separated; remembered                                 |
 | `--keep`            | skip every conflict without asking                                                               |
 | `--overwrite`       | overwrite every conflict without asking, after a backup copy                                     |
-| `--skip <names>`    | leave out skills, agents, stack layers and `house-agents`; remembered                            |
+| `--skip <names>`    | leave out skills and stack layers; remembered                                                    |
 | `--restore <names>` | take names off the skip list and write declined files again; `all` restores everything           |
 | `--apply-ignores`   | add the `.gitignore` and `.prettierignore` lines the installer otherwise only prints (see below) |
 | `--dir <project>`   | install into another folder (a project root: `package.json` or `.git`)                           |
@@ -113,22 +133,23 @@ written.
 | `--kits-dir <dir>`  | the app or package the kits go to; required in a workspace                                       |
 
 **Ignore files.** After a real install, when git ignores installed files or
-ESLint or Prettier would process `.claude/`, the last line of output is a
+ESLint or Prettier would process `.agents/`, the last line of output is a
 one-line `warning:` and the lines to add are printed above it.
 `--apply-ignores` writes the `.gitignore` negation lines (replacing a rule
-of that file that excludes the whole `.claude` folder with `/.claude/*`)
-and the `.claude/` line in `.prettierignore`, and changes nothing when run
-again. It never edits an ESLint config: add `.claude/**` to its ignores by
+of that file that excludes the whole `.agents` or `.claude` folder with
+`/.agents/*` or `/.claude/*`) and the `.agents/` line in `.prettierignore`, and changes nothing when run
+again. It never edits an ESLint config: add `.agents/**` to its ignores by
 hand.
 
 ### Uninstall
 
 ```sh
-npx ts-house-rules@0.7.0 uninstall --dry-run
-npx ts-house-rules@0.7.0 uninstall
+npx ts-house-rules@1.0.0 uninstall --dry-run
+npx ts-house-rules@1.0.0 uninstall
 ```
 
-Deletes the files the manifest lists that you have not changed, removes
+Deletes the files the manifest lists that you have not changed and the
+links to them, removes
 the commit-hygiene hook an older install registered from
 `.claude/settings.json` (deleting that file only when the installer created
 it and nothing else is in it), and deletes the manifest.
@@ -163,11 +184,12 @@ Every file comes with its `.md` and colocated test; the api files import
 `@/shared/result`) or relatively in a library. The source lives in
 `packages/kits/src`.
 
-Without a terminal (CI, or Claude running it), a conflict stops the install
+Without a terminal (CI, or an agent running it), a conflict stops the install
 unless `--keep` or `--overwrite` is given. Always name a version
-(`ts-house-rules@0.7.0`, or `github:somnath886/ts-house-rules#<tag or commit>`).
+(`ts-house-rules@1.0.0`, or `github:somnath886/ts-house-rules#<tag or commit>`).
 
-Then start a new Claude Code session and run `/setup`. It reads the
+Then start a new session of your agent and run the `setup` skill (`/setup` in
+Claude Code). It reads the
 project's own conventions into a `house.config.mjs`, installs the two check
 packages from npm at exact versions, and dry-runs ESLint, the repo check
 and the docs check before enabling anything: you decide rule by rule, a
@@ -176,7 +198,7 @@ before setup must still pass after it.
 
 ### As a Claude Code plugin
 
-The same skills and agents also install as a plugin
+The same skills also install as a plugin
 (`/plugin marketplace add somnath886/ts-house-rules`, then
 `/plugin install ts-house-rules@ts-house-rules-market`), invoked as
 `/ts-house-rules:<name>`. Plugins cannot ship always-on rules, and a plugin
@@ -186,8 +208,10 @@ skill is listed twice.
 
 ## Skills
 
-Invoke as `/<name>` (`/ts-house-rules:<name>` from the plugin); Claude also
-picks them up on its own when a request matches (except `setup`).
+In Claude Code, invoke as `/<name>` (`/ts-house-rules:<name>` from the
+plugin); other agents have their own way to name a skill. An agent also
+picks them up on its own when a request matches (in Claude Code, except
+`setup`).
 
 | Skill                   | What it does                                                                                               |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -208,30 +232,7 @@ picks them up on its own when a request matches (except `setup`).
 | `house-security-review` | Reviews a diff against the security rules, pre-existing issues in touched files included.                  |
 | `move-file`             | Moves or renames a file with its `.md`, tests and snapshots, and updates every reference.                  |
 | `dependency-upgrade`    | Upgrades packages after checking peers, prefers maintained replacements to overrides, reruns gates.        |
-| `project-docs`          | Writes and updates `docs/project/` from code, git and `.claude` notes; lists which notes can be deleted.   |
-
-## Agents and model routing
-
-`house-agents.md` routes work by its risk, and the agents give each route
-a fixed model, so a subagent started by name always runs on the model its
-work needs:
-
-| Agent           | Model  | For                                                                                                                    |
-| --------------- | ------ | ---------------------------------------------------------------------------------------------------------------------- |
-| `haiku-lookup`  | Haiku  | Read-only lookups, file inventories, log and CI triage. Never edits.                                                   |
-| `sonnet-writer` | Sonnet | Boilerplate, `.md` docs, fixtures and tests from a given case list. Never fixes product code.                          |
-| `engineer`      | Opus   | Plans, features, UI, bug fixes, refactors, integration, upgrades, gates and reviews, critical paths and security work. |
-
-Fable is the user's call: `engineer` runs on it only when the user asks in
-the session, and the main agent then passes `model: "fable"` for that task.
-
-The rule also covers escalation (two failed attempts move up a tier; a
-critical path always gets an independent review), what a brief must say,
-parallel work, verification and handoffs. Skip it or any agent with
-`--skip` (`house-agents`, `engineer`, …). For agent tools other than Claude
-Code, copy `.claude/rules/house-agents.md` to `AGENTS.md` at the repository
-root. Agent definitions load when a session starts, and a settings
-variable that forces one model on workflow subagents overrides them there.
+| `project-docs`          | Writes and updates `docs/project/` from code, git and agent notes; lists which notes can be deleted.       |
 
 ## Commit check
 
@@ -265,7 +266,7 @@ prints a warning and is ignored; `--no-hook` does nothing.
 ## Packages
 
 ```sh
-pnpm add -D --save-exact eslint-plugin-ts-house-rules@0.7.0 @ts-house-rules/docs@0.7.0
+pnpm add -D --save-exact eslint-plugin-ts-house-rules@1.0.0 @ts-house-rules/docs@1.0.0
 ```
 
 | Package                        | Peers                                                            | Tested on                                             |

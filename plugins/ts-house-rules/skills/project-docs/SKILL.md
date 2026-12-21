@@ -1,19 +1,21 @@
 ---
 name: project-docs
-description: Write and maintain docs/project/, the project's own record for people and any LLM - overview, architecture, development, status, milestones, decisions, releases and lessons - so nothing important lives only in an assistant's working files. Reads the code, git history and tags, existing docs, and the plans, handoffs and memory under .claude, checks each claim against the code, then lists which of those working files are safe to delete and which are not. Use when the user asks to document the project or its progress, write project context or a handoff for another session or model, update the docs after a milestone or release, or clean up, shrink or delete .claude files, plans or memory. Not for a source file's sibling .md (docs-convention does that). If the project has its own skill for the same task, use that one instead.
+description: Write and maintain docs/project/, the project's own record for people and any LLM - overview, architecture, development, status, milestones, decisions, releases and lessons - so nothing important lives only in an assistant's working files. Reads the code, git history and tags, existing docs, and the plans, handoffs and memory agents leave behind (under .claude and the like), checks each claim against the code, then lists which of those working files are safe to delete and which are not. Use when the user asks to document the project or its progress, write project context or a handoff for another session or model, update the docs after a milestone or release, or clean up, shrink or delete agent working files, plans or memory. Not for a source file's sibling .md (docs-convention does that). If the project has its own skill for the same task, use that one instead.
 argument-hint: "[check]"
 ---
 
 # Project docs
 
 `docs/project/` holds what a new session, another model or a new teammate
-needs to continue the work: what the project is, how it is built, why it is
-that way, what has shipped, what is half done and what comes next. It is
-committed with the code. Plans, handoffs and memory under `.claude` are
-working files: once their lasting content is here, they can go.
+needs to continue the work: what the project is, how it is built, why it
+is that way, what has shipped, what is half done and what comes next. It
+is committed with the code. Plans, handoffs and memory that an agent keeps
+elsewhere (under `.claude`, for example) are working files: once their
+lasting content is here, they can go.
 
-**Project rules first.** The project's own rules (`.claude/rules/*.md`
-not named `house-*`, and `CLAUDE.md`) win over every `house-*.md` file and
+**Project rules first.** The project's own rules (every file
+not named `house-*` in `.agents/rules/` or `.claude/rules/`, and its
+`AGENTS.md` or `CLAUDE.md`) win over every `house-*.md` file and
 over this skill where they disagree, including a narrower scope or a
 named exception. Read them before the house files; follow them, and
 never report the difference as a violation.
@@ -89,8 +91,10 @@ Read in this order. An earlier source wins when two disagree about what
    `CLAUDE.md`, `AGENTS.md`, the rule files. They can be out of date too: a
    doc that says something is safe or enforced is a claim to test, not a fact.
 4. **Working files**, in every place they collect:
-   - in the repository: `.claude/` apart from its configuration (step 6),
-     and `CLAUDE.local.md`;
+   - in the repository: `.agents/`, `.claude/` and any other agent's folder,
+     apart from their configuration (step 6), and `CLAUDE.local.md`;
+   - outside it, wherever the agents used on the project keep plans and
+     memory; ask which agents those are. The next two are Claude Code's;
    - `~/.claude/plans/` (or `$CLAUDE_CONFIG_DIR/plans/`). **All projects
      share this folder**, and file names are often random;
    - `~/.claude/projects/<slug>/memory/`, where the slug is the project's
@@ -157,8 +161,8 @@ public (`gh repo view --json visibility`; without `gh`, ask, and until
 answered treat it as public).
 
 - Never: secrets, tokens, env values, real personal or customer data,
-  machine-specific home paths (`.claude/rules/house-security.md` §5 and §7;
-  without it, `${CLAUDE_SKILL_DIR}/../../rules/house-security.md`).
+  machine-specific home paths (`.agents/rules/house-security.md` §5 and §7;
+  without it, `../../rules/house-security.md` from this skill's folder).
 - Ask before writing: internal hosts or account names, commercial terms, the
   names of private repositories, customers or employers, anything a note
   marks as private.
@@ -184,8 +188,9 @@ rebase) and at working files changed since. Rewrite `status.md`, move
 finished work into `milestones.md`, add new decisions, releases and lessons,
 and correct whatever the changes made false in the other files.
 
-**The pointer.** Docs nobody opens do not replace anything. Ask to add this
-to `CLAUDE.md`, and to `AGENTS.md` if the project has one:
+**The pointer.** Docs nobody opens do not replace anything. Give the user this
+text for the instruction file their agent reads (`AGENTS.md`, `CLAUDE.md`).
+Never edit that file yourself:
 
 ```md
 Project context (overview, architecture, status, decisions, releases) is in
@@ -210,7 +215,7 @@ continuing work. Update them when a milestone, release or decision lands.
 ## 5. Read it cold
 
 The test is whether someone can continue from the docs. Give a fresh
-subagent the repository and `docs/project/README.md`. Tell it not to open
+subagent (or a new session, where the agent has none) the repository and `docs/project/README.md`. Tell it not to open
 `.claude/plans`, memory or transcripts, and not to use memory its session
 loaded on its own. Have it answer, quoting the file each answer came from:
 
@@ -240,7 +245,7 @@ every file in it has the same verdict: `path | size | verdict | why`.
   to cut that part out now. Name the projects the rest is about: once this
   skill has run in each of them, the file can go.
 - **Keep**: anything `private` or about another project; and configuration,
-  which is not a working file at all: in a project's `.claude/`, `rules/`,
+  which is not a working file at all: in a project's `.agents/` and `.claude/`, `rules/`,
   `skills/`, `agents/`, `commands/`, `hooks/`, `settings*.json` and
   `ts-house-rules.json`; in `~/.claude`, everything outside `plans/` and
   `projects/`.

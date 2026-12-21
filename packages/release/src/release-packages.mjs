@@ -33,15 +33,13 @@ export class ReleasePackages {
         "plugins/ts-house-rules/.claude-plugin/plugin.json",
         "plugins/ts-house-rules/rules/house-core.md",
         "plugins/ts-house-rules/rules/house-security.md",
-        "plugins/ts-house-rules/rules/house-agents.md",
-        "plugins/ts-house-rules/agents/engineer.md",
         "plugins/ts-house-rules/skills/setup/SKILL.md",
       ],
       only: [
         /^(LICENSE|README\.md|CHANGELOG\.md|package\.json)$/,
         /^packages\/installer\/(README\.md|bin\/[^/]+\.mjs|src\/[^/]+\.mjs)$/,
         /^packages\/kits\/src\//,
-        /^plugins\/ts-house-rules\/(rules|skills|agents)\//,
+        /^plugins\/ts-house-rules\/(rules|skills)\//,
         /^plugins\/ts-house-rules\/\.claude-plugin\/plugin\.json$/,
       ],
       payload: [

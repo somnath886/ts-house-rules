@@ -87,7 +87,15 @@ describe("InstallGitignore helpers", () => {
     expect(InstallGitignore.parse(output)).toEqual([])
   })
   it("wholeDir knows the patterns that exclude the folder itself", () => {
-    for (const pattern of [".claude", ".claude/", "/.claude", "/.claude/", "**/.claude"]) {
+    for (const pattern of [
+      ".agents/",
+      "/.agents",
+      ".claude",
+      ".claude/",
+      "/.claude",
+      "/.claude/",
+      "**/.claude",
+    ]) {
       expect(InstallGitignore.wholeDir(pattern)).toBe(true)
     }
     for (const pattern of ["/.claude/*", ".claude/hooks/", "*.json"]) {
@@ -97,6 +105,10 @@ describe("InstallGitignore helpers", () => {
   it("negation names the top folder or file under .claude", () => {
     expect(InstallGitignore.negation(".claude/skills/a/ref/b.md")).toBe("!/.claude/skills/")
     expect(InstallGitignore.negation(".claude/settings.json")).toBe("!/.claude/settings.json")
+  })
+  it("replacement keeps the folder the rule names", () => {
+    expect(InstallGitignore.replacement(".agents/")).toBe("/.agents/*")
+    expect(InstallGitignore.replacement("**/.claude")).toBe("/.claude/*")
   })
   it("advice is empty when nothing is ignored", () => {
     expect(InstallGitignore.advice([])).toEqual([])
@@ -131,8 +143,8 @@ describe("InstallGitignore.plan and apply", () => {
       "dist\r\n/.claude/*\r\nout\r\n!/.claude/settings.json\r\n!/.claude/hooks/\r\n" +
         "!/.claude/ts-house-rules.json\r\n",
     )
-    expect(plan.replaced).toEqual([".gitignore:2: .claude/"])
-    expect(plan.manual).toEqual(["../.gitignore:4: .claude"])
+    expect(plan.replaced).toEqual([".gitignore:2: .claude/ with /.claude/*"])
+    expect(plan.manual).toEqual(["../.gitignore:4: .claude with /.claude/*"])
   })
   it("apply writes the file once, makes the files committable and is a no-op afterwards", () => {
     repo("/.claude/*\n!/.claude/rules/\n")

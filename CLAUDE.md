@@ -1,9 +1,10 @@
 # Working on ts-house-rules
 
-This repo ships house rules for TypeScript + React projects: rules, skills
-and agents for Claude Code (installed into a project's `.claude/` by the
-installer, or loaded as a plugin) and three npm packages: the installer
-and two checks. See `README.md` for what each part does.
+This repo ships house rules for TypeScript + React projects: rules and
+skills for coding agents (installed into a project's `.agents/` by the
+installer, with links in `.claude/` for Claude Code, or loaded as a Claude
+Code plugin) and three npm packages: the installer and two checks. See
+`README.md` for what each part does.
 
 ## Layout
 
@@ -11,15 +12,11 @@ and two checks. See `README.md` for what each part does.
   - `.claude-plugin/plugin.json`: the manifest (name, version, description).
   - `skills/<name>/SKILL.md`: the skills. **The skills are the product.**
   - `rules/*.md`: the rule files the installer copies into a project's
-    `.claude/rules/` (`house-core.md`, `house-security.md`, `house-agents.md`,
-    and the stack layers `house-next.md`, `house-vite.md`, `house-shadcn.md`,
+    `.agents/rules/` (`house-core.md`, `house-security.md`, and the stack
+    layers `house-next.md`, `house-vite.md`, `house-shadcn.md`,
     `house-library.md`).
-  - `agents/*.md`: the subagent definitions (`haiku-lookup`, `sonnet-writer`,
-    `engineer`), each pinned to a model with `model:` (`engineer` on Opus;
-    the caller passes `model: "fable"` only when the user asks);
-    `house-agents.md` routes work to them. The plugin loads them, and the
-    installer copies them into `.claude/agents/`. Keep the rule's table and
-    the agents' descriptions in step.
+  - No agent definitions and no rule about models, delegation or planning:
+    how people work with their agents is theirs to define and change.
 - `.claude-plugin/marketplace.json`: the marketplace that lists the plugin.
 - `packages/eslint-plugin-ts-house-rules/`: the `house/*` ESLint rules,
   presets, `defineHouseConfig`, `house-repo-check` and `house-commit-check`
@@ -29,10 +26,11 @@ and two checks. See `README.md` for what each part does.
 - `packages/installer/`: the `ts-house-rules` installer (the root
   `package.json` `bin`, so `npx ts-house-rules install` and
   `npx github:somnath886/ts-house-rules install` both run it). It copies
-  `rules/`, `skills/` and `agents/` into a project's `.claude/`, removes
+  `rules/` and `skills/` into a project's `.agents/`, links them into
+  `.claude/` (`install-claude`), moves an older install out of `.claude/`
+  (`install-migrate`), never writes `AGENTS.md` or `CLAUDE.md`, removes
   a commit-hygiene hook an older version installed, and records hashes in
-  `.claude/ts-house-rules.json`. A new file under `skills/` or a new
-  `agents/<name>.md` ships automatically; a new rule or script needs
+  `.agents/ts-house-rules.json`. A new file under `skills/` ships automatically; a new rule or script needs
   `InstallPlan`. `install-skip`
   holds `--skip` / `--restore`, `install-uninstall` the `uninstall`
   command, and `install-node` the Node check the bin runs first.
@@ -42,9 +40,9 @@ and two checks. See `README.md` for what each part does.
   `cold-install` installs the packed tarballs into fresh projects.
 - The root `package.json` is the published installer. Its `files` list is
   what `npx` unpacks, from npm and from GitHub alike: the installer, the
-  kits, and the plugin's rules, skills, agents and manifest. **A new
+  kits, and the plugin's rules, skills and manifest. **A new
   folder the installer reads from must be added to `files`**; the
-  `release-packages` test fails when a skill, agent, rule or kit file is not
+  `release-packages` test fails when a skill, rule or kit file is not
   packed.
 
 A `CLAUDE.md` inside the plugin is never loaded; project guidance for
@@ -56,10 +54,13 @@ users goes in the rule templates, and guidance for this repo goes here.
   dates. Examples use invented names (`NotesApiService`, `UserCard`,
   `PriceFormat`) and invented data (192.0.2.0/24, `*.example`, `+1555…`,
   "Test User N").
-- **Stack-aware.** A skill reads the project's `.claude/rules/` first, falls
-  back to `${CLAUDE_SKILL_DIR}/../../rules/`, and branches on the stack
+- **Stack-aware.** A skill reads the project's `.agents/rules/` first, falls
+  back to `../../rules/` from its own folder, and branches on the stack
   (Next, Vite, shadcn, library) where the answer differs. Never assume one
   stack.
+- **Any agent.** Do not depend on one agent's tools, variables or folders;
+  where a step is specific to one, say which. Never tell an agent to edit
+  `AGENTS.md` or `CLAUDE.md`: give the user the line instead.
 - **The rules win.** Skills point at the rule section they apply instead of
   restating it at length; when a rule changes, update the skills that cite
   it.

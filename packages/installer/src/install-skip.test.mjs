@@ -12,8 +12,6 @@ beforeEach(() => {
     writeFileSync(join(source, "skills", name, "SKILL.md"), name)
   }
   writeFileSync(join(source, "skills", "README.md"), "not a skill")
-  mkdirSync(join(source, "agents"))
-  writeFileSync(join(source, "agents", "code-writer.md"), "code-writer")
 })
 afterEach(() => rmSync(source, { recursive: true, force: true }))
 
@@ -27,18 +25,16 @@ describe("InstallSkip", () => {
     ])
     expect(InstallSkip.parse("")).toEqual([])
   })
-  it("available lists the skill folders, the agents, the stack layers and the optional rules", () => {
+  it("available lists the skill folders and the stack layers", () => {
     expect(available()).toEqual({
       skills: ["a11y-audit", "write-tests"],
-      agents: ["code-writer"],
-      layers: ["house-next", "house-vite", "house-shadcn", "house-library", "house-agents"],
+      layers: ["house-next", "house-vite", "house-shadcn", "house-library"],
     })
     expect(InstallSkip.available(join(source, "missing")).skills).toEqual([])
   })
   it("nameOf, isMandatory and isSkippable read a shipped path", () => {
     expect(InstallSkip.nameOf("skills/write-tests/ref/a.md")).toBe("write-tests")
     expect(InstallSkip.nameOf("rules/house-next.md")).toBe("house-next")
-    expect(InstallSkip.nameOf("agents/code-writer.md")).toBe("code-writer")
     expect(InstallSkip.nameOf("hooks/commit-hygiene.mjs")).toBe("commit-hygiene")
     expect(InstallSkip.isMandatory("rules/house-core.md")).toBe(true)
     expect(InstallSkip.isMandatory("rules/house-security.md")).toBe(true)
@@ -46,9 +42,6 @@ describe("InstallSkip", () => {
     expect(InstallSkip.isMandatory("skills/house-core/SKILL.md")).toBe(false)
     expect(InstallSkip.isSkippable("skills/write-tests/SKILL.md")).toBe(true)
     expect(InstallSkip.isSkippable("rules/house-vite.md")).toBe(true)
-    expect(InstallSkip.isSkippable("agents/code-writer.md")).toBe(true)
-    expect(InstallSkip.isSkippable("rules/house-agents.md")).toBe(true)
-    expect(InstallSkip.isMandatory("rules/house-agents.md")).toBe(false)
     expect(InstallSkip.isSkippable("rules/house-core.md")).toBe(false)
     expect(InstallSkip.isSkippable("hooks/commit-hygiene.mjs")).toBe(false)
   })
@@ -57,10 +50,7 @@ describe("InstallSkip", () => {
       "write-tests",
       "house-vite",
     ])
-    expect(InstallSkip.checkSkip(["code-writer", "house-agents"], available())).toEqual([
-      "code-writer",
-      "house-agents",
-    ])
+    expect(() => InstallSkip.checkSkip(["engineer"], available())).toThrow("--skip: unknown")
     expect(() => InstallSkip.checkSkip(["house-core"], available())).toThrow(
       "house-core cannot be skipped: house-core and house-security are part of every install",
     )
@@ -71,12 +61,11 @@ describe("InstallSkip", () => {
     const names = ["all", "house-core", "a11y-audit", "house-next"]
     expect(InstallSkip.checkRestore(names, available())).toEqual(names)
     expect(() => InstallSkip.checkRestore(["commit-hygiene"], available())).toThrow(
-      "--restore: unknown skill, agent or rule layer: commit-hygiene",
+      "--restore: unknown skill or rule layer: commit-hygiene",
     )
     expect(() => InstallSkip.checkRestore(["nope"], available())).toThrow(
-      "--restore: unknown skill, agent or rule layer: nope",
+      "--restore: unknown skill or rule layer: nope",
     )
-    expect(InstallSkip.checkRestore(["code-writer"], available())).toEqual(["code-writer"])
     expect(InstallSkip.checkRestore(["retired"], available(), ["retired", "a11y-audit"])).toEqual([
       "retired",
     ])
@@ -85,6 +74,10 @@ describe("InstallSkip", () => {
     expect(InstallSkip.merge(["b"], ["a", "b"], [])).toEqual(["a", "b"])
     expect(InstallSkip.merge(["a", "b", "c"], [], ["b"])).toEqual(["a", "c"])
     expect(InstallSkip.merge(["a", "b"], ["c"], ["all"])).toEqual(["c"])
+  })
+  it("merge forgets the names of the agents and the rule that 1.0.0 retired", () => {
+    const previous = ["engineer", "haiku-lookup", "house-agents", "sonnet-writer", "write-tests"]
+    expect(InstallSkip.merge(previous, [], [])).toEqual(["write-tests"])
   })
   it("restores matches a path by its name, or everything for all", () => {
     expect(InstallSkip.restores(["write-tests"], "skills/write-tests/SKILL.md")).toBe(true)

@@ -24,10 +24,9 @@ const actions = (entries) => Object.fromEntries(entries.map((e) => [e.path, e.ac
 beforeEach(() => {
   source = mkdtempSync(join(tmpdir(), "install-plan-src-"))
   claude = join(mkdtempSync(join(tmpdir(), "install-plan-dst-")), ".claude")
-  for (const name of ["core", "security", "agents", "next", "vite"])
+  for (const name of ["core", "security", "next", "vite"])
     put(source, `rules/house-${name}.md`, name)
   put(source, "skills/one/SKILL.md", "one")
-  put(source, "agents/helper.md", "helper")
   put(source, "skills/one/ref/notes.md", "notes")
   put(source, "scripts/commit-hygiene.mjs", "hook")
 })
@@ -37,25 +36,14 @@ afterEach(() => {
 })
 
 describe("InstallPlan.sources", () => {
-  it("takes the always rules, the chosen stacks, every skill file and the agents, not the hook", () => {
+  it("takes the always rules, the chosen stacks and every skill file, not the hook", () => {
     expect([...InstallPlan.sources(source, ["next"]).keys()]).toEqual([
       "rules/house-core.md",
       "rules/house-security.md",
-      "rules/house-agents.md",
       "rules/house-next.md",
       "skills/one/SKILL.md",
       "skills/one/ref/notes.md",
-      "agents/helper.md",
     ])
-  })
-  it("takes only top-level kebab-case agent files, and none when the folder is missing", () => {
-    put(source, "agents/Bad_Name.md", "bad")
-    put(source, "agents/notes.txt", "notes")
-    put(source, "agents/nested/deep.md", "deep")
-    expect(InstallPlan.agentNames(source)).toEqual(["helper"])
-    rmSync(join(source, "agents"), { recursive: true })
-    expect(InstallPlan.agentNames(source)).toEqual([])
-    expect([...InstallPlan.sources(source, []).keys()]).not.toContain("agents/helper.md")
   })
 })
 
@@ -91,7 +79,7 @@ describe("InstallPlan.build and apply", () => {
       version: "1",
       stacks: [],
     })
-    expect(done.written).toHaveLength(6)
+    expect(done.written).toHaveLength(4)
     expect(existsSync(join(claude, "hooks"))).toBe(false)
     expect(readFileSync(join(claude, "skills/one/ref/notes.md"), "utf8")).toBe("notes")
     expect(manifest.files["rules/house-core.md"]).toBe(InstallManifest.hash("core"))
@@ -116,9 +104,7 @@ describe("InstallPlan.build and apply", () => {
     expect(actions(entries)).toEqual({
       "rules/house-core.md": "update",
       "rules/house-security.md": "same",
-      "rules/house-agents.md": "same",
       "skills/one/SKILL.md": "conflict",
-      "agents/helper.md": "same",
       "rules/house-next.md": "remove",
       "skills/one/ref/notes.md": "orphan",
     })

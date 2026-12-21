@@ -1,5 +1,13 @@
 import { execFileSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join, relative } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
@@ -19,6 +27,7 @@ function tree(dir, base = dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name)
     if (entry.isDirectory()) for (const [path, text] of tree(full, base)) files.set(path, text)
+    else if (entry.isSymbolicLink()) files.set(relative(base, full), readlinkSync(full))
     else files.set(relative(base, full), readFileSync(full, "utf8"))
   }
   return files
@@ -52,7 +61,7 @@ describe("ReleasePackages.versions", () => {
       ReleasePackages.PLUGIN_META,
       ReleasePackages.CHANGELOG,
     ])
-    expect([...new Set(versions.values())]).toEqual(["0.7.0"])
+    expect([...new Set(versions.values())]).toEqual(["1.0.0"])
   })
 })
 
@@ -173,7 +182,7 @@ describe("ReleasePackages.packed and problems", () => {
       expect(files.every((file) => !file.startsWith("..") && !file.startsWith("/"))).toBe(true)
     }
   })
-  it("ships every skill, rule, agent and kit file the installer reads", { timeout: 60000 }, () => {
+  it("ships every skill, rule and kit file the installer reads", { timeout: 60000 }, () => {
     const files = new Set(ReleasePackages.packed(installer))
     const expected = execFileSync(
       "git",
@@ -184,7 +193,6 @@ describe("ReleasePackages.packed and problems", () => {
         "--exclude-standard",
         "plugins/ts-house-rules/skills",
         "plugins/ts-house-rules/rules",
-        "plugins/ts-house-rules/agents",
         "packages/kits/src",
       ],
       { cwd: ReleasePackages.ROOT, encoding: "utf8" },
@@ -203,7 +211,7 @@ describe("ReleasePackages.pack and unpack", () => {
     () => {
       const out = temp()
       const tarball = ReleasePackages.pack(installer, join(out, "tarballs"))
-      expect(tarball).toBe(join(out, "tarballs", "ts-house-rules-0.7.0.tgz"))
+      expect(tarball).toBe(join(out, "tarballs", "ts-house-rules-1.0.0.tgz"))
       const unpacked = ReleasePackages.unpack(tarball, join(out, "unpacked"))
       const bin = ReleasePackages.manifest(installer).bin["ts-house-rules"]
       const local = project("local")
@@ -212,9 +220,9 @@ describe("ReleasePackages.pack and unpack", () => {
       install(join(unpacked, bin), packed)
       const files = tree(local)
       expect(files.size).toBeGreaterThan(40)
-      expect([...files.keys()]).toContain(".claude/skills/setup/SKILL.md")
-      expect([...files.keys()]).toContain(".claude/agents/engineer.md")
-      expect([...files.keys()]).toContain(".claude/rules/house-agents.md")
+      expect([...files.keys()]).toContain(".agents/skills/setup/SKILL.md")
+      expect(files.get(".claude/skills/setup")).toBe("../../.agents/skills/setup")
+      expect([...files.keys()].filter((path) => path.startsWith(".claude/agents/"))).toEqual([])
       expect([...files.keys()]).toContain("lib/shared/result.ts")
       expect(tree(packed)).toEqual(files)
     },
