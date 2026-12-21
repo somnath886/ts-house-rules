@@ -9,12 +9,13 @@ together:
   `.agents/`, the folder Codex, GitHub Copilot, Gemini CLI and others
   read, and links them into `.claude/` for Claude Code. How you
   plan, delegate and pick models is up to you: nothing here prescribes it.
-  The commit-hygiene hook is shelved (see below).
 - **`eslint-plugin-ts-house-rules`** (`packages/eslint-plugin-ts-house-rules`):
   the `house/*` ESLint rules (file naming, private folders, `lib/` layers,
   index files that only re-export, no comments, colocated tests), a preset
   per stack, `defineHouseConfig` for `house.config.mjs`, and the
-  `house-repo-check` CLI that walks the whole repo against a baseline.
+  `house-repo-check` CLI that walks the whole repo against a baseline, and
+  the `house-commit-check` CLI that refuses to commit secrets and data
+  samples.
 - **`@ts-house-rules/docs`** (`packages/docs`): the `house-docs` CLI.
   `house-docs check` keeps a sibling `.md` doc for every source in one
   format (the house format, or the `headings` profile), with a baseline
@@ -233,31 +234,34 @@ picks them up on its own when a request matches (in Claude Code, except
 | `dependency-upgrade`    | Upgrades packages after checking peers, prefers maintained replacements to overrides, reruns gates.        |
 | `project-docs`          | Writes and updates `docs/project/` from code, git and agent notes; lists which notes can be deleted.       |
 
-## Commit-hygiene hook (shelved)
+## Commit check
 
-Up to 0.6.0 the installer and the plugin registered a PreToolUse hook that
-refused blanket staging and commits of secrets and data samples. Reviews
-found commands that commit a blocked file without being refused, git
-failures that let a commit through, and a way for a repository to make the
-hook run a program, so it is shelved until it is fixed:
+`house-commit-check`, in `eslint-plugin-ts-house-rules`, refuses a commit
+whose staged files look like secrets (`.env*`, keys, credentials, an
+`.npmrc` with a token) or match a project's own list of data samples. Git
+runs it, so it works the same for every coding agent, editor and person.
+Nothing registers it for you; add it to the project's pre-commit hook:
 
-- the installer no longer copies `.claude/hooks/commit-hygiene.mjs` or
-  writes a `.claude/settings.json` entry, and the plugin no longer
-  registers it;
-- running the installer over an older install removes the hook script
-  when you have not changed it (a changed one is left and reported) and
-  removes only the hook's own entry from `.claude/settings.json` (the exact
-  command it registered), keeping every other hook and setting; it names a
-  `settings.local.json`, or another command, that still mentions the hook,
-  for you to edit. It does this once, so a hook you register yourself later
-  is left alone;
-- `--no-hook` is accepted and does nothing; `--hook` prints a warning and is ignored.
+```sh
+pnpm exec house-commit-check
+```
 
-The commit rules in `house-core.md` section 7 (stage files by name, review
-the staged list) still apply; nothing enforces them now. The script, its
-doc and its tests stay in the repository under
-`plugins/ts-house-rules/scripts/` and are not published. The house
-config's `commitHygiene.blocked` key is still accepted and unused.
+and to CI, where `git commit --no-verify` cannot skip it:
+
+```sh
+pnpm exec house-commit-check --all
+```
+
+`commitHygiene` in `house.config.mjs` holds the lists (`blocked`,
+`allowed`). The
+[package README](packages/eslint-plugin-ts-house-rules/README.md#commit-check)
+has the hook setup, the options and what the check does not catch.
+
+It replaces the Claude Code hook that versions 0.3 to 0.6.0 installed, which
+read shell commands before they ran and was withdrawn in 0.6.1. Running the
+installer over one of those versions removes that hook's script, when you
+have not changed it, and its own entry in `.claude/settings.json`. `--hook`
+prints a warning and is ignored; `--no-hook` does nothing.
 
 ## Packages
 

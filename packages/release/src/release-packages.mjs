@@ -54,6 +54,7 @@ export class ReleasePackages {
         "LICENSE",
         "README.md",
         "package.json",
+        "bin/house-commit-check.mjs",
         "bin/house-repo-check.mjs",
         "src/index.mjs",
         "src/plugin.mjs",

@@ -39,9 +39,9 @@ rule in `.claude/`; the files themselves are only in `.agents/`. An install
 from before 1.0.0 is moved from `.claude/` to `.agents/` by the same command.
 Its options:
 
-- The commit-hygiene hook is shelved: the installer does not install it,
-  and an install over an older one removes the hook script and its
-  `settings.json` entry. Do not register it by hand; `--hook` is ignored with a warning.
+- The installer sets up no commit check (step 7 offers it). An install over
+  0.3 to 0.6.0 removes the old commit-hygiene hook script and its
+  `settings.json` entry; `--hook` is ignored with a warning.
 - `--skip <names>` leaves out the named skills (by folder name) and
   stack rule layers (`house-next`, `house-vite`, `house-shadcn`,
   `house-library`); never `house-core` or
@@ -152,8 +152,8 @@ project's own rule.
 Two dev dependencies carry the checks, both published on npm:
 
 - `eslint-plugin-ts-house-rules`: the `house/*` ESLint rules, a preset per
-  stack, `defineHouseConfig`, `HousePlugin.configure` and the
-  `house-repo-check` CLI.
+  stack, `defineHouseConfig`, `HousePlugin.configure`, and the
+  `house-repo-check` and `house-commit-check` CLIs.
 - `@ts-house-rules/docs`: the `house-docs` CLI (`house-docs check`, and
   `house-docs build` for the docs site).
 
@@ -223,9 +223,10 @@ export default defineHouseConfig({
   root in Next, `@/` → `src` in Vite). An unknown key is an error.
 - `docs` configures `house-docs check` and `house-docs build`; leave it
   out when the docs check is not adopted (step 6).
-- `commitHygiene.blocked` is still accepted but unused while the
-  commit-hygiene hook is shelved; leave it out of a new config and leave
-  an existing one alone.
+- `commitHygiene` configures `house-commit-check`: `blocked` lists globs of
+  real-data samples (default `mocks/**`, `**/*.har`; a list replaces it) and
+  `allowed` the files a match is wrong for. Leave it out when the commit
+  check is not adopted (step 7).
 
 ## 6. Dry run, then decide rule by rule
 
@@ -345,6 +346,15 @@ Show each change and ask.
    aggregate gate (`check`, CI, a git hook) only with the user's yes.
 4. `.gitignore`: make sure `.env*` (with `!.env.example`) and the folders
    that hold real data samples (ask the user which) are ignored.
+5. The commit check, if the user wants it. Run
+   `pnpm exec house-commit-check --all` first and go through what it reports
+   with the user: a file that is safe to commit goes into
+   `commitHygiene.allowed`, a real secret is replaced and untracked. Then add
+   `pnpm exec house-commit-check` as the last command of the hook the project
+   already has (Husky, Lefthook, simple-git-hooks, `core.hooksPath`), never a
+   second hook system. With none, offer the `.githooks/` setup in the
+   package README. Offer `house-commit-check --all` as a CI step too:
+   `git commit --no-verify` skips the hook.
 
 ## 8. Prove nothing went red
 
