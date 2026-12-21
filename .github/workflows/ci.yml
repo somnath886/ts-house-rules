@@ -30,7 +30,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Install the Claude Code CLI (pnpm check validates the plugin with it)
         run: npm install --global @anthropic-ai/claude-code@2.1.337
-      - name: pnpm check (format, typecheck, tests, hook tests, lint, docs check, plugin validation)
+      - name: pnpm check (format, typecheck, tests, lint, docs check, plugin validation)
         run: pnpm check
       - run: pnpm typecheck
 

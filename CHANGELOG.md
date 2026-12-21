@@ -4,6 +4,31 @@ Every part of this repository shares one version: the installer and the plugin
 (`ts-house-rules`), `eslint-plugin-ts-house-rules` and `@ts-house-rules/docs`.
 Each entry lists the changes a project sees, changed defaults first.
 
+## Unreleased
+
+### Changed defaults and behaviour (read before updating)
+
+- **`commitHygiene` in the house config is read again**, by the new `house-commit-check` only. An
+  unknown key or a value that is not a list of globs is an error there.
+- **The shelved commit-hygiene hook is deleted from the repository.** It read shell commands before
+  Claude Code ran them, and reviews kept finding commands it misread. Installing over 0.3 to 0.6.0
+  still removes it from a project.
+
+### Added
+
+- **`house-commit-check`** in `eslint-plugin-ts-house-rules`: refuses a commit whose staged files
+  look like secrets or match `commitHygiene.blocked`. A project runs it from its own git pre-commit
+  hook, so it works with any coding agent, and with `--all` in CI. It reads what git is about to
+  commit, not the command that staged it. When it cannot check, it fails and the commit stops.
+  Nothing installs it by default; the `setup` skill offers it.
+- **`commitHygiene.allowed`**: globs of files the check should let through.
+- The names it refuses now include `*.p12`, `*.pfx`, `.netrc` and `.git-credentials`.
+
+### Rules
+
+- `house-core.md` section 7: never commit with `--no-verify`, and ask before adding to
+  `commitHygiene.allowed`.
+
 ## 0.7.0
 
 A skill that keeps a project's context in the repository, so an assistant's plans, handoffs and
