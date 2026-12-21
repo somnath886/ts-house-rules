@@ -380,8 +380,9 @@ each package its own run if packages keep their own config:
 - Node 20.10 or later.
 - Peer dependencies: `typescript-eslint` `^8.69.0` (its parser reads sources and code blocks)
   and `typescript` `>=5.9.3 <6.1.0`. The suite runs on TypeScript 5.9.3 with typescript-eslint
-  8.69.0 and on TypeScript 6.0.3 with typescript-eslint 8.75.0. TypeScript 7 is not supported:
-  typescript-eslint 8 does not accept it.
+  8.69.0 and on TypeScript 6.0.3 with typescript-eslint 8.75.0. typescript-eslint 8
+  does not run on TypeScript 7. A project on 7 can keep it for `tsc` and
+  [install 6.0 beside it](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6.0).
 
 ## Programmatic use
 
