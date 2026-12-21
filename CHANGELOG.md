@@ -39,6 +39,9 @@ says how to run your agents. A new commit check replaces the withdrawn commit-hy
   Nothing installs it by default; the `setup` skill offers it.
 - **`commitHygiene.allowed`**: globs of files the check should let through.
 - The names it refuses now include `*.p12`, `*.pfx`, `.netrc` and `.git-credentials`.
+- **`setup` handles a project on TypeScript 7**, which `typescript-eslint` 8 and `house-docs` do not
+  run on. It offers to install 6.0 beside it, so `tsc` stays on 7 and the checks run, to move to 6.0,
+  or to take the rules and skills without the checks.
 
 ### Rules
 
